@@ -408,39 +408,18 @@ export class SQLMySQLFamilyBaseConnector implements SQLConnector {
       throw new Error("table name is required");
     }
 
+    const schema = await this.getTableSchema(
+      details,
+      targetNamespace,
+      input.tableName,
+    );
+    const columns: SQLTableColumn[] = schema.columns.map((column) => ({
+      name: column.column_name,
+      type: column.column_type,
+    }));
+
     const qNamespace = quoteBacktickIdentifier(targetNamespace);
     const qTable = quoteBacktickIdentifier(input.tableName);
-
-    const descResult = await this.executeSQLWithDetails(
-      details,
-      `DESCRIBE ${qNamespace}.${qTable};`,
-    );
-    const descRows = descResult.rows || [];
-    if (!descRows.length) {
-      const exists = await this.checkTableExists(
-        details,
-        targetNamespace,
-        input.tableName,
-      );
-      if (!exists) {
-        throw new Error(
-          `table '${targetNamespace}.${input.tableName}' not found`,
-        );
-      }
-      return {
-        columns: [],
-        rows: [],
-      };
-    }
-
-    const columns: SQLTableColumn[] = descRows
-      .map((row) => {
-        const name = typeof row.Field === "string" ? row.Field : "";
-        const type = typeof row.Type === "string" ? row.Type : "";
-        return { name, type };
-      })
-      .filter((item) => item.name.length > 0);
-
     const allowedColumns = new Set(columns.map((col) => col.name));
     const { limit: sanitizedLimit, offset: sanitizedOffset } =
       normalizeLimitOffset(input.limit, input.offset, 100);
