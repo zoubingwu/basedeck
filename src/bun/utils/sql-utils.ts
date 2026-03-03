@@ -40,6 +40,41 @@ export function coerceFiniteNumber(input: unknown): number | null {
   return null;
 }
 
+export function isLikelyReadQuery(
+  sql: string,
+  extraTokens: string[] = [],
+): boolean {
+  const firstToken =
+    sql
+      .trim()
+      .match(/^([A-Za-z]+)/)?.[1]
+      ?.toUpperCase() || "";
+  if (!firstToken) {
+    return false;
+  }
+
+  const tokens = new Set(["SELECT", "WITH", "EXPLAIN"]);
+  for (const token of extraTokens) {
+    const normalized = token.trim().toUpperCase();
+    if (normalized) {
+      tokens.add(normalized);
+    }
+  }
+
+  return tokens.has(firstToken);
+}
+
+export function normalizeLimitOffset(
+  limit?: number,
+  offset?: number,
+  defaultLimit = 100,
+): { limit: number; offset: number } {
+  return {
+    limit: Math.max(1, Math.floor(limit || defaultLimit)),
+    offset: Math.max(0, Math.floor(offset || 0)),
+  };
+}
+
 function flattenOptionValues(values: unknown[]): string[] {
   if (!values.length) {
     return [];

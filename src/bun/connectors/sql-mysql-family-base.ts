@@ -38,6 +38,7 @@ import type {
 import {
   buildWhereClause,
   coerceFiniteNumber,
+  normalizeLimitOffset,
   normalizeRow,
   quoteBacktickIdentifier,
   toNullString,
@@ -109,13 +110,7 @@ export class SQLMySQLFamilyBaseConnector implements SQLConnector {
 
     if (!parentNodeId) {
       const namespaces = await this.listNamespaces(details);
-      return namespaces.map((item) => ({
-        nodeId: buildNamespaceNodeId(item.namespaceName),
-        parentNodeId: null,
-        kind: "namespace",
-        label: item.displayName || item.namespaceName,
-        expandable: true,
-      }));
+      return this.buildNamespaceExplorerNodes(namespaces);
     }
 
     const namespaceName = parseNamespaceNodeId(parentNodeId);
@@ -124,23 +119,12 @@ export class SQLMySQLFamilyBaseConnector implements SQLConnector {
     }
 
     const tables = await this.listTables(details, namespaceName);
-    return tables.map((table) => ({
-      nodeId: buildEntityNodeId(
-        namespaceName,
-        table.tableType,
-        table.tableName,
-      ),
+    return this.buildEntityExplorerNodes(
+      tables,
+      namespaceName,
       parentNodeId,
-      kind: "entity",
-      label: table.tableName,
-      expandable: false,
-      entityRef: {
-        connectorKind: profile.kind,
-        entityType: table.tableType,
-        namespace: namespaceName,
-        name: table.tableName,
-      },
-    }));
+      profile.kind,
+    );
   }
 
   async readEntity(
@@ -161,20 +145,7 @@ export class SQLMySQLFamilyBaseConnector implements SQLConnector {
       filterParams: input.filters?.length ? { filters: input.filters } : null,
     });
 
-    const fields: EntityField[] = result.columns.map((column) => ({
-      name: column.name,
-      type: column.type,
-    }));
-
-    return {
-      entity: {
-        ...input.entity,
-        connectorKind: profile.kind,
-      },
-      fields,
-      rows: result.rows,
-      totalRows: result.totalRows,
-    };
+    return this.toEntityDataPage(profile.kind, input.entity, result);
   }
 
   async getEntitySchema(
@@ -193,15 +164,7 @@ export class SQLMySQLFamilyBaseConnector implements SQLConnector {
       entity.name,
     );
 
-    const fields: EntityField[] = schema.columns.map((column) => ({
-      name: column.column_name,
-      type: column.column_type,
-      nullable: String(column.is_nullable).toUpperCase() === "YES",
-      primaryKey: String(column.extra || "")
-        .toLowerCase()
-        .includes("pri"),
-      description: column.column_comment || undefined,
-    }));
+    const fields = this.mapEntitySchemaFields(schema.columns);
 
     return {
       entity: {
@@ -363,6 +326,76 @@ export class SQLMySQLFamilyBaseConnector implements SQLConnector {
     });
   }
 
+  private buildNamespaceExplorerNodes(
+    namespaces: SQLNamespaceRef[],
+  ): ExplorerNode[] {
+    return namespaces.map((item) => ({
+      nodeId: buildNamespaceNodeId(item.namespaceName),
+      parentNodeId: null,
+      kind: "namespace",
+      label: item.displayName || item.namespaceName,
+      expandable: true,
+    }));
+  }
+
+  private buildEntityExplorerNodes(
+    tables: SQLTableRef[],
+    namespaceName: string,
+    parentNodeId: string,
+    connectorKind: ConnectionProfile["kind"],
+  ): ExplorerNode[] {
+    return tables.map((table) => ({
+      nodeId: buildEntityNodeId(
+        namespaceName,
+        table.tableType,
+        table.tableName,
+      ),
+      parentNodeId,
+      kind: "entity",
+      label: table.tableName,
+      expandable: false,
+      entityRef: {
+        connectorKind,
+        entityType: table.tableType,
+        namespace: namespaceName,
+        name: table.tableName,
+      },
+    }));
+  }
+
+  private toEntityDataPage(
+    connectorKind: ConnectionProfile["kind"],
+    entity: DataEntityRef,
+    result: SQLTableDataPage,
+  ): EntityDataPage {
+    return {
+      entity: {
+        ...entity,
+        connectorKind,
+      },
+      fields: result.columns.map((column) => ({
+        name: column.name,
+        type: column.type,
+      })),
+      rows: result.rows,
+      totalRows: result.totalRows,
+    };
+  }
+
+  private mapEntitySchemaFields(
+    columns: SQLTableSchemaColumn[],
+  ): EntityField[] {
+    return columns.map((column) => ({
+      name: column.column_name,
+      type: column.column_type,
+      nullable: String(column.is_nullable).toUpperCase() === "YES",
+      primaryKey: String(column.extra || "")
+        .toLowerCase()
+        .includes("pri"),
+      description: column.column_comment || undefined,
+    }));
+  }
+
   private async getTableData(
     details: MySQLFamilyConnectionConfig,
     input: SQLReadTableInput,
@@ -409,8 +442,8 @@ export class SQLMySQLFamilyBaseConnector implements SQLConnector {
       .filter((item) => item.name.length > 0);
 
     const allowedColumns = new Set(columns.map((col) => col.name));
-    const sanitizedLimit = Math.max(1, Math.floor(input.limit || 100));
-    const sanitizedOffset = Math.max(0, Math.floor(input.offset || 0));
+    const { limit: sanitizedLimit, offset: sanitizedOffset } =
+      normalizeLimitOffset(input.limit, input.offset, 100);
 
     const { clause, params } = buildWhereClause(
       input.filterParams?.filters || [],

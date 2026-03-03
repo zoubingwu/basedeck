@@ -34,6 +34,8 @@ import type {
 import {
   buildWhereClause,
   coerceFiniteNumber,
+  isLikelyReadQuery,
+  normalizeLimitOffset,
   normalizeRow,
   quoteDoubleQuoteIdentifier,
   toNullString,
@@ -102,10 +104,6 @@ function inferColumnType(row: Record<string, unknown>): string {
   return dataType || udtName || "text";
 }
 
-function isReadQuery(sql: string): boolean {
-  return /^(SELECT|SHOW|EXPLAIN|WITH)\b/i.test(sql.trim());
-}
-
 export class PostgresConnector implements SQLConnector {
   readonly manifest = POSTGRES_MANIFEST;
 
@@ -151,13 +149,7 @@ export class PostgresConnector implements SQLConnector {
 
     if (!parentNodeId) {
       const schemas = await this.listNamespaces(details);
-      return schemas.map((item) => ({
-        nodeId: buildNamespaceNodeId(item.namespaceName),
-        parentNodeId: null,
-        kind: "namespace",
-        label: item.displayName || item.namespaceName,
-        expandable: true,
-      }));
+      return this.buildNamespaceExplorerNodes(schemas);
     }
 
     const namespaceName = parseNamespaceNodeId(parentNodeId);
@@ -166,23 +158,12 @@ export class PostgresConnector implements SQLConnector {
     }
 
     const tables = await this.listTables(details, namespaceName);
-    return tables.map((table) => ({
-      nodeId: buildEntityNodeId(
-        namespaceName,
-        table.tableType,
-        table.tableName,
-      ),
+    return this.buildEntityExplorerNodes(
+      tables,
+      namespaceName,
       parentNodeId,
-      kind: "entity",
-      label: table.tableName,
-      expandable: false,
-      entityRef: {
-        connectorKind: profile.kind,
-        entityType: table.tableType,
-        namespace: namespaceName,
-        name: table.tableName,
-      },
-    }));
+      profile.kind,
+    );
   }
 
   async readEntity(
@@ -203,18 +184,7 @@ export class PostgresConnector implements SQLConnector {
       filterParams: input.filters?.length ? { filters: input.filters } : null,
     });
 
-    return {
-      entity: {
-        ...input.entity,
-        connectorKind: profile.kind,
-      },
-      fields: result.columns.map((column) => ({
-        name: column.name,
-        type: column.type,
-      })),
-      rows: result.rows,
-      totalRows: result.totalRows,
-    };
+    return this.toEntityDataPage(profile.kind, input.entity, result);
   }
 
   async getEntitySchema(
@@ -233,12 +203,7 @@ export class PostgresConnector implements SQLConnector {
       entity.name,
     );
 
-    const fields: EntityField[] = schema.columns.map((column) => ({
-      name: column.column_name,
-      type: column.column_type,
-      nullable: String(column.is_nullable).toUpperCase() === "YES",
-      description: column.column_comment || undefined,
-    }));
+    const fields = this.mapEntitySchemaFields(schema.columns);
 
     return {
       entity: {
@@ -312,7 +277,7 @@ export class PostgresConnector implements SQLConnector {
         ? rows.map((row) => normalizeRow(row))
         : [];
 
-      if (isReadQuery(trimmedQuery)) {
+      if (isLikelyReadQuery(trimmedQuery, ["SHOW"])) {
         const columns = normalizedRows[0] ? Object.keys(normalizedRows[0]) : [];
         return {
           columns,
@@ -482,6 +447,73 @@ export class PostgresConnector implements SQLConnector {
     });
   }
 
+  private buildNamespaceExplorerNodes(
+    namespaces: SQLNamespaceRef[],
+  ): ExplorerNode[] {
+    return namespaces.map((item) => ({
+      nodeId: buildNamespaceNodeId(item.namespaceName),
+      parentNodeId: null,
+      kind: "namespace",
+      label: item.displayName || item.namespaceName,
+      expandable: true,
+    }));
+  }
+
+  private buildEntityExplorerNodes(
+    tables: SQLTableRef[],
+    namespaceName: string,
+    parentNodeId: string,
+    connectorKind: ConnectionProfile["kind"],
+  ): ExplorerNode[] {
+    return tables.map((table) => ({
+      nodeId: buildEntityNodeId(
+        namespaceName,
+        table.tableType,
+        table.tableName,
+      ),
+      parentNodeId,
+      kind: "entity",
+      label: table.tableName,
+      expandable: false,
+      entityRef: {
+        connectorKind,
+        entityType: table.tableType,
+        namespace: namespaceName,
+        name: table.tableName,
+      },
+    }));
+  }
+
+  private toEntityDataPage(
+    connectorKind: ConnectionProfile["kind"],
+    entity: DataEntityRef,
+    result: SQLTableDataPage,
+  ): EntityDataPage {
+    return {
+      entity: {
+        ...entity,
+        connectorKind,
+      },
+      fields: result.columns.map((column) => ({
+        name: column.name,
+        type: column.type,
+      })),
+      rows: result.rows,
+      totalRows: result.totalRows,
+    };
+  }
+
+  private mapEntitySchemaFields(
+    columns: SQLTableSchemaColumn[],
+  ): EntityField[] {
+    return columns.map((column) => ({
+      name: column.column_name,
+      type: column.column_type,
+      nullable: String(column.is_nullable).toUpperCase() === "YES",
+      description: column.column_comment || undefined,
+    }));
+  }
+
   private async getTableData(
     details: PostgresConnectionConfig,
     input: SQLReadTableInput,
@@ -516,8 +548,11 @@ export class PostgresConnector implements SQLConnector {
       },
     );
 
-    const limit = Math.max(1, Math.floor(input.limit || 100));
-    const offset = Math.max(0, Math.floor(input.offset || 0));
+    const { limit, offset } = normalizeLimitOffset(
+      input.limit,
+      input.offset,
+      100,
+    );
 
     const limitPlaceholder = `$${params.length + 1}`;
     const offsetPlaceholder = `$${params.length + 2}`;

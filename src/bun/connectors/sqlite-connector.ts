@@ -35,6 +35,8 @@ import type {
 import {
   buildWhereClause,
   coerceFiniteNumber,
+  isLikelyReadQuery,
+  normalizeLimitOffset,
   normalizeRow,
   quoteDoubleQuoteIdentifier,
   toNullString,
@@ -150,13 +152,7 @@ export class SQLiteConnector implements SQLConnector {
 
     if (!parentNodeId) {
       const namespaces = await this.listNamespaces(details);
-      return namespaces.map((item) => ({
-        nodeId: buildNamespaceNodeId(item.namespaceName),
-        parentNodeId: null,
-        kind: "namespace",
-        label: item.displayName || item.namespaceName,
-        expandable: true,
-      }));
+      return this.buildNamespaceExplorerNodes(namespaces);
     }
 
     const namespaceName = parseNamespaceNodeId(parentNodeId);
@@ -165,23 +161,12 @@ export class SQLiteConnector implements SQLConnector {
     }
 
     const tables = await this.listTables(details, namespaceName);
-    return tables.map((table) => ({
-      nodeId: buildEntityNodeId(
-        namespaceName,
-        table.tableType,
-        table.tableName,
-      ),
+    return this.buildEntityExplorerNodes(
+      tables,
+      namespaceName,
       parentNodeId,
-      kind: "entity",
-      label: table.tableName,
-      expandable: false,
-      entityRef: {
-        connectorKind: profile.kind,
-        entityType: table.tableType,
-        namespace: namespaceName,
-        name: table.tableName,
-      },
-    }));
+      profile.kind,
+    );
   }
 
   async readEntity(
@@ -199,18 +184,7 @@ export class SQLiteConnector implements SQLConnector {
       filterParams: input.filters?.length ? { filters: input.filters } : null,
     });
 
-    return {
-      entity: {
-        ...input.entity,
-        connectorKind: profile.kind,
-      },
-      fields: result.columns.map((column) => ({
-        name: column.name,
-        type: column.type,
-      })),
-      rows: result.rows,
-      totalRows: result.totalRows,
-    };
+    return this.toEntityDataPage(profile.kind, input.entity, result);
   }
 
   async getEntitySchema(
@@ -226,19 +200,7 @@ export class SQLiteConnector implements SQLConnector {
       entity.name,
     );
 
-    const fields: EntityField[] = schema.columns.map((column) => ({
-      name: column.column_name,
-      type: column.column_type,
-      nullable: String(column.is_nullable).toUpperCase() === "YES",
-      description: column.column_comment || undefined,
-      primaryKey:
-        String(column.extra || "")
-          .toLowerCase()
-          .includes("primary") ||
-        String(column.extra || "")
-          .toLowerCase()
-          .includes("auto_increment"),
-    }));
+    const fields = this.mapEntitySchemaFields(schema.columns);
 
     return {
       entity: {
@@ -329,7 +291,7 @@ export class SQLiteConnector implements SQLConnector {
     }
 
     return this.withDatabase(details, (db) => {
-      const isRead = /^(SELECT|PRAGMA|WITH|EXPLAIN)\b/i.test(trimmedQuery);
+      const isRead = isLikelyReadQuery(trimmedQuery, ["PRAGMA"]);
 
       if (isRead) {
         const rows = db.query(trimmedQuery).all() as Record<string, unknown>[];
@@ -495,8 +457,11 @@ export class SQLiteConnector implements SQLConnector {
     );
     const sqliteParams = params.map((param) => toSQLiteBinding(param));
 
-    const limit = Math.max(1, Math.floor(input.limit || 100));
-    const offset = Math.max(0, Math.floor(input.offset || 0));
+    const { limit, offset } = normalizeLimitOffset(
+      input.limit,
+      input.offset,
+      100,
+    );
 
     return this.withDatabase(details, (db) => {
       const rows = db
@@ -525,6 +490,80 @@ export class SQLiteConnector implements SQLConnector {
         totalRows,
       };
     });
+  }
+
+  private buildNamespaceExplorerNodes(
+    namespaces: SQLNamespaceRef[],
+  ): ExplorerNode[] {
+    return namespaces.map((item) => ({
+      nodeId: buildNamespaceNodeId(item.namespaceName),
+      parentNodeId: null,
+      kind: "namespace",
+      label: item.displayName || item.namespaceName,
+      expandable: true,
+    }));
+  }
+
+  private buildEntityExplorerNodes(
+    tables: SQLTableRef[],
+    namespaceName: string,
+    parentNodeId: string,
+    connectorKind: ConnectionProfile["kind"],
+  ): ExplorerNode[] {
+    return tables.map((table) => ({
+      nodeId: buildEntityNodeId(
+        namespaceName,
+        table.tableType,
+        table.tableName,
+      ),
+      parentNodeId,
+      kind: "entity",
+      label: table.tableName,
+      expandable: false,
+      entityRef: {
+        connectorKind,
+        entityType: table.tableType,
+        namespace: namespaceName,
+        name: table.tableName,
+      },
+    }));
+  }
+
+  private toEntityDataPage(
+    connectorKind: ConnectionProfile["kind"],
+    entity: DataEntityRef,
+    result: SQLTableDataPage,
+  ): EntityDataPage {
+    return {
+      entity: {
+        ...entity,
+        connectorKind,
+      },
+      fields: result.columns.map((column) => ({
+        name: column.name,
+        type: column.type,
+      })),
+      rows: result.rows,
+      totalRows: result.totalRows,
+    };
+  }
+
+  private mapEntitySchemaFields(
+    columns: SQLTableSchemaColumn[],
+  ): EntityField[] {
+    return columns.map((column) => ({
+      name: column.column_name,
+      type: column.column_type,
+      nullable: String(column.is_nullable).toUpperCase() === "YES",
+      description: column.column_comment || undefined,
+      primaryKey:
+        String(column.extra || "")
+          .toLowerCase()
+          .includes("primary") ||
+        String(column.extra || "")
+          .toLowerCase()
+          .includes("auto_increment"),
+    }));
   }
 
   private checkTableExists(
