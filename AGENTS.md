@@ -48,7 +48,9 @@
 - `src/bun/connectors/postgres-connector.ts`: PostgreSQL connector
 - `src/bun/connectors/sqlite-connector.ts`: SQLite connector
 - `src/bun/connectors/bigquery-connector.ts`: BigQuery connector
+- `src/bun/connectors/d1-connector.ts`: Cloudflare D1 connector over HTTP API
 - `src/bun/utils/bigquery-support.ts`: BigQuery connector auth/query helper utilities
+- `src/bun/utils/d1-support.ts`: Cloudflare D1 API payload and identifier helper utilities
 - `src/bun/utils/connector-node-id.ts`: explorer node id encode/decode helpers
 - `src/bun/utils/connector-options.ts`: connector option parsing helpers
 - `src/bun/utils/sql-types.ts`: SQL connector internal typed connection/table contracts

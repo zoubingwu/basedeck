@@ -5,7 +5,8 @@ export type SQLConnectorKind =
   | "tidb"
   | "postgres"
   | "sqlite"
-  | "bigquery";
+  | "bigquery"
+  | "d1";
 
 export type SQLNamespaceKind =
   | "database"
@@ -63,6 +64,13 @@ export interface BigQueryConnectionConfig extends BaseConnectionConfig {
   authType: BigQueryAuthMode;
   serviceAccountJson?: string;
   serviceAccountKeyFile?: string;
+}
+
+export interface D1ConnectionConfig extends BaseConnectionConfig {
+  kind: "d1";
+  apiToken: string;
+  accountId?: string;
+  databaseId?: string;
 }
 
 export interface SQLNamespaceRef {

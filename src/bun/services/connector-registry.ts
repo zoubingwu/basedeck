@@ -4,6 +4,7 @@ import type {
   ConnectorManifest,
 } from "../../shared/contracts";
 import { BigQueryConnector } from "../connectors/bigquery-connector";
+import { D1Connector } from "../connectors/d1-connector";
 import { MySQLConnector } from "../connectors/mysql-connector";
 import { PostgresConnector } from "../connectors/postgres-connector";
 import { SQLiteConnector } from "../connectors/sqlite-connector";
@@ -19,6 +20,7 @@ export class ConnectorRegistry {
     this.register(new PostgresConnector());
     this.register(new SQLiteConnector());
     this.register(new BigQueryConnector());
+    this.register(new D1Connector());
   }
 
   register(connector: DataConnector): void {
