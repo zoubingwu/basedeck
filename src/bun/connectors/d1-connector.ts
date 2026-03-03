@@ -3,7 +3,6 @@ import type {
   ConnectorManifest,
   DataEntityRef,
   EntityDataPage,
-  EntityField,
   EntitySchema,
   ExplorerNode,
   ReadEntityInput,
@@ -52,11 +51,15 @@ import type {
   SQLTableSchemaColumn,
 } from "../utils/sql-types";
 import {
+  buildSqlEntityExplorerNodes,
+  buildSqlNamespaceExplorerNodes,
   buildWhereClause,
   coerceFiniteNumber,
   isLikelyReadQuery,
+  mapSqlEntitySchemaFields,
   normalizeLimitOffset,
   toNullString,
+  toSqlEntityDataPage,
 } from "../utils/sql-utils";
 
 const D1_MANIFEST: ConnectorManifest = {
@@ -157,7 +160,7 @@ export class D1Connector implements SQLConnector {
 
     if (!parentNodeId) {
       const namespaces = await this.listNamespaces(details);
-      return this.buildNamespaceExplorerNodes(namespaces);
+      return buildSqlNamespaceExplorerNodes(namespaces, buildNamespaceNodeId);
     }
 
     const namespaceName = parseNamespaceNodeId(parentNodeId);
@@ -166,11 +169,12 @@ export class D1Connector implements SQLConnector {
     }
 
     const tables = await this.listTables(details, namespaceName);
-    return this.buildEntityExplorerNodes(
+    return buildSqlEntityExplorerNodes(
       tables,
       namespaceName,
       parentNodeId,
       profile.kind,
+      buildEntityNodeId,
     );
   }
 
@@ -192,12 +196,9 @@ export class D1Connector implements SQLConnector {
       filterParams: input.filters?.length ? { filters: input.filters } : null,
     });
 
-    return this.toEntityDataPage(
-      profile.kind,
-      input.entity,
-      namespaceName,
-      result,
-    );
+    return toSqlEntityDataPage(profile.kind, input.entity, result, {
+      namespaceOverride: namespaceName,
+    });
   }
 
   async getEntitySchema(
@@ -215,7 +216,12 @@ export class D1Connector implements SQLConnector {
       namespaceName,
       entity.name,
     );
-    const fields = this.mapEntitySchemaFields(schema.columns);
+    const fields = mapSqlEntitySchemaFields(schema.columns, {
+      isPrimaryKeyColumn: (column) => {
+        const extra = String(column.extra || "").toLowerCase();
+        return extra.includes("primary") || extra.includes("auto_increment");
+      },
+    });
 
     return {
       entity: {
@@ -584,82 +590,6 @@ export class D1Connector implements SQLConnector {
       name: safeTableName,
       columns,
     };
-  }
-
-  private buildNamespaceExplorerNodes(
-    namespaces: SQLNamespaceRef[],
-  ): ExplorerNode[] {
-    return namespaces.map((item) => ({
-      nodeId: buildNamespaceNodeId(item.namespaceName),
-      parentNodeId: null,
-      kind: "namespace",
-      label: item.displayName || item.namespaceName,
-      expandable: true,
-    }));
-  }
-
-  private buildEntityExplorerNodes(
-    tables: SQLTableRef[],
-    namespaceName: string,
-    parentNodeId: string,
-    connectorKind: ConnectionProfile["kind"],
-  ): ExplorerNode[] {
-    return tables.map((table) => ({
-      nodeId: buildEntityNodeId(
-        namespaceName,
-        table.tableType,
-        table.tableName,
-      ),
-      parentNodeId,
-      kind: "entity",
-      label: table.tableName,
-      expandable: false,
-      entityRef: {
-        connectorKind,
-        entityType: table.tableType,
-        namespace: namespaceName,
-        name: table.tableName,
-      },
-    }));
-  }
-
-  private toEntityDataPage(
-    connectorKind: ConnectionProfile["kind"],
-    entity: DataEntityRef,
-    namespaceName: string,
-    result: SQLTableDataPage,
-  ): EntityDataPage {
-    return {
-      entity: {
-        ...entity,
-        connectorKind,
-        namespace: namespaceName,
-      },
-      fields: result.columns.map((column) => ({
-        name: column.name,
-        type: column.type,
-      })),
-      rows: result.rows,
-      totalRows: result.totalRows,
-    };
-  }
-
-  private mapEntitySchemaFields(
-    columns: SQLTableSchemaColumn[],
-  ): EntityField[] {
-    return columns.map((column) => ({
-      name: column.column_name,
-      type: column.column_type,
-      nullable: String(column.is_nullable).toUpperCase() === "YES",
-      description: column.column_comment || undefined,
-      primaryKey:
-        String(column.extra || "")
-          .toLowerCase()
-          .includes("primary") ||
-        String(column.extra || "")
-          .toLowerCase()
-          .includes("auto_increment"),
-    }));
   }
 
   private async getTableData(

@@ -1,4 +1,17 @@
-import type { ServerSideFilter } from "../../shared/contracts";
+import type {
+  ConnectionProfile,
+  DataEntityRef,
+  EntityDataPage,
+  EntityField,
+  ExplorerNode,
+  ServerSideFilter,
+} from "../../shared/contracts";
+import type {
+  SQLNamespaceRef,
+  SQLTableDataPage,
+  SQLTableRef,
+  SQLTableSchemaColumn,
+} from "./sql-types";
 
 export function normalizeValue(value: unknown): unknown {
   if (Buffer.isBuffer(value)) {
@@ -73,6 +86,85 @@ export function normalizeLimitOffset(
     limit: Math.max(1, Math.floor(limit || defaultLimit)),
     offset: Math.max(0, Math.floor(offset || 0)),
   };
+}
+
+export function buildSqlNamespaceExplorerNodes(
+  namespaces: SQLNamespaceRef[],
+  buildNamespaceNodeId: (namespaceName: string) => string,
+): ExplorerNode[] {
+  return namespaces.map((item) => ({
+    nodeId: buildNamespaceNodeId(item.namespaceName),
+    parentNodeId: null,
+    kind: "namespace",
+    label: item.displayName || item.namespaceName,
+    expandable: true,
+  }));
+}
+
+export function buildSqlEntityExplorerNodes(
+  tables: SQLTableRef[],
+  namespaceName: string,
+  parentNodeId: string,
+  connectorKind: ConnectionProfile["kind"],
+  buildEntityNodeId: (
+    namespaceName: string,
+    entityType: string,
+    entityName: string,
+  ) => string,
+): ExplorerNode[] {
+  return tables.map((table) => ({
+    nodeId: buildEntityNodeId(namespaceName, table.tableType, table.tableName),
+    parentNodeId,
+    kind: "entity",
+    label: table.tableName,
+    expandable: false,
+    entityRef: {
+      connectorKind,
+      entityType: table.tableType,
+      namespace: namespaceName,
+      name: table.tableName,
+    },
+  }));
+}
+
+export function toSqlEntityDataPage(
+  connectorKind: ConnectionProfile["kind"],
+  entity: DataEntityRef,
+  result: SQLTableDataPage,
+  options?: {
+    namespaceOverride?: string;
+  },
+): EntityDataPage {
+  return {
+    entity: {
+      ...entity,
+      connectorKind,
+      namespace: options?.namespaceOverride ?? entity.namespace,
+    },
+    fields: result.columns.map((column) => ({
+      name: column.name,
+      type: column.type,
+    })),
+    rows: result.rows,
+    totalRows: result.totalRows,
+  };
+}
+
+export function mapSqlEntitySchemaFields(
+  columns: SQLTableSchemaColumn[],
+  options?: {
+    isPrimaryKeyColumn?: (column: SQLTableSchemaColumn) => boolean;
+  },
+): EntityField[] {
+  const isPrimaryKeyColumn = options?.isPrimaryKeyColumn;
+
+  return columns.map((column) => ({
+    name: column.column_name,
+    type: column.column_type,
+    nullable: String(column.is_nullable).toUpperCase() === "YES",
+    description: column.column_comment || undefined,
+    ...(isPrimaryKeyColumn ? { primaryKey: isPrimaryKeyColumn(column) } : {}),
+  }));
 }
 
 function flattenOptionValues(values: unknown[]): string[] {
