@@ -41,7 +41,11 @@ import type {
   SQLTableSchema,
   SQLTableSchemaColumn,
 } from "../utils/sql-types";
-import { coerceFiniteNumber, toNullString } from "../utils/sql-utils";
+import {
+  coerceFiniteNumber,
+  normalizeLimitOffset,
+  toNullString,
+} from "../utils/sql-utils";
 
 const BIGQUERY_MANIFEST: ConnectorManifest = {
   kind: "bigquery",
@@ -148,13 +152,7 @@ export class BigQueryConnector implements SQLConnector {
 
     if (!parentNodeId) {
       const datasets = await this.listNamespaces(details);
-      return datasets.map((item) => ({
-        nodeId: buildNamespaceNodeId(item.namespaceName),
-        parentNodeId: null,
-        kind: "namespace",
-        label: item.displayName || item.namespaceName,
-        expandable: true,
-      }));
+      return this.buildNamespaceExplorerNodes(datasets);
     }
 
     const namespaceName = parseNamespaceNodeId(parentNodeId);
@@ -163,23 +161,12 @@ export class BigQueryConnector implements SQLConnector {
     }
 
     const tables = await this.listTables(details, namespaceName);
-    return tables.map((table) => ({
-      nodeId: buildEntityNodeId(
-        namespaceName,
-        table.tableType,
-        table.tableName,
-      ),
+    return this.buildEntityExplorerNodes(
+      tables,
+      namespaceName,
       parentNodeId,
-      kind: "entity",
-      label: table.tableName,
-      expandable: false,
-      entityRef: {
-        connectorKind: profile.kind,
-        entityType: table.tableType,
-        namespace: namespaceName,
-        name: table.tableName,
-      },
-    }));
+      profile.kind,
+    );
   }
 
   async readEntity(
@@ -200,18 +187,7 @@ export class BigQueryConnector implements SQLConnector {
       filterParams: null,
     });
 
-    return {
-      entity: {
-        ...input.entity,
-        connectorKind: profile.kind,
-      },
-      fields: result.columns.map((column) => ({
-        name: column.name,
-        type: column.type,
-      })),
-      rows: result.rows,
-      totalRows: result.totalRows,
-    };
+    return this.toEntityDataPage(profile.kind, input.entity, result);
   }
 
   async getEntitySchema(
@@ -230,12 +206,7 @@ export class BigQueryConnector implements SQLConnector {
       entity.name,
     );
 
-    const fields: EntityField[] = schema.columns.map((column) => ({
-      name: column.column_name,
-      type: column.column_type,
-      nullable: String(column.is_nullable).toUpperCase() === "YES",
-      description: column.column_comment || undefined,
-    }));
+    const fields = this.mapEntitySchemaFields(schema.columns);
 
     return {
       entity: {
@@ -409,8 +380,11 @@ export class BigQueryConnector implements SQLConnector {
       "table name",
     );
 
-    const limit = Math.max(1, Math.floor(input.limit || 100));
-    const offset = Math.max(0, Math.floor(input.offset || 0));
+    const { limit, offset } = normalizeLimitOffset(
+      input.limit,
+      input.offset,
+      100,
+    );
 
     const tableRef = buildTableReference(
       details.projectId,
@@ -448,6 +422,73 @@ export class BigQueryConnector implements SQLConnector {
       rows,
       totalRows,
     };
+  }
+
+  private buildNamespaceExplorerNodes(
+    namespaces: SQLNamespaceRef[],
+  ): ExplorerNode[] {
+    return namespaces.map((item) => ({
+      nodeId: buildNamespaceNodeId(item.namespaceName),
+      parentNodeId: null,
+      kind: "namespace",
+      label: item.displayName || item.namespaceName,
+      expandable: true,
+    }));
+  }
+
+  private buildEntityExplorerNodes(
+    tables: SQLTableRef[],
+    namespaceName: string,
+    parentNodeId: string,
+    connectorKind: ConnectionProfile["kind"],
+  ): ExplorerNode[] {
+    return tables.map((table) => ({
+      nodeId: buildEntityNodeId(
+        namespaceName,
+        table.tableType,
+        table.tableName,
+      ),
+      parentNodeId,
+      kind: "entity",
+      label: table.tableName,
+      expandable: false,
+      entityRef: {
+        connectorKind,
+        entityType: table.tableType,
+        namespace: namespaceName,
+        name: table.tableName,
+      },
+    }));
+  }
+
+  private toEntityDataPage(
+    connectorKind: ConnectionProfile["kind"],
+    entity: DataEntityRef,
+    result: SQLTableDataPage,
+  ): EntityDataPage {
+    return {
+      entity: {
+        ...entity,
+        connectorKind,
+      },
+      fields: result.columns.map((column) => ({
+        name: column.name,
+        type: column.type,
+      })),
+      rows: result.rows,
+      totalRows: result.totalRows,
+    };
+  }
+
+  private mapEntitySchemaFields(
+    columns: SQLTableSchemaColumn[],
+  ): EntityField[] {
+    return columns.map((column) => ({
+      name: column.column_name,
+      type: column.column_type,
+      nullable: String(column.is_nullable).toUpperCase() === "YES",
+      description: column.column_comment || undefined,
+    }));
   }
 
   private async request<T>(
