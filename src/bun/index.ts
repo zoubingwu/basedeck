@@ -23,17 +23,16 @@ const MIN_WINDOW_HEIGHT = 560;
 
 let mainWindow: BrowserWindow<any> | null = null;
 
-function createApplicationMenu(): ApplicationMenuItemConfig[] {
-  return [
+function installApplicationMenu() {
+  ApplicationMenu.setApplicationMenu([
     {
-      submenu: [{ label: "Quit", role: "quit" }],
+      submenu: [{ label: "Quit", role: "quit", accelerator: "q" }],
     },
     {
       label: "Edit",
       submenu: [
         { role: "undo" },
         { role: "redo" },
-        { type: "separator" },
         { type: "separator" },
         { role: "cut" },
         { role: "copy" },
@@ -43,11 +42,7 @@ function createApplicationMenu(): ApplicationMenuItemConfig[] {
         { role: "selectAll" },
       ],
     },
-  ];
-}
-
-function installApplicationMenu(): void {
-  ApplicationMenu.setApplicationMenu(createApplicationMenu());
+  ]);
 }
 
 function normalizeCoordinate(
@@ -95,6 +90,10 @@ async function createMainWindow(): Promise<void> {
 
   const windowSettings = configService.getWindowSettings();
   const url = await getMainViewUrl();
+
+  //must put here https://github.com/blackboardsh/electrobun/issues/136
+  installApplicationMenu();
+
   const frameX = normalizeCoordinate(
     windowSettings.x,
     DEFAULT_WINDOW_X,
@@ -200,5 +199,4 @@ async function createMainWindow(): Promise<void> {
   logger.info("Electrobun window created");
 }
 
-installApplicationMenu();
 await createMainWindow();
