@@ -10,7 +10,8 @@
 
 ## Data Model and Persistence
 
-- Config file: `~/.velodeck/config.json`
+- Config file (non-sensitive settings and connection fields): `~/.velodeck/config.json`
+- macOS Keychain service for sensitive connection fields: `com.zoubingwu.velodeck`
 - Metadata index catalog: `~/.velodeck/.agents/skills/db-index/references/catalog.md`
 - Metadata connection index: `~/.velodeck/.agents/skills/db-index/references/<connection-locator>/index.md`
 - Metadata entity docs: `~/.velodeck/.agents/skills/db-index/references/<connection-locator>/<entity-file>.md`
@@ -40,9 +41,13 @@
 - `src/bun/index.ts`: window lifecycle and app bootstrap
 - `src/bun/events.ts`: event forwarding to renderer
 - `src/bun/services/config-service.ts`: config and user settings
+- `src/bun/services/connection-credential-service.ts`: connection save/connect/test/delete orchestration with secret extraction, keychain resolution, and legacy plaintext migration
 - `src/bun/services/connector-gateway-service.ts`: connector routing, capability exposure, explorer/data APIs, and SQL execution dispatch for SQL connectors
 - `src/bun/services/connector-types.ts`: connector contracts (`DataConnector`, `SQLConnector`)
 - `src/bun/services/connector-registry.ts`: manifest-driven connector registration and lookup
+- `src/bun/services/secret-store.ts`: secret store abstraction + normalized secret-store error codes
+- `src/bun/services/macos-keychain-secret-store.ts`: macOS Keychain-backed secret store using native module
+- `src/bun/services/plaintext-inline-secret-store.ts`: non-macOS placeholder secret-store implementation
 - `src/bun/connectors/sql-mysql-family-base.ts`: MySQL-family shared implementation
 - `src/bun/connectors/mysql-connector.ts`: MySQL connector
 - `src/bun/connectors/tidb-connector.ts`: TiDB connector
@@ -65,6 +70,8 @@
 - `src/mainview/main.tsx`: renderer entrypoint
 - `src/mainview/bridge/index.ts`: typed Electrobun RPC client (`api`) + typed event subscription (`onEvent`)
 - `src/shared/rpc-schema.ts`: shared Electrobun RPC contract between Bun and renderer
+- `native/keychain-macos/src/keychain.mm`: Node-API native addon for macOS Keychain (Security.framework + LocalAuthentication)
+- `native/keychain-macos/build.sh`: native addon build script (`keychain.node`)
 
 ## Removed Stack
 

@@ -50,6 +50,9 @@ const falseyTLSValues = new Set([
   "none",
 ]);
 
+const KEYCHAIN_SECRET_HINT =
+  "Stored in Keychain. Leave empty to keep unchanged, enter a new value to replace, or click clear and save to delete.";
+
 function createDefaultOptions(
   manifest: ConnectorManifest | undefined,
 ): Record<string, unknown> {
@@ -218,6 +221,10 @@ function shouldRenderField(
   }
 
   return true;
+}
+
+function isSecretField(field: ConnectorFormField): boolean {
+  return field.type === "password" || field.secret === true;
 }
 
 export function ConnectionFormDialog({
@@ -440,6 +447,10 @@ export function ConnectionFormDialog({
   };
 
   const renderField = (field: ConnectorFormField) => {
+    const sensitive = isSecretField(field);
+    const helperText = sensitive ? KEYCHAIN_SECRET_HINT : field.description;
+    const willDeleteOnSave = formState.options[field.key] === null;
+
     if (!shouldRenderField(formState, field)) {
       return null;
     }
@@ -497,13 +508,28 @@ export function ConnectionFormDialog({
           <Label htmlFor={field.key} className="text-right pt-2">
             {field.label}
           </Label>
-          <textarea
-            id={field.key}
-            value={readStringOption(formState, field.key)}
-            onChange={(event) => updateOption(field.key, event.target.value)}
-            className="col-span-3 min-h-28 rounded-md border border-input bg-background px-3 py-2 text-sm"
-            placeholder={field.placeholder}
-          />
+          <div className="col-span-3 space-y-2">
+            <textarea
+              id={field.key}
+              value={readStringOption(formState, field.key)}
+              onChange={(event) => updateOption(field.key, event.target.value)}
+              className="min-h-28 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+              placeholder={field.placeholder}
+            />
+            {helperText && (
+              <p className="text-xs text-muted-foreground">{helperText}</p>
+            )}
+            {sensitive && isEditing && (
+              <Button
+                type="button"
+                variant="ghost"
+                className="h-7 px-2 text-xs"
+                onClick={() => updateOption(field.key, null)}
+              >
+                {willDeleteOnSave ? "Will delete on save" : "Clear saved value"}
+              </Button>
+            )}
+          </div>
         </div>
       );
     }
@@ -540,15 +566,29 @@ export function ConnectionFormDialog({
         <Label htmlFor={field.key} className="text-right">
           {field.label}
         </Label>
-        <Input
-          id={field.key}
-          type={field.type === "password" ? "password" : "text"}
-          value={readStringOption(formState, field.key)}
-          onChange={(event) => updateOption(field.key, event.target.value)}
-          className="col-span-3"
-          autoComplete="off"
-          placeholder={field.placeholder}
-        />
+        <div className="col-span-3 space-y-2">
+          <Input
+            id={field.key}
+            type={field.type === "password" ? "password" : "text"}
+            value={readStringOption(formState, field.key)}
+            onChange={(event) => updateOption(field.key, event.target.value)}
+            autoComplete="off"
+            placeholder={field.placeholder}
+          />
+          {helperText && (
+            <p className="text-xs text-muted-foreground">{helperText}</p>
+          )}
+          {sensitive && isEditing && (
+            <Button
+              type="button"
+              variant="ghost"
+              className="h-7 px-2 text-xs"
+              onClick={() => updateOption(field.key, null)}
+            >
+              {willDeleteOnSave ? "Will delete on save" : "Clear saved value"}
+            </Button>
+          )}
+        </div>
       </div>
     );
   };

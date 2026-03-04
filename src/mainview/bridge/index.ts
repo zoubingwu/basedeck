@@ -30,6 +30,21 @@ function isTimeoutError(message: string): boolean {
   );
 }
 
+function toFriendlyErrorByCode(code: string): string | null {
+  switch (code) {
+    case "SECRET_AUTH_CANCELLED":
+      return "Authentication was cancelled. Please authenticate to continue.";
+    case "SECRET_NOT_FOUND":
+      return "Saved secret was not found in Keychain. Re-enter credentials and save again.";
+    case "SECRET_STORE_UNAVAILABLE":
+      return "Keychain is unavailable in the current environment. Ensure native keychain module is built and run inside the desktop app.";
+    case "SECRET_STORE_INTERNAL":
+      return "Failed to access Keychain due to an internal error.";
+    default:
+      return null;
+  }
+}
+
 function toFriendlyErrorMessage(rawMessage: string, method?: string): string {
   const message = rawMessage.trim();
   const lower = message.toLowerCase();
@@ -90,14 +105,36 @@ function normalizeBridgeError(error: unknown, method?: string): Error {
     const candidate = error as Partial<AppRpcError> & {
       error?: Partial<AppRpcError>;
       message?: string;
+      code?: string;
     };
+
+    if (typeof candidate.code === "string" && candidate.code.length > 0) {
+      const codeMessage = toFriendlyErrorByCode(candidate.code);
+      if (codeMessage) {
+        return new Error(codeMessage);
+      }
+    }
 
     if (typeof candidate.message === "string" && candidate.message.length > 0) {
       return new Error(toFriendlyErrorMessage(candidate.message, method));
     }
 
-    if (candidate.error && typeof candidate.error.message === "string") {
-      return new Error(toFriendlyErrorMessage(candidate.error.message, method));
+    if (candidate.error) {
+      if (
+        typeof candidate.error.code === "string" &&
+        candidate.error.code.length > 0
+      ) {
+        const codeMessage = toFriendlyErrorByCode(candidate.error.code);
+        if (codeMessage) {
+          return new Error(codeMessage);
+        }
+      }
+
+      if (typeof candidate.error.message === "string") {
+        return new Error(
+          toFriendlyErrorMessage(candidate.error.message, method),
+        );
+      }
     }
   }
 
