@@ -1,5 +1,11 @@
 import { dirname } from "node:path";
-import { BrowserWindow, Updater, Utils } from "electrobun/bun";
+import {
+  ApplicationMenu,
+  type ApplicationMenuItemConfig,
+  BrowserWindow,
+  Updater,
+  Utils,
+} from "electrobun/bun";
 import { events } from "./events";
 import { configService, createBunRPC } from "./rpc";
 import { logger } from "./services/logger-service";
@@ -16,6 +22,33 @@ const MIN_WINDOW_WIDTH = 800;
 const MIN_WINDOW_HEIGHT = 560;
 
 let mainWindow: BrowserWindow<any> | null = null;
+
+function createApplicationMenu(): ApplicationMenuItemConfig[] {
+  return [
+    {
+      submenu: [{ label: "Quit", role: "quit" }],
+    },
+    {
+      label: "Edit",
+      submenu: [
+        { role: "undo" },
+        { role: "redo" },
+        { type: "separator" },
+        { type: "separator" },
+        { role: "cut" },
+        { role: "copy" },
+        { role: "paste" },
+        { role: "pasteAndMatchStyle" },
+        { role: "delete" },
+        { role: "selectAll" },
+      ],
+    },
+  ];
+}
+
+function installApplicationMenu(): void {
+  ApplicationMenu.setApplicationMenu(createApplicationMenu());
+}
 
 function normalizeCoordinate(
   value: number | undefined,
@@ -167,4 +200,5 @@ async function createMainWindow(): Promise<void> {
   logger.info("Electrobun window created");
 }
 
+installApplicationMenu();
 await createMainWindow();
