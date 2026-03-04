@@ -123,26 +123,10 @@ export class D1Connector implements SQLConnector {
   }
 
   async getVersion(profile: ConnectionProfile): Promise<string> {
-    const details = this.toDetails(profile);
-    const namespaces = await this.listNamespaces(details);
-    if (!namespaces.length) {
-      return "Cloudflare D1";
-    }
-
-    const target = decodeNamespaceName(namespaces[0].namespaceName);
-    const statement = await this.runRawSQL(
-      details,
-      target,
-      "SELECT sqlite_version() AS version;",
-      [],
-    );
-    const rows = d1StatementRowsAsObjects(statement);
-    const first = rows[0] || {};
-    const rawVersion = first.version ?? Object.values(first)[0];
-    if (rawVersion === undefined || rawVersion === null) {
-      return "Cloudflare D1";
-    }
-    return String(rawVersion);
+    void profile;
+    // D1 blocks sqlite_version() on some plans/tokens (SQLITE_ERROR 7500).
+    // Return a stable product label instead of probing engine internals.
+    return "Cloudflare D1";
   }
 
   async executeSQL(
