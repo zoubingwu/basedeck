@@ -12,9 +12,12 @@ export default {
     copy: {
       "dist/index.html": "views/mainview/index.html",
       "dist/assets": "views/mainview/assets",
+      "native/keychain-macos/build/Release/keychain.node":
+        "native/keychain-macos/build/Release/keychain.node",
     },
     mac: {
       bundleCEF: false,
+      icons: "assets/icon.iconset",
     },
     linux: {
       bundleCEF: false,

@@ -23,6 +23,13 @@ export class ConnectorGatewayService {
     return this.registry.listManifests();
   }
 
+  getSecretFieldKeys(kind: string): string[] {
+    const connector = this.registry.getByKind(kind);
+    return connector.manifest.formFields
+      .filter((field) => field.type === "password" || field.secret === true)
+      .map((field) => field.key);
+  }
+
   getConnectionCapabilities(profile: ConnectionProfile): ConnectorCapabilities {
     return this.registry.getByProfile(profile).manifest.capabilities;
   }

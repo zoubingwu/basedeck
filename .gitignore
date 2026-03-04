@@ -12,3 +12,4 @@ build/
 artifacts/
 
 build/bin/
+native/keychain-macos/build/

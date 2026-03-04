@@ -21,6 +21,7 @@ import { events } from "./events";
 import { AgentMCPService } from "./services/agent-mcp-service";
 import { AgentService } from "./services/agent-service";
 import { ConfigService } from "./services/config-service";
+import { ConnectionCredentialService } from "./services/connection-credential-service";
 import { ConnectorGatewayService } from "./services/connector-gateway-service";
 import { logger } from "./services/logger-service";
 import { MetadataService } from "./services/metadata-service";
@@ -29,6 +30,10 @@ import { UpdaterService } from "./services/updater-service";
 
 export const configService = new ConfigService();
 export const connectorService = new ConnectorGatewayService();
+export const credentialService = new ConnectionCredentialService(
+  configService,
+  connectorService,
+);
 export const metadataService = new MetadataService(
   configService,
   connectorService,
@@ -43,6 +48,7 @@ export const agentService = new AgentService(
 );
 export const updaterService = new UpdaterService(events);
 updaterService.initializeStatusForwarding();
+void credentialService.migrateLegacySecrets();
 
 export type WindowController = {
   isMaximised: () => boolean;
@@ -151,7 +157,9 @@ export function createBunRPC(windowController: WindowController) {
         async testConnection(payload: unknown): Promise<boolean> {
           try {
             const input = asRecord(payload);
-            const profile = connectionProfileSchema.parse(input.profile);
+            const rawProfile = connectionProfileSchema.parse(input.profile);
+            const profile =
+              await credentialService.resolveProfileForTest(rawProfile);
             return await connectorService.testConnection(profile);
           } catch (error) {
             throw toRpcError(error, "TEST_CONNECTION_FAILED");
@@ -166,11 +174,8 @@ export function createBunRPC(windowController: WindowController) {
               throw new Error("connection ID cannot be empty");
             }
 
-            const { profile, found } =
-              configService.getConnection(connectionId);
-            if (!found) {
-              throw new Error(`saved connection '${connectionId}' not found`);
-            }
+            const profile =
+              await credentialService.resolveConnectionForConnect(connectionId);
 
             await connectorService.testConnection(profile);
             sessionService.setActiveConnection(connectionId, profile);
@@ -198,7 +203,7 @@ export function createBunRPC(windowController: WindowController) {
               throw new Error("active connection is empty after connect");
             }
 
-            return activeProfile;
+            return credentialService.sanitizeConnectedProfile(activeProfile);
           } catch (error) {
             throw toRpcError(error, "CONNECT_FAILED");
           }
@@ -211,20 +216,25 @@ export function createBunRPC(windowController: WindowController) {
         async getActiveConnection(
           _payload: unknown,
         ): Promise<ConnectionProfile | null> {
-          return sessionService.getActiveConnection();
+          const profile = sessionService.getActiveConnection();
+          if (!profile) {
+            return null;
+          }
+
+          return credentialService.sanitizeConnectedProfile(profile);
         },
 
         async listSavedConnections(
           _payload: unknown,
         ): Promise<Record<string, ConnectionProfile>> {
-          return configService.getAllConnections();
+          return credentialService.getSavedConnectionsForUI();
         },
 
         async saveConnection(payload: unknown): Promise<string> {
           try {
             const input = asRecord(payload);
             const profile = connectionProfileSchema.parse(input.profile);
-            return configService.addOrUpdateConnection(profile);
+            return await credentialService.saveConnection(profile);
           } catch (error) {
             throw toRpcError(error, "SAVE_CONNECTION_FAILED");
           }
@@ -238,7 +248,7 @@ export function createBunRPC(windowController: WindowController) {
               throw new Error("connection ID cannot be empty");
             }
 
-            configService.deleteConnection(connectionId);
+            await credentialService.deleteConnection(connectionId);
             metadataService.deleteConnectionMetadata(connectionId);
 
             if (sessionService.getActiveConnectionId() === connectionId) {

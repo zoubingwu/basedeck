@@ -83,6 +83,16 @@ export interface ConnectionProfile {
   lastUsed?: string;
 }
 
+export interface ConnectionSecretRef {
+  provider: "keychain";
+  service: string;
+  account: string;
+}
+
+export interface StoredConnectionProfile extends ConnectionProfile {
+  secretRefs?: Record<string, ConnectionSecretRef>;
+}
+
 export interface DataEntityRef {
   connectorKind: ConnectorKind;
   entityType: string;
@@ -190,7 +200,7 @@ export interface ConnectionMetadata {
 }
 
 export interface ConfigData {
-  connections: Record<string, ConnectionProfile>;
+  connections: Record<string, StoredConnectionProfile>;
   appearance?: ThemeSettings;
   window?: WindowSettings;
 }
@@ -339,6 +349,16 @@ const baseConnectionSchema = z.object({
 });
 
 export const connectionProfileSchema = baseConnectionSchema;
+
+export const connectionSecretRefSchema = z.object({
+  provider: z.literal("keychain"),
+  service: z.string().min(1),
+  account: z.string().min(1),
+});
+
+export const storedConnectionProfileSchema = baseConnectionSchema.extend({
+  secretRefs: z.record(connectionSecretRefSchema).optional(),
+});
 
 export const executeSQLSchema = z.object({
   query: z.string().min(1),

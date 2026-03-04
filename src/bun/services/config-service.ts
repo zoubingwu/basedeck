@@ -6,14 +6,14 @@ import {
   CONFIG_DIR_NAME,
   CONFIG_FILE_NAME,
   type ConfigData,
-  type ConnectionProfile,
-  connectionProfileSchema,
   DEFAULT_BASE_THEME,
   DEFAULT_THEME_MODE,
   DEFAULT_WINDOW_HEIGHT,
   DEFAULT_WINDOW_WIDTH,
   DEFAULT_WINDOW_X,
   DEFAULT_WINDOW_Y,
+  type StoredConnectionProfile,
+  storedConnectionProfileSchema,
   type ThemeSettings,
   type WindowSettings,
 } from "../../shared/contracts";
@@ -39,7 +39,9 @@ function getDefaultConfig(): ConfigData {
   };
 }
 
-function omitConnectionId(details: ConnectionProfile): ConnectionProfile {
+function omitConnectionId(
+  details: StoredConnectionProfile,
+): StoredConnectionProfile {
   const { id: _id, ...rest } = details;
   return rest;
 }
@@ -71,10 +73,10 @@ export class ConfigService {
     const loaded = JSON.parse(raw) as ConfigData;
 
     if (loaded.connections && typeof loaded.connections === "object") {
-      const next: Record<string, ConnectionProfile> = {};
+      const next: Record<string, StoredConnectionProfile> = {};
       for (const [id, value] of Object.entries(loaded.connections)) {
         try {
-          const parsed = connectionProfileSchema.parse({
+          const parsed = storedConnectionProfileSchema.parse({
             ...((value as unknown as Record<string, unknown>) || {}),
             id,
           });
@@ -105,8 +107,8 @@ export class ConfigService {
     });
   }
 
-  getAllConnections(): Record<string, ConnectionProfile> {
-    const copy: Record<string, ConnectionProfile> = {};
+  getAllConnections(): Record<string, StoredConnectionProfile> {
+    const copy: Record<string, StoredConnectionProfile> = {};
     for (const [id, details] of Object.entries(this.config.connections)) {
       copy[id] = {
         ...details,
@@ -116,7 +118,7 @@ export class ConfigService {
     return copy;
   }
 
-  addOrUpdateConnection(profile: ConnectionProfile): string {
+  addOrUpdateConnection(profile: StoredConnectionProfile): string {
     const name = profile.name?.trim();
     if (!name) {
       throw new Error("connection name cannot be empty");
@@ -152,13 +154,13 @@ export class ConfigService {
   }
 
   getConnection(connectionId: string): {
-    profile: ConnectionProfile;
+    profile: StoredConnectionProfile;
     found: boolean;
   } {
     const profile = this.config.connections[connectionId];
     if (!profile) {
       return {
-        profile: {} as ConnectionProfile,
+        profile: {} as StoredConnectionProfile,
         found: false,
       };
     }
