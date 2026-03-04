@@ -15,6 +15,8 @@ export default {
       "dist/assets": "views/mainview/assets",
       "native/keychain-macos/build/Release/keychain.node":
         "native/keychain-macos/build/Release/keychain.node",
+      "native/auth-prompt-macos/build/Release/VeloDeck":
+        "native/auth-prompt-macos/build/Release/VeloDeck",
     },
     mac: {
       bundleCEF: false,

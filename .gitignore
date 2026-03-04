@@ -13,3 +13,4 @@ artifacts/
 
 build/bin/
 native/keychain-macos/build/
+native/auth-prompt-macos/build/
