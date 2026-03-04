@@ -46,7 +46,7 @@
     "clsx": "2.1.1",
     "cmdk": "1.1.1",
     "date-fns": "4.1.0",
-    "electrobun": "1.12.3",
+    "electrobun": "1.14.4",
     "immer": "10.1.1",
     "lucide-react": "0.487.0",
     "mysql2": "^3.17.2",
