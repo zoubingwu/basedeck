@@ -46,7 +46,7 @@
 - `src/bun/services/connector-types.ts`: connector contracts (`DataConnector`, `SQLConnector`)
 - `src/bun/services/connector-registry.ts`: manifest-driven connector registration and lookup
 - `src/bun/services/secret-store.ts`: secret store abstraction + normalized secret-store error codes
-- `src/bun/services/macos-keychain-secret-store.ts`: macOS Keychain-backed secret store using native module
+- `src/bun/services/macos-keychain-secret-store.ts`: macOS Keychain-backed secret store using native module + external biometric auth helper
 - `src/bun/services/plaintext-inline-secret-store.ts`: non-macOS placeholder secret-store implementation
 - `src/bun/connectors/sql-mysql-family-base.ts`: MySQL-family shared implementation
 - `src/bun/connectors/mysql-connector.ts`: MySQL connector
@@ -70,8 +70,10 @@
 - `src/mainview/main.tsx`: renderer entrypoint
 - `src/mainview/bridge/index.ts`: typed Electrobun RPC client (`api`) + typed event subscription (`onEvent`)
 - `src/shared/rpc-schema.ts`: shared Electrobun RPC contract between Bun and renderer
-- `native/keychain-macos/src/keychain.mm`: Node-API native addon for macOS Keychain (Security.framework + LocalAuthentication)
+- `native/keychain-macos/src/keychain.mm`: Node-API native addon for macOS Keychain reads/writes (Security.framework)
 - `native/keychain-macos/build.sh`: native addon build script (`keychain.node`)
+- `native/auth-prompt-macos/src/main.mm`: standalone macOS biometric auth helper executable (`VeloDeck`)
+- `native/auth-prompt-macos/build.sh`: helper build script for macOS biometric auth prompt executable
 
 ## Removed Stack
 
