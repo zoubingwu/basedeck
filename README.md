@@ -2,8 +2,6 @@
 
 VeloDeck is a modern lightweight TiDB/MySQL client with an external Codex CLI agent.
 
-![screenshot](./screenshot.gif)
-
 ## Download
 
 You can download the latest release from the [GitHub Releases page](https://github.com/zoubingwu/velodeck/releases).
@@ -13,7 +11,10 @@ You can download the latest release from the [GitHub Releases page](https://gith
 - Desktop runtime: Electrobun
 - Backend runtime: Bun + TypeScript
 - Frontend: React + Vite
-- Storage: `~/.velodeck/config.json` and `~/.velodeck/.agents/skills/db-index/references/<connection-locator>/*.md`
+- Storage:
+  - Non-sensitive settings/connection fields: `~/.velodeck/config.json`
+  - Sensitive connection fields (macOS): Keychain (service: `com.zoubingwu.velodeck`)
+  - Metadata index files: `~/.velodeck/.agents/skills/db-index/references/<connection-locator>/*.md`
 
 ## Development
 
@@ -54,6 +55,12 @@ This starts:
 ```bash
 bun run build:mac
 ```
+
+### App icon in packaging (macOS)
+
+- `electrobun.config.ts` uses `build.mac.icons = "icon.iconset"` as the packaging icon source.
+- During build, Electrobun converts `icon.iconset` to `AppIcon.icns` inside the app bundle.
+- Root `icon.icns` can be kept as an exported artifact, but Electrobun's build input is `icon.iconset`.
 
 ### Build macOS stable release artifacts (for auto-update)
 
