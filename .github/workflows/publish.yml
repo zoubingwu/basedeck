@@ -26,7 +26,21 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version: "1.3.8"
+          bun-version: "1.3.10"
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Print toolchain versions
+        run: |
+          echo "Runner: $RUNNER_OS / $RUNNER_ARCH"
+          sw_vers
+          xcodebuild -version
+          clang --version | head -n 1
+          node -v
+          bun --version
 
       - name: Install root dependencies
         run: bun install --frozen-lockfile
