@@ -12,7 +12,8 @@
     "build:web": "vite build",
     "build": "vite build && electrobun build",
     "build:mac": "vite build && electrobun build --mac",
-    "release": "bun run build:mac",
+    "build:mac:stable": "vite build && electrobun build --mac --env=stable",
+    "release": "bun run build:mac:stable",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.bun.json",
     "lint": "biome check src/ --fix"
   },

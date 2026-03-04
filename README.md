@@ -55,6 +55,13 @@ This starts:
 bun run build:mac
 ```
 
+### Build macOS stable release artifacts (for auto-update)
+
+```bash
+VELODECK_RELEASE_BASE_URL="https://github.com/zoubingwu/velodeck/releases/latest/download" \
+bun run build:mac:stable
+```
+
 ### Generic build
 
 ```bash

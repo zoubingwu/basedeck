@@ -1,5 +1,7 @@
 import type { ElectrobunConfig } from "electrobun";
 
+const releaseBaseUrl = process.env["VELODECK_RELEASE_BASE_URL"]?.trim() ?? "";
+
 export default {
   app: {
     name: "VeloDeck",
@@ -20,5 +22,9 @@ export default {
     win: {
       bundleCEF: false,
     },
+  },
+  release: {
+    baseUrl: releaseBaseUrl,
+    generatePatch: true,
   },
 } satisfies ElectrobunConfig;

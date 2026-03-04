@@ -35,6 +35,9 @@ jobs:
         id: vars
         run: |
           TAG=${{ github.event.inputs.tag || github.ref_name }}
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            git checkout "${TAG}"
+          fi
           VERSION=${TAG#v}
           COMMIT_HASH=$(git rev-parse --short HEAD)
           echo "tag=${TAG}" >> $GITHUB_OUTPUT
@@ -51,6 +54,28 @@ jobs:
           fi
           echo "previous_tag=${PREVIOUS_TAG}" >> $GITHUB_OUTPUT
         shell: bash
+
+      - name: Build Electrobun app for macOS (stable)
+        env:
+          VELODECK_RELEASE_BASE_URL: https://github.com/${{ github.repository }}/releases/latest/download
+        run: |
+          echo "Building version ${{ steps.vars.outputs.version }} (${{ steps.vars.outputs.commit_hash }})"
+          bun run build:mac:stable
+
+      - name: Verify generated artifacts
+        run: |
+          if [ ! -d artifacts ]; then
+            echo "artifacts directory is missing"
+            exit 1
+          fi
+
+          if [ -z "$(find artifacts -maxdepth 1 -type f)" ]; then
+            echo "no release artifacts found in artifacts/"
+            exit 1
+          fi
+
+          echo "Generated artifacts:"
+          ls -la artifacts
 
       - name: Get Existing Release URL
         id: get_release
@@ -93,36 +118,8 @@ jobs:
           draft: false
           prerelease: false
 
-      - name: Build Electrobun app for macOS
-        run: |
-          echo "Building version ${{ steps.vars.outputs.version }} (${{ steps.vars.outputs.commit_hash }})"
-          bun run build:mac
-
-      - name: Package macOS Artifact
-        id: package
-        run: |
-          APP_PATH=$(find . -type d -name "VeloDeck.app" | head -n 1)
-          if [ -z "$APP_PATH" ]; then
-            echo "Could not find VeloDeck.app"
-            find . -type d -name "*.app"
-            exit 1
-          fi
-
-          APP_DIR=$(dirname "$APP_PATH")
-          APP_NAME=$(basename "$APP_PATH")
-
-          cd "$APP_DIR"
-          zip -r "VeloDeck.app.zip" "$APP_NAME"
-
-          echo "asset_path=${APP_DIR}/VeloDeck.app.zip" >> $GITHUB_OUTPUT
-        shell: bash
-
-      - name: Upload macOS Artifact to Release
-        uses: actions/upload-release-asset@v1
+      - name: Upload Electrobun artifacts to Release
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          upload_url: ${{ steps.create_release.outputs.upload_url || steps.get_release.outputs.upload_url }}
-          asset_path: ${{ steps.package.outputs.asset_path }}
-          asset_name: VeloDeck-${{ steps.vars.outputs.tag }}-macos.app.zip
-          asset_content_type: application/zip
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "${{ steps.vars.outputs.tag }}" artifacts/* --clobber
