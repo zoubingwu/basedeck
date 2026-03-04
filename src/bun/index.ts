@@ -1,11 +1,5 @@
 import { dirname } from "node:path";
-import {
-  ApplicationMenu,
-  type ApplicationMenuItemConfig,
-  BrowserWindow,
-  Updater,
-  Utils,
-} from "electrobun/bun";
+import { ApplicationMenu, BrowserWindow, Updater, Utils } from "electrobun/bun";
 import { events } from "./events";
 import { configService, createBunRPC } from "./rpc";
 import { logger } from "./services/logger-service";
