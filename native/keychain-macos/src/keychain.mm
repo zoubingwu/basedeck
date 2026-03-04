@@ -1,7 +1,6 @@
 #include <node_api.h>
 
 #import <Foundation/Foundation.h>
-#import <LocalAuthentication/LocalAuthentication.h>
 #import <Security/Security.h>
 
 #include <string>
@@ -89,29 +88,6 @@ void ThrowKeychainStatus(napi_env env, OSStatus status, const char* action) {
       std::string([final_message UTF8String]));
 }
 
-const char* MapLAErrorCode(NSError* error) {
-  if (!error || ![error.domain isEqualToString:LAErrorDomain]) {
-    return kCodeInternal;
-  }
-
-  switch (error.code) {
-    case LAErrorUserCancel:
-    case LAErrorSystemCancel:
-    case LAErrorAppCancel:
-    case LAErrorUserFallback:
-    case LAErrorAuthenticationFailed:
-      return kCodeAuthCancelled;
-    case LAErrorBiometryNotAvailable:
-    case LAErrorBiometryNotEnrolled:
-    case LAErrorBiometryLockout:
-    case LAErrorPasscodeNotSet:
-    case LAErrorNotInteractive:
-      return kCodeUnavailable;
-    default:
-      return kCodeInternal;
-  }
-}
-
 bool ReadNapiArgs(
     napi_env env,
     napi_callback_info info,
@@ -189,10 +165,10 @@ napi_value GetSecret(napi_env env, napi_callback_info info) {
 
   std::string service_utf8;
   std::string account_utf8;
-  std::string reason_utf8;
+  std::string ignored_reason_utf8;
   if (!ReadUtf8(env, argv[0], service_utf8) ||
       !ReadUtf8(env, argv[1], account_utf8) ||
-      !ReadUtf8(env, argv[2], reason_utf8)) {
+      !ReadUtf8(env, argv[2], ignored_reason_utf8)) {
     ThrowError(env, kCodeInternal, "all arguments must be utf8 strings");
     return nullptr;
   }
@@ -202,49 +178,6 @@ napi_value GetSecret(napi_env env, napi_callback_info info) {
         [NSString stringWithUTF8String:service_utf8.c_str()];
     NSString* account =
         [NSString stringWithUTF8String:account_utf8.c_str()];
-    NSString* prompt_reason =
-        [NSString stringWithUTF8String:reason_utf8.c_str()];
-    if (!prompt_reason || prompt_reason.length == 0) {
-      prompt_reason = @"access saved secret";
-    }
-
-    LAContext* context = [[LAContext alloc] init];
-    context.touchIDAuthenticationAllowableReuseDuration = 0;
-    context.localizedReason = prompt_reason;
-
-    NSError* evaluate_error = nil;
-    if (![context canEvaluatePolicy:LAPolicyDeviceOwnerAuthentication
-                              error:&evaluate_error]) {
-      NSString* message =
-          [evaluate_error localizedDescription] ?: @"authentication unavailable";
-      ThrowError(
-          env,
-          MapLAErrorCode(evaluate_error),
-          std::string([message UTF8String]));
-      return nullptr;
-    }
-
-    __block BOOL auth_success = NO;
-    __block NSError* auth_error = nil;
-    dispatch_semaphore_t sem = dispatch_semaphore_create(0);
-    [context evaluatePolicy:LAPolicyDeviceOwnerAuthentication
-            localizedReason:prompt_reason
-                      reply:^(BOOL success, NSError* error) {
-                        auth_success = success;
-                        auth_error = error;
-                        dispatch_semaphore_signal(sem);
-                      }];
-    dispatch_semaphore_wait(sem, DISPATCH_TIME_FOREVER);
-
-    if (!auth_success) {
-      NSString* message =
-          [auth_error localizedDescription] ?: @"authentication cancelled";
-      ThrowError(
-          env,
-          MapLAErrorCode(auth_error),
-          std::string([message UTF8String]));
-      return nullptr;
-    }
 
     NSDictionary* query = @{
       (__bridge id)kSecClass : (__bridge id)kSecClassGenericPassword,
