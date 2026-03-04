@@ -269,6 +269,28 @@ export interface AgentRunStatusPayload {
   error?: string;
 }
 
+export interface AppUpdateInfo {
+  version: string;
+  hash: string;
+  updateAvailable: boolean;
+  updateReady: boolean;
+  error: string;
+}
+
+export interface AppUpdateLocalInfo {
+  version: string;
+  hash: string;
+  channel: string;
+  baseUrl: string;
+}
+
+export interface AppUpdateStatusPayload {
+  status: string;
+  message: string;
+  timestamp: number;
+  details?: Record<string, unknown>;
+}
+
 export const APP_EVENTS = {
   connectionEstablished: "connection:established",
   connectionDisconnected: "connection:disconnected",
@@ -278,6 +300,7 @@ export const APP_EVENTS = {
   agentRunStatus: "agent:run:status",
   agentSQLApprovalRequested: "agent:sql:approval:requested",
   agentSQLApprovalResolved: "agent:sql:approval:resolved",
+  appUpdateStatus: "app:update:status",
 } as const;
 
 export type AppEventName = (typeof APP_EVENTS)[keyof typeof APP_EVENTS];
@@ -291,6 +314,7 @@ export interface AppEventPayloadMap {
   "agent:run:status": AgentRunStatusPayload;
   "agent:sql:approval:requested": AgentSQLApprovalRequestPayload;
   "agent:sql:approval:resolved": AgentSQLApprovalResolvedPayload;
+  "app:update:status": AppUpdateStatusPayload;
 }
 
 export const themeSettingsSchema = z.object({
@@ -398,6 +422,7 @@ export const appEventEnvelopeSchema = z.object({
     APP_EVENTS.agentRunStatus,
     APP_EVENTS.agentSQLApprovalRequested,
     APP_EVENTS.agentSQLApprovalResolved,
+    APP_EVENTS.appUpdateStatus,
   ]),
   payload: z.unknown().optional().nullable(),
 });

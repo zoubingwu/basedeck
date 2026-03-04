@@ -32,6 +32,7 @@
   - `agent:run:status`
   - `agent:sql:approval:requested`
   - `agent:sql:approval:resolved`
+  - `app:update:status`
 
 ## Directory Map
 
@@ -60,6 +61,7 @@
 - `src/bun/services/logger-service.ts`: file + stderr logging
 - `src/bun/services/agent-service.ts`: codex exec runner + `.agents/skills` bootstrap + MCP wiring
 - `src/bun/services/agent-mcp-service.ts`: local MCP SQL bridge + write approval flow
+- `src/bun/services/updater-service.ts`: Electrobun updater orchestration (`check/download/apply`) + updater status event forwarding
 - `src/mainview/main.tsx`: renderer entrypoint
 - `src/mainview/bridge/index.ts`: typed Electrobun RPC client (`api`) + typed event subscription (`onEvent`)
 - `src/shared/rpc-schema.ts`: shared Electrobun RPC contract between Bun and renderer

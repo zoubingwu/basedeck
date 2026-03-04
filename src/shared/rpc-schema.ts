@@ -1,6 +1,9 @@
 import type {
   AgentSQLApprovalResolveInput,
   AppEventPayloadMap,
+  AppUpdateInfo,
+  AppUpdateLocalInfo,
+  AppUpdateStatusPayload,
   CancelAgentRunInput,
   ConnectionMetadata,
   ConnectionProfile,
@@ -99,6 +102,26 @@ type BunRequests = {
   saveWindowSettings: {
     params: { settings: WindowSettings };
     response: void;
+  };
+  getAppUpdateLocalInfo: {
+    params: EmptyParams;
+    response: AppUpdateLocalInfo;
+  };
+  checkForAppUpdate: {
+    params: EmptyParams;
+    response: AppUpdateInfo;
+  };
+  downloadAppUpdate: {
+    params: EmptyParams;
+    response: AppUpdateInfo;
+  };
+  applyAppUpdate: {
+    params: EmptyParams;
+    response: void;
+  };
+  getAppUpdateStatusHistory: {
+    params: EmptyParams;
+    response: AppUpdateStatusPayload[];
   };
   getConnectionMetadata: {
     params: EmptyParams;

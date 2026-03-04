@@ -25,6 +25,7 @@ import { ConnectorGatewayService } from "./services/connector-gateway-service";
 import { logger } from "./services/logger-service";
 import { MetadataService } from "./services/metadata-service";
 import { SessionService } from "./services/session-service";
+import { UpdaterService } from "./services/updater-service";
 
 export const configService = new ConfigService();
 export const connectorService = new ConnectorGatewayService();
@@ -40,6 +41,8 @@ export const agentService = new AgentService(
   sessionService,
   connectorService,
 );
+export const updaterService = new UpdaterService(events);
+updaterService.initializeStatusForwarding();
 
 export type WindowController = {
   isMaximised: () => boolean;
@@ -343,6 +346,46 @@ export function createBunRPC(windowController: WindowController) {
             configService.saveWindowSettings(settings);
           } catch (error) {
             throw toRpcError(error, "SAVE_WINDOW_SETTINGS_FAILED");
+          }
+        },
+
+        async getAppUpdateLocalInfo(_payload: unknown) {
+          try {
+            return await updaterService.getLocalInfo();
+          } catch (error) {
+            throw toRpcError(error, "GET_APP_UPDATE_LOCAL_INFO_FAILED");
+          }
+        },
+
+        async checkForAppUpdate(_payload: unknown) {
+          try {
+            return await updaterService.checkForUpdate();
+          } catch (error) {
+            throw toRpcError(error, "CHECK_APP_UPDATE_FAILED");
+          }
+        },
+
+        async downloadAppUpdate(_payload: unknown) {
+          try {
+            return await updaterService.downloadUpdate();
+          } catch (error) {
+            throw toRpcError(error, "DOWNLOAD_APP_UPDATE_FAILED");
+          }
+        },
+
+        async applyAppUpdate(_payload: unknown): Promise<void> {
+          try {
+            await updaterService.applyUpdate();
+          } catch (error) {
+            throw toRpcError(error, "APPLY_APP_UPDATE_FAILED");
+          }
+        },
+
+        async getAppUpdateStatusHistory(_payload: unknown) {
+          try {
+            return updaterService.getStatusHistory();
+          } catch (error) {
+            throw toRpcError(error, "GET_APP_UPDATE_STATUS_HISTORY_FAILED");
           }
         },
 

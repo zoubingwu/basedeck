@@ -223,6 +223,26 @@ export const api = {
         getRPC().request.saveWindowSettings(input),
       ),
   },
+  updater: {
+    getLocalInfo: () =>
+      callRPC("getAppUpdateLocalInfo", () =>
+        getRPC().request.getAppUpdateLocalInfo({}),
+      ),
+    checkForUpdate: () =>
+      callRPC("checkForAppUpdate", () =>
+        getRPC().request.checkForAppUpdate({}),
+      ),
+    downloadUpdate: () =>
+      callRPC("downloadAppUpdate", () =>
+        getRPC().request.downloadAppUpdate({}),
+      ),
+    applyUpdate: () =>
+      callRPC("applyAppUpdate", () => getRPC().request.applyAppUpdate({})),
+    getStatusHistory: () =>
+      callRPC("getAppUpdateStatusHistory", () =>
+        getRPC().request.getAppUpdateStatusHistory({}),
+      ),
+  },
   window: {
     isMaximised: () =>
       callRPC("windowIsMaximised", () =>
