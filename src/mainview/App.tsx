@@ -54,7 +54,7 @@ function App() {
 
   return (
     <div id="App" className="h-screen w-screen flex flex-col">
-      <div className="flex-grow overflow-auto">{renderView()}</div>
+      <div className="flex-grow min-h-0 overflow-auto">{renderView()}</div>
     </div>
   );
 }

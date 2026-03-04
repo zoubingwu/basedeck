@@ -68,6 +68,18 @@ const LAYOUT_AI_PANEL_WIDTH_KEY = "layout:aiPanelWidth";
 const LAYOUT_AI_PANEL_VISIBLE_KEY = "layout:aiPanelVisible";
 
 const ROOT_PARENT_KEY = "__root__";
+const UPDATE_CHECK_INTERVAL_MS = 8 * 60 * 60 * 1000;
+const UPDATE_INSTALLING_MESSAGE = "Installing update...";
+const UPDATE_READY_MESSAGE = "Click to restart and update";
+
+type UpdateStatusState = "idle" | "installing" | "ready";
+
+function toErrorMessage(error: unknown): string {
+  if (error instanceof Error) {
+    return error.message;
+  }
+  return String(error ?? "unknown error");
+}
 
 function connectorKindLabel(kind?: string): string {
   if (!kind) {
@@ -182,6 +194,80 @@ const MainDataView = ({
   );
 
   const loadedParentRef = useRef(new Set<string>());
+  const [updateStatus, setUpdateStatus] = useState<UpdateStatusState>("idle");
+  const updateFlowRunningRef = useRef(false);
+  const updateCheckTimerRef = useRef<number | null>(null);
+
+  const runAutoUpdateCheck = useMemoizedFn(async (silent = false) => {
+    if (updateFlowRunningRef.current || updateStatus === "ready") {
+      return;
+    }
+
+    updateFlowRunningRef.current = true;
+
+    try {
+      const localInfo = await api.updater.getLocalInfo();
+      if (localInfo.channel === "dev" || !localInfo.baseUrl.trim()) {
+        return;
+      }
+
+      const checkResult = await api.updater.checkForUpdate();
+      if (checkResult.error || !checkResult.updateAvailable) {
+        return;
+      }
+
+      setUpdateStatus("installing");
+      const downloadResult = await api.updater.downloadUpdate();
+
+      if (downloadResult.error) {
+        setUpdateStatus("idle");
+        appendActivityLog(`Update download failed: ${downloadResult.error}`);
+        return;
+      }
+
+      if (downloadResult.updateReady) {
+        setUpdateStatus("ready");
+      }
+    } catch (error) {
+      setUpdateStatus("idle");
+      if (!silent) {
+        appendActivityLog(`Update check failed: ${toErrorMessage(error)}`);
+      }
+    } finally {
+      updateFlowRunningRef.current = false;
+    }
+  });
+
+  const applyDownloadedUpdate = useMemoizedFn(async () => {
+    setUpdateStatus("installing");
+    try {
+      await api.updater.applyUpdate();
+    } catch (error) {
+      setUpdateStatus("idle");
+      appendActivityLog(`Update apply failed: ${toErrorMessage(error)}`);
+    }
+  });
+
+  useEffect(() => {
+    void runAutoUpdateCheck();
+    updateCheckTimerRef.current = window.setInterval(() => {
+      void runAutoUpdateCheck(true);
+    }, UPDATE_CHECK_INTERVAL_MS);
+
+    const cleanupUpdateStatus = onEvent("app:update:status", (payload) => {
+      if (payload.status === "download-complete") {
+        setUpdateStatus("ready");
+      }
+    });
+
+    return () => {
+      cleanupUpdateStatus();
+      if (updateCheckTimerRef.current !== null) {
+        window.clearInterval(updateCheckTimerRef.current);
+        updateCheckTimerRef.current = null;
+      }
+    };
+  }, [runAutoUpdateCheck]);
 
   const { data: connectionCapabilities } = useQuery<
     ConnectorCapabilities,
@@ -498,6 +584,16 @@ const MainDataView = ({
     () => toTreeNodes(ROOT_PARENT_KEY, childrenByParent, loadingParents),
     [childrenByParent, loadingParents],
   );
+  const hasUpdatePriority = updateStatus !== "idle";
+  const showUpdateInstalling = updateStatus === "installing";
+  const showUpdateReady = updateStatus === "ready";
+  const statusBarMessage = hasUpdatePriority
+    ? showUpdateReady
+      ? UPDATE_READY_MESSAGE
+      : UPDATE_INSTALLING_MESSAGE
+    : activityLog.length > 0
+      ? activityLog[activityLog.length - 1]
+      : "Ready";
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -562,36 +658,55 @@ const MainDataView = ({
       </div>
 
       <TooltipProvider delayDuration={0}>
-        <div className="flex items-center justify-between px-2 py-0 bg-[var(--card)] gap-2 border-t border-[var(--muted)]/10">
+        <div
+          data-testid="bottom-status-bar"
+          className="flex items-center justify-between px-2 py-0 bg-[var(--card)] gap-2 border-t border-[var(--muted)]/10"
+        >
           <div className="flex text-xs gap-1 items-center flex-1 min-w-0">
-            {tableViewState === "loading" && (
+            {showUpdateInstalling && (
               <Loader className="size-3 animate-spin mr-1" />
             )}
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span
-                  className="relative top-[1px] truncate block"
-                  style={{ maxWidth: "100%" }}
-                >
-                  {activityLog.length > 0
-                    ? activityLog[activityLog.length - 1]
-                    : "Ready"}
-                </span>
-              </TooltipTrigger>
-              <TooltipContent>
-                <div className="max-h-60 w-auto max-w-lg overflow-y-auto rounded-md text-xs force-select-text">
-                  {activityLog.length > 0 ? (
-                    activityLog.map((log, index) => (
-                      <p key={index} className="whitespace-pre-wrap">
-                        {log}
-                      </p>
-                    ))
-                  ) : (
-                    <p>No activity yet.</p>
-                  )}
-                </div>
-              </TooltipContent>
-            </Tooltip>
+            {!hasUpdatePriority && tableViewState === "loading" && (
+              <Loader className="size-3 animate-spin mr-1" />
+            )}
+            {hasUpdatePriority ? (
+              <button
+                type="button"
+                className="relative top-[1px] truncate block text-left"
+                style={{ maxWidth: "100%" }}
+                onClick={() => {
+                  if (showUpdateReady) {
+                    void applyDownloadedUpdate();
+                  }
+                }}
+              >
+                {statusBarMessage}
+              </button>
+            ) : (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span
+                    className="relative top-[1px] truncate block"
+                    style={{ maxWidth: "100%" }}
+                  >
+                    {statusBarMessage}
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent>
+                  <div className="max-h-60 w-auto max-w-lg overflow-y-auto rounded-md text-xs force-select-text">
+                    {activityLog.length > 0 ? (
+                      activityLog.map((log, index) => (
+                        <p key={index} className="whitespace-pre-wrap">
+                          {log}
+                        </p>
+                      ))
+                    ) : (
+                      <p>No activity yet.</p>
+                    )}
+                  </div>
+                </TooltipContent>
+              </Tooltip>
+            )}
           </div>
 
           <div className="flex flex-nowrap items-center gap-2">
