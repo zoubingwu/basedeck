@@ -306,8 +306,10 @@ const MainDataView = ({
       async (metadata) => {
         appendActivityLog("Indexing metadata completed.");
         const kindLabel = connectorKindLabel(connectionProfile?.kind);
-        const versionLabel = metadata.version ? ` ${metadata.version}` : "";
-        appendActivityLog(`Connected to ${kindLabel}${versionLabel}`);
+        const versionLabel = metadata.version ? `${metadata.version}` : "";
+        appendActivityLog(
+          `Connected to ${[kindLabel, versionLabel].filter(Boolean).join("-")}`,
+        );
       },
     );
 
