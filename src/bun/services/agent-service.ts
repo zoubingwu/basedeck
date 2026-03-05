@@ -45,7 +45,7 @@ const CODEX_BASE_ARGS = [
 const DB_INDEX_SKILL_TEMPLATE = `---
 name: db-index
 description: Use generated markdown explorer indexes to understand data entities and write accurate SQL.
-compatibility: Requires VeloDeck MCP tool velodeck_sql_execute and write access under ~/.velodeck/.agents/skills/db-index/references.
+compatibility: Requires VeloDeck MCP tools for namespace/entity discovery and SQL execution, plus write access under ~/.velodeck/.agents/skills/db-index/references.
 metadata:
   owner: velodeck
   version: "4.0"
@@ -74,8 +74,10 @@ Use this skill when you need complete entity context before writing SQL.
 5. If metadata is missing or stale, refresh it and update files under \`references/\`.
 
 ## Tooling
-- Use MCP tool \`velodeck_sql_execute\` for SQL execution.
-- For Cloudflare D1, use \`namespace\` as \`accountId:databaseId\` to target the right database.
+- Discover scope first with MCP tools: \`velodeck_namespace_list\` -> \`velodeck_entity_list\` -> \`velodeck_entity_schema_get\`.
+- Use \`velodeck_entity_read\` for sample rows when needed.
+- Use \`velodeck_sql_execute\` for final SQL execution.
+- For Cloudflare D1, always provide \`namespace\` as \`accountId:databaseId\`.
 - Write SQL requires explicit user approval.
 `;
 
@@ -221,8 +223,9 @@ export class AgentService {
       `- Focused entity in UI: ${activeEntitySummary}`,
       "",
       "Execution rules:",
-      "- Use MCP tool `velodeck_sql_execute` for SQL execution.",
-      "- For Cloudflare D1, include `namespace` as `accountId:databaseId` when selecting a database.",
+      "- Discover scope first: `velodeck_namespace_list` -> `velodeck_entity_list` -> `velodeck_entity_schema_get`.",
+      "- Use `velodeck_entity_read` for sample rows, then run `velodeck_sql_execute`.",
+      "- For Cloudflare D1, include `namespace` as `accountId:databaseId`.",
       "- Return end-user output as concise Markdown.",
       "- Do not output raw JSON event objects.",
       "",

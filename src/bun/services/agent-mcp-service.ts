@@ -7,10 +7,27 @@ import {
   type AgentSQLClassification,
   APP_EVENTS,
   type ConnectionProfile,
+  dataEntityRefSchema,
+  readEntitySchema,
   type SQLResult,
 } from "../../shared/contracts";
 import { APP_VERSION } from "../app-meta";
 import type { EventService } from "../events";
+import {
+  buildNamespaceNodeId,
+  parseNamespaceNodeId,
+} from "../utils/connector-node-id";
+import {
+  asObject,
+  type CacheEntry,
+  classifySingleSQL,
+  type EntityToolItem,
+  formatToolError,
+  formatToolResult,
+  MCP_TOOL_DEFINITIONS,
+  MCP_TOOL_NAMES,
+  type NamespaceToolItem,
+} from "./agent-mcp-tooling";
 import type { ConnectorGatewayService } from "./connector-gateway-service";
 import { logger } from "./logger-service";
 
@@ -23,10 +40,9 @@ const MANAGED_BLOCK_START = "# VELODECK_MANAGED_MCP_START";
 const MANAGED_BLOCK_END = "# VELODECK_MANAGED_MCP_END";
 const MANAGED_BLOCK_RE =
   /\n?# VELODECK_MANAGED_MCP_START[\s\S]*?# VELODECK_MANAGED_MCP_END\n?/g;
-
-const READ_PREFIX_RE = /^(SELECT|SHOW|DESCRIBE|DESC|EXPLAIN)\b/i;
-const WRITE_KEYWORD_RE =
-  /\b(INSERT|UPDATE|DELETE|UPSERT|MERGE|REPLACE|CREATE|ALTER|DROP|TRUNCATE|GRANT|REVOKE|COMMIT|ROLLBACK|BEGIN|START\s+TRANSACTION|LOCK|UNLOCK|SET|USE|ANALYZE|OPTIMIZE|REINDEX|VACUUM|CALL|EXEC|EXECUTE|PREPARE|DEALLOCATE|COPY|ATTACH|DETACH)\b/i;
+const MCP_CACHE_TTL_MS = 30_000;
+const ENTITY_READ_DEFAULT_LIMIT = 50;
+const ENTITY_READ_MAX_LIMIT = 500;
 
 type JSONRPCId = string | number | null;
 
@@ -53,6 +69,8 @@ type RunContext = {
   token: string;
   connection: ConnectionProfile | null;
   pendingApprovalIds: Set<string>;
+  namespaceListCache: CacheEntry<NamespaceToolItem[]> | null;
+  entityListCacheByNamespace: Map<string, CacheEntry<EntityToolItem[]>>;
 };
 
 type ApprovalResolution = {
@@ -74,70 +92,6 @@ function jsonResponse(status: number, payload: unknown): Response {
       "content-type": "application/json; charset=utf-8",
     },
   });
-}
-
-function stripSQLComments(sql: string): string {
-  return sql
-    .replace(/\/\*[\s\S]*?\*\//g, " ")
-    .replace(/--.*$/gm, " ")
-    .trim();
-}
-
-function splitStatements(sql: string): string[] {
-  return sql
-    .split(";")
-    .map((part) => part.trim())
-    .filter((part) => part.length > 0);
-}
-
-function classifySQL(sql: string): {
-  normalized: string;
-  classification: AgentSQLClassification;
-} {
-  const normalized = stripSQLComments(sql);
-  if (!normalized) {
-    throw new Error("query cannot be empty");
-  }
-
-  const statements = splitStatements(normalized);
-  if (statements.length !== 1) {
-    throw new Error("only single-statement SQL is supported");
-  }
-
-  const statement = statements[0];
-
-  if (/^SELECT\b[\s\S]*\bINTO\b/i.test(statement)) {
-    return {
-      normalized: statement,
-      classification: "write",
-    };
-  }
-
-  if (READ_PREFIX_RE.test(statement)) {
-    return {
-      normalized: statement,
-      classification: "read",
-    };
-  }
-
-  if (/^WITH\b/i.test(statement)) {
-    return {
-      normalized: statement,
-      classification: WRITE_KEYWORD_RE.test(statement) ? "write" : "read",
-    };
-  }
-
-  if (WRITE_KEYWORD_RE.test(statement)) {
-    return {
-      normalized: statement,
-      classification: "write",
-    };
-  }
-
-  return {
-    normalized: statement,
-    classification: "write",
-  };
 }
 
 function cloneConnection(
@@ -180,6 +134,8 @@ export class AgentMCPService {
       token,
       connection: cloneConnection(connection),
       pendingApprovalIds: new Set<string>(),
+      namespaceListCache: null,
+      entityListCacheByNamespace: new Map(),
     };
 
     this.runs.set(runId, context);
@@ -428,32 +384,7 @@ export class AgentMCPService {
       }
       case "tools/list": {
         return {
-          tools: [
-            {
-              name: "velodeck_sql_execute",
-              title: "Execute SQL against active VeloDeck connection",
-              description:
-                "Execute one SQL statement. Read queries run immediately. Write queries require explicit user approval.",
-              inputSchema: {
-                type: "object",
-                additionalProperties: false,
-                properties: {
-                  query: {
-                    type: "string",
-                    minLength: 1,
-                    description: "SQL text to execute",
-                  },
-                  namespace: {
-                    type: "string",
-                    minLength: 1,
-                    description:
-                      "Optional namespace/database selector. For Cloudflare D1, use accountId:databaseId.",
-                  },
-                },
-                required: ["query"],
-              },
-            },
-          ],
+          tools: MCP_TOOL_DEFINITIONS,
         };
       }
       case "tools/call": {
@@ -492,46 +423,63 @@ export class AgentMCPService {
       name?: unknown;
       arguments?: unknown;
     };
-
-    if (candidate.name !== "velodeck_sql_execute") {
-      throw new Error(`unsupported tool '${String(candidate.name ?? "")}'`);
-    }
-
-    const args =
-      candidate.arguments && typeof candidate.arguments === "object"
-        ? (candidate.arguments as Record<string, unknown>)
-        : {};
-
-    const query = String(args.query ?? "").trim();
-    const namespaceRaw = args.namespace;
-    const namespace =
-      typeof namespaceRaw === "string" && namespaceRaw.trim()
-        ? namespaceRaw.trim()
-        : undefined;
-    if (!query) {
-      return {
-        content: [{ type: "text", text: "query cannot be empty" }],
-        isError: true,
-      };
-    }
+    const toolName = typeof candidate.name === "string" ? candidate.name : "";
+    const args = asObject(candidate.arguments);
 
     try {
-      const execution = await this.executeSQLForRun(context, query, namespace);
-      const payload = {
-        classification: execution.classification,
-        result: execution.result,
-      };
-
-      return {
-        content: [{ type: "text", text: JSON.stringify(payload, null, 2) }],
-        structuredContent: payload,
-      };
+      switch (toolName) {
+        case MCP_TOOL_NAMES.connectionInfo: {
+          const payload = await this.getConnectionInfoForRun(context);
+          return formatToolResult(payload);
+        }
+        case MCP_TOOL_NAMES.namespaceList: {
+          const payload = {
+            namespaces: await this.listNamespacesForRun(context),
+          };
+          return formatToolResult(payload);
+        }
+        case MCP_TOOL_NAMES.entityList: {
+          const namespace = this.readRequiredArg(args, "namespace");
+          const payload = {
+            namespace,
+            entities: await this.listEntitiesForNamespace(context, namespace),
+          };
+          return formatToolResult(payload);
+        }
+        case MCP_TOOL_NAMES.entitySchemaGet: {
+          const profile = this.requireActiveConnection(context);
+          const entity = dataEntityRefSchema.parse(args.entity);
+          const schema = await this.connectorService.getEntitySchema(
+            profile,
+            entity,
+          );
+          return formatToolResult(schema);
+        }
+        case MCP_TOOL_NAMES.entityRead: {
+          const profile = this.requireActiveConnection(context);
+          const input = this.parseReadEntityInput(args);
+          const page = await this.connectorService.readEntity(profile, input);
+          return formatToolResult(page);
+        }
+        case MCP_TOOL_NAMES.sqlExecute: {
+          const query = this.readRequiredArg(args, "query");
+          const namespace = this.readOptionalArg(args, "namespace");
+          const execution = await this.executeSQLForRun(
+            context,
+            query,
+            namespace,
+          );
+          const payload = {
+            classification: execution.classification,
+            result: execution.result,
+          };
+          return formatToolResult(payload);
+        }
+        default:
+          throw new Error(`unsupported tool '${toolName}'`);
+      }
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      return {
-        content: [{ type: "text", text: message }],
-        isError: true,
-      };
+      return formatToolError(error);
     }
   }
 
@@ -540,11 +488,9 @@ export class AgentMCPService {
     query: string,
     namespace?: string,
   ): Promise<{ classification: AgentSQLClassification; result: SQLResult }> {
-    if (!context.connection) {
-      throw new Error("no active connection snapshot for this agent run");
-    }
+    const profile = this.requireActiveConnection(context);
 
-    const { classification } = classifySQL(query);
+    const { classification } = classifySingleSQL(query);
 
     if (classification === "write") {
       const decision = await this.waitForWriteApproval(context, query);
@@ -553,15 +499,204 @@ export class AgentMCPService {
       }
     }
 
-    const result = await this.connectorService.executeSQL(
-      context.connection,
-      query,
-      { namespace },
-    );
+    const result = await this.connectorService.executeSQL(profile, query, {
+      namespace,
+    });
+
+    if (classification === "write") {
+      this.invalidateRunDiscoveryCache(context);
+    }
+
     return {
       classification,
       result,
     };
+  }
+
+  private requireActiveConnection(context: RunContext): ConnectionProfile {
+    if (!context.connection) {
+      throw new Error("no active connection snapshot for this agent run");
+    }
+    return context.connection;
+  }
+
+  private readRequiredArg(args: Record<string, unknown>, key: string): string {
+    const value = args[key];
+    if (typeof value !== "string" || value.length === 0) {
+      throw new Error(`${key} is required`);
+    }
+    return value;
+  }
+
+  private readOptionalArg(
+    args: Record<string, unknown>,
+    key: string,
+  ): string | undefined {
+    const value = args[key];
+    if (typeof value !== "string" || value.length === 0) {
+      return undefined;
+    }
+    return value;
+  }
+
+  private parseReadEntityInput(args: Record<string, unknown>) {
+    const limitRaw = args.limit;
+    const offsetRaw = args.offset;
+
+    const limitValue =
+      typeof limitRaw === "number" && Number.isFinite(limitRaw)
+        ? Math.max(1, Math.trunc(limitRaw))
+        : ENTITY_READ_DEFAULT_LIMIT;
+    const offsetValue =
+      typeof offsetRaw === "number" && Number.isFinite(offsetRaw)
+        ? Math.max(0, Math.trunc(offsetRaw))
+        : 0;
+
+    const input = {
+      ...args,
+      entity: args.entity,
+      limit: Math.min(limitValue, ENTITY_READ_MAX_LIMIT),
+      offset: offsetValue,
+    };
+
+    return readEntitySchema.parse(input);
+  }
+
+  private getValidCache<T>(entry: CacheEntry<T> | null): T | null {
+    if (!entry) {
+      return null;
+    }
+    if (entry.expiresAt <= Date.now()) {
+      return null;
+    }
+    return entry.value;
+  }
+
+  private cacheEntry<T>(value: T): CacheEntry<T> {
+    return {
+      value,
+      expiresAt: Date.now() + MCP_CACHE_TTL_MS,
+    };
+  }
+
+  private invalidateRunDiscoveryCache(context: RunContext): void {
+    context.namespaceListCache = null;
+    context.entityListCacheByNamespace.clear();
+  }
+
+  private async getConnectionInfoForRun(context: RunContext): Promise<{
+    connection: {
+      id: string;
+      name: string;
+      kind: string;
+    };
+    capabilities: unknown;
+    version: string;
+  }> {
+    const profile = this.requireActiveConnection(context);
+    const capabilities =
+      this.connectorService.getConnectionCapabilities(profile);
+
+    let version = "";
+    try {
+      version = await this.connectorService.getVersion(profile);
+    } catch (error) {
+      logger.warn(
+        `failed to read connection version for MCP: ${String(error)}`,
+      );
+    }
+
+    return {
+      connection: {
+        id: profile.id || "",
+        name: profile.name || "",
+        kind: profile.kind,
+      },
+      capabilities,
+      version,
+    };
+  }
+
+  private async listNamespacesForRun(
+    context: RunContext,
+  ): Promise<NamespaceToolItem[]> {
+    const cached = this.getValidCache(context.namespaceListCache);
+    if (cached) {
+      return cached;
+    }
+
+    const profile = this.requireActiveConnection(context);
+    const nodes = await this.connectorService.listExplorerNodes(profile, null);
+    const namespaces = nodes
+      .filter((node) => node.kind === "namespace")
+      .map((node) => {
+        const namespace = parseNamespaceNodeId(node.nodeId);
+        if (!namespace) {
+          return null;
+        }
+        return {
+          namespace,
+          nodeId: node.nodeId,
+          label: node.label || namespace,
+          description: node.description || "",
+        } satisfies NamespaceToolItem;
+      })
+      .filter((item): item is NamespaceToolItem => Boolean(item));
+
+    context.namespaceListCache = this.cacheEntry(namespaces);
+    return namespaces;
+  }
+
+  private async listEntitiesForNamespace(
+    context: RunContext,
+    namespace: string,
+  ): Promise<EntityToolItem[]> {
+    const namespaceName = namespace;
+    if (namespaceName.length === 0) {
+      throw new Error("namespace is required");
+    }
+
+    const namespaces = await this.listNamespacesForRun(context);
+    const hasNamespace = namespaces.some(
+      (item) => item.namespace === namespaceName,
+    );
+    if (!hasNamespace) {
+      const summary = namespaces.length
+        ? namespaces
+            .slice(0, 20)
+            .map((item) => item.namespace)
+            .join(", ")
+        : "(none)";
+      throw new Error(
+        `namespace '${namespaceName}' not found; available namespaces: ${summary}`,
+      );
+    }
+
+    const cached = this.getValidCache(
+      context.entityListCacheByNamespace.get(namespaceName) || null,
+    );
+    if (cached) {
+      return cached;
+    }
+
+    const profile = this.requireActiveConnection(context);
+    const parentNodeId = buildNamespaceNodeId(namespaceName);
+    const nodes = await this.connectorService.listExplorerNodes(
+      profile,
+      parentNodeId,
+    );
+    const entities = nodes
+      .filter((node) => Boolean(node.entityRef))
+      .map((node) => ({
+        label: node.label,
+        entityRef: dataEntityRefSchema.parse(node.entityRef),
+      }));
+
+    context.entityListCacheByNamespace.set(
+      namespaceName,
+      this.cacheEntry(entities),
+    );
+    return entities;
   }
 
   private async waitForWriteApproval(

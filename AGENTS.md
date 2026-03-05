@@ -36,6 +36,21 @@
   - `agent:sql:approval:resolved`
   - `app:update:status`
 
+## MCP Tool Surface
+
+- MCP transport endpoint: `src/bun/services/agent-mcp-service.ts` (`/mcp`)
+- Tools:
+  - `velodeck_connection_info`: active connection identity + capabilities + version
+  - `velodeck_namespace_list`: list namespace/database/schema nodes from connector explorer root
+  - `velodeck_entity_list`: list table/view entities under a namespace
+  - `velodeck_entity_schema_get`: resolve schema/relational traits for one entity reference
+  - `velodeck_entity_read`: read rows from one entity with pagination/filter inputs
+  - `velodeck_sql_execute`: execute one SQL statement (writes require approval; optional `namespace`, D1 uses `accountId:databaseId`)
+- Run-scoped MCP discovery cache:
+  - namespace list cache TTL: 30 seconds
+  - entity list cache TTL: 30 seconds per namespace
+  - invalidation: successful write SQL execution clears discovery caches for that run
+
 ## Directory Map
 
 - `src/index.ts`: app entrypoint
@@ -67,7 +82,8 @@
 - `src/bun/services/session-service.ts`: active connection state
 - `src/bun/services/logger-service.ts`: file + stderr logging
 - `src/bun/services/agent-service.ts`: codex exec runner + `.agents/skills` bootstrap + MCP wiring
-- `src/bun/services/agent-mcp-service.ts`: local MCP SQL bridge + write approval flow
+- `src/bun/services/agent-mcp-service.ts`: local MCP bridge exposing connection discovery/data/schema/SQL tools + write approval flow
+- `src/bun/services/agent-mcp-tooling.ts`: MCP tool catalog + SQL classification helper + shared MCP tool payload types
 - `src/bun/services/updater-service.ts`: Electrobun updater orchestration (`check/download/apply`) + updater status event forwarding
 - `src/mainview/main.tsx`: renderer entrypoint
 - `src/mainview/bridge/index.ts`: typed Electrobun RPC client (`api`) + typed event subscription (`onEvent`)
