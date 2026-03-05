@@ -251,6 +251,7 @@ export interface AppRpcError {
 export interface StartAgentRunInput {
   prompt: string;
   activeEntity?: DataEntityRef;
+  threadId?: string;
 }
 
 export interface StartAgentRunOutput {
@@ -443,6 +444,7 @@ export const extractMetadataSchema = z.object({
 export const startAgentRunSchema = z.object({
   prompt: z.string().min(1),
   activeEntity: dataEntityRefSchema.optional(),
+  threadId: z.string().min(1).optional(),
 });
 
 export const cancelAgentRunSchema = z.object({

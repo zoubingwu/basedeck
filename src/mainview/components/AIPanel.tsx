@@ -154,6 +154,20 @@ function extractUserFacingError(raw: string, parsed: unknown): string {
     .trim();
 }
 
+function extractThreadId(parsed: unknown): string {
+  const payload = asRecord(parsed);
+  if (!payload || payload.type !== "thread.started") {
+    return "";
+  }
+
+  const threadId = payload.thread_id;
+  if (typeof threadId !== "string") {
+    return "";
+  }
+
+  return threadId.trim();
+}
+
 interface AIPanelProps {
   opened?: boolean;
   selectedEntity?: DataEntityRef | null;
@@ -169,6 +183,7 @@ export const AIPanel = ({ opened, selectedEntity }: AIPanelProps) => {
   >([]);
   const [isResolvingApproval, setIsResolvingApproval] = useState(false);
   const currentRunIdRef = useRef<string>("");
+  const currentThreadIdRef = useRef<string>("");
   const lastAssistantMessageRef = useRef<string>("");
   const pendingStartRef = useRef(false);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
@@ -179,7 +194,11 @@ export const AIPanel = ({ opened, selectedEntity }: AIPanelProps) => {
   });
 
   const clearMessages = useMemoizedFn(() => {
+    currentThreadIdRef.current = "";
+    currentRunIdRef.current = "";
+    pendingStartRef.current = false;
     lastAssistantMessageRef.current = "";
+    setPendingApprovals([]);
     setDisplayBlocks([
       {
         id: `${uniqueId}-${Date.now()}-session`,
@@ -210,6 +229,7 @@ export const AIPanel = ({ opened, selectedEntity }: AIPanelProps) => {
       const { runId } = await api.agent.startRun({
         prompt,
         activeEntity: selectedEntity || undefined,
+        threadId: currentThreadIdRef.current || undefined,
       });
       currentRunIdRef.current = runId;
       pendingStartRef.current = false;
@@ -291,6 +311,11 @@ export const AIPanel = ({ opened, selectedEntity }: AIPanelProps) => {
         return;
       }
 
+      const threadId = extractThreadId(eventPayload.parsed);
+      if (threadId) {
+        currentThreadIdRef.current = threadId;
+      }
+
       const assistantMarkdown = extractAssistantMarkdown(eventPayload.parsed);
       if (assistantMarkdown) {
         if (assistantMarkdown === lastAssistantMessageRef.current) {
@@ -330,11 +355,18 @@ export const AIPanel = ({ opened, selectedEntity }: AIPanelProps) => {
       }
 
       if (statusPayload.status === "failed") {
+        const error = statusPayload.error || "";
+        if (
+          /resume|session|thread/i.test(error) &&
+          /not found|unknown|invalid|no such/i.test(error)
+        ) {
+          currentThreadIdRef.current = "";
+        }
         appendDisplayBlock({
           id: `${uniqueId}-${Date.now()}-status-failed`,
           type: "error",
           content:
-            statusPayload.error ||
+            error ||
             `Agent run failed (exit code ${statusPayload.exitCode ?? "unknown"})`,
         });
       }

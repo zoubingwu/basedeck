@@ -18,6 +18,7 @@ import type {
   ReadEntityInput,
   SecuritySettings,
   SQLResult,
+  StartAgentRunInput,
   StartAgentRunOutput,
   ThemeSettings,
   WindowSettings,
@@ -142,7 +143,7 @@ type BunRequests = {
     response: ConnectionMetadata;
   };
   startAgentRun: {
-    params: { prompt: string };
+    params: StartAgentRunInput;
     response: StartAgentRunOutput;
   };
   cancelAgentRun: {

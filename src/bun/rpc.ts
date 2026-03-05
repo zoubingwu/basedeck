@@ -485,6 +485,7 @@ export function createBunRPC(windowController: WindowController) {
             const runId = await agentService.startRun(
               input.prompt,
               input.activeEntity,
+              input.threadId,
             );
             return { runId };
           } catch (error) {
