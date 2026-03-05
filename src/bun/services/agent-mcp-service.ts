@@ -30,6 +30,7 @@ import {
 } from "./agent-mcp-tooling";
 import type { ConnectorGatewayService } from "./connector-gateway-service";
 import { logger } from "./logger-service";
+import type { MetadataService } from "./metadata-service";
 
 export const VELODECK_MCP_SERVER_NAME = "velodeck_sql";
 export const VELODECK_MCP_BEARER_ENV = "VELODECK_MCP_BEARER";
@@ -67,6 +68,7 @@ type JSONRPCResponse = {
 type RunContext = {
   runId: string;
   token: string;
+  connectionId: string | null;
   connection: ConnectionProfile | null;
   pendingApprovalIds: Set<string>;
   namespaceListCache: CacheEntry<NamespaceToolItem[]> | null;
@@ -113,6 +115,7 @@ export class AgentMCPService {
   constructor(
     private readonly events: EventService,
     private readonly connectorService: ConnectorGatewayService,
+    private readonly metadataService: MetadataService,
   ) {}
 
   getMCPURL(): string {
@@ -125,13 +128,18 @@ export class AgentMCPService {
     return `http://127.0.0.1:${this.server?.port ?? 0}`;
   }
 
-  registerRun(runId: string, connection: ConnectionProfile | null): string {
+  registerRun(
+    runId: string,
+    connectionId: string | null,
+    connection: ConnectionProfile | null,
+  ): string {
     this.ensureServer();
 
     const token = randomBytes(24).toString("hex");
     const context: RunContext = {
       runId,
       token,
+      connectionId,
       connection: cloneConnection(connection),
       pendingApprovalIds: new Set<string>(),
       namespaceListCache: null,
@@ -505,6 +513,12 @@ export class AgentMCPService {
 
     if (classification === "write") {
       this.invalidateRunDiscoveryCache(context);
+      if (context.connectionId) {
+        this.metadataService.markDirty(
+          context.connectionId,
+          "write_invalidated",
+        );
+      }
     }
 
     return {

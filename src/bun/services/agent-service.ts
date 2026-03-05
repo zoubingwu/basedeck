@@ -1,10 +1,8 @@
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import {
-  AGENT_DIR_NAME,
-  AGENT_SKILLS_DIR_NAME,
   type AgentRunEventSource,
   type AgentSQLApprovalResolveInput,
   APP_EVENTS,
@@ -42,49 +40,9 @@ const CODEX_BASE_ARGS = [
   "workspace-write",
 ] as const;
 
-const DB_INDEX_SKILL_TEMPLATE = `---
-name: db-index
-description: Use generated markdown explorer indexes to understand data entities and write accurate SQL.
-compatibility: Requires VeloDeck MCP tools for namespace/entity discovery and SQL execution, plus write access under ~/.velodeck/.agents/skills/db-index/references.
-metadata:
-  owner: velodeck
-  version: "4.0"
----
-
-# VeloDeck Explorer Index Skill
-
-Use this skill when you need complete entity context before writing SQL.
-
-## Primary Goal
-- Locate the correct markdown index files first.
-- Use those files to recover entity structure (fields, traits, comments).
-- Then write SQL that matches the structure exactly.
-- Prefer markdown tables/lists as the canonical format.
-
-## Index Directory Layout
-- \`references/catalog.md\`: global directory of saved connections and their index files.
-- \`references/<connection-locator>/index.md\`: explorer node index + entity file map for one connection.
-- \`references/<connection-locator>/<entity-file>.md\`: full metadata for one entity.
-
-## SQL Workflow
-1. Open \`references/catalog.md\` and locate the active connection index file.
-2. Open the connection index file and locate the target entity markdown file.
-3. Read entity markdown to verify field names/types/traits.
-4. Draft SQL based on the indexed structure.
-5. If metadata is missing or stale, refresh it and update files under \`references/\`.
-
-## Tooling
-- Discover scope first with MCP tools: \`velodeck_namespace_list\` -> \`velodeck_entity_list\` -> \`velodeck_entity_schema_get\`.
-- Use \`velodeck_entity_read\` for sample rows when needed.
-- Use \`velodeck_sql_execute\` for final SQL execution.
-- For Cloudflare D1, always provide \`namespace\` as \`accountId:databaseId\`.
-- Write SQL requires explicit user approval.
-`;
-
 export class AgentService {
   private readonly runs = new Map<string, AgentRun>();
   private readonly configDir: string;
-  private readonly skillsDir: string;
 
   constructor(
     private readonly events: EventService,
@@ -93,12 +51,6 @@ export class AgentService {
     private readonly connectorService: ConnectorGatewayService,
   ) {
     this.configDir = join(homedir(), CONFIG_DIR_NAME);
-    this.skillsDir = join(
-      this.configDir,
-      AGENT_DIR_NAME,
-      AGENT_SKILLS_DIR_NAME,
-    );
-    this.ensureSkillTemplates();
   }
 
   async startRun(
@@ -110,11 +62,14 @@ export class AgentService {
       throw new Error("prompt cannot be empty");
     }
 
-    this.ensureSkillTemplates();
-
     const runId = randomBytes(8).toString("hex");
     const activeConnection = this.sessionService.getActiveConnection();
-    const mcpToken = this.mcpService.registerRun(runId, activeConnection);
+    const activeConnectionId = this.sessionService.getActiveConnectionId();
+    const mcpToken = this.mcpService.registerRun(
+      runId,
+      activeConnectionId,
+      activeConnection,
+    );
     const promptWithContext = await this.buildPromptWithContext(
       cleaned,
       activeConnection,
@@ -481,16 +436,5 @@ export class AgentService {
       raw,
       parsed,
     });
-  }
-
-  private ensureSkillTemplates(): void {
-    mkdirSync(this.skillsDir, { recursive: true, mode: 0o750 });
-
-    const dbIndexSkillDir = join(this.skillsDir, "db-index");
-    const referencesDir = join(dbIndexSkillDir, "references");
-    mkdirSync(referencesDir, { recursive: true, mode: 0o750 });
-
-    const skillDocPath = join(dbIndexSkillDir, "SKILL.md");
-    writeFileSync(skillDocPath, DB_INDEX_SKILL_TEMPLATE, { mode: 0o600 });
   }
 }

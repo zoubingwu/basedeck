@@ -20,6 +20,7 @@ import {
 import type { AppRPCSchema } from "../shared/rpc-schema";
 import { events } from "./events";
 import { AgentMCPService } from "./services/agent-mcp-service";
+import { classifySingleSQL } from "./services/agent-mcp-tooling";
 import { AgentService } from "./services/agent-service";
 import { ConfigService } from "./services/config-service";
 import { ConnectionCredentialService } from "./services/connection-credential-service";
@@ -40,7 +41,11 @@ export const metadataService = new MetadataService(
   connectorService,
 );
 export const sessionService = new SessionService();
-export const agentMCPService = new AgentMCPService(events, connectorService);
+export const agentMCPService = new AgentMCPService(
+  events,
+  connectorService,
+  metadataService,
+);
 export const agentService = new AgentService(
   events,
   agentMCPService,
@@ -182,22 +187,21 @@ export function createBunRPC(windowController: WindowController) {
             sessionService.setActiveConnection(connectionId, profile);
             configService.recordConnectionUsage(connectionId);
 
-            try {
-              const metadata = metadataService.loadMetadata(connectionId);
-              if (metadata.lastExtracted) {
-                await events.emit(
-                  APP_EVENTS.metadataExtractionCompleted,
-                  metadata,
+            void metadataService
+              .ensureMetadata(connectionId, {
+                force: true,
+                profileOverride: profile,
+                reason: "manual_force",
+              })
+              .catch((metadataError) => {
+                logger.warn(
+                  `background metadata warmup failed: ${
+                    metadataError instanceof Error
+                      ? metadataError.message
+                      : String(metadataError)
+                  }`,
                 );
-              }
-            } catch (metadataError) {
-              await events.emit(
-                APP_EVENTS.metadataExtractionFailed,
-                metadataError instanceof Error
-                  ? metadataError.message
-                  : String(metadataError),
-              );
-            }
+              });
 
             const activeProfile = sessionService.getActiveConnection();
             if (!activeProfile) {
@@ -263,10 +267,25 @@ export function createBunRPC(windowController: WindowController) {
         async executeSQL(payload: unknown) {
           try {
             const input = executeSQLSchema.parse(payload);
-            const { profile } = assertActiveConnection();
-            return await connectorService.executeSQL(profile, input.query, {
-              namespace: input.namespace,
-            });
+            const { connectionId, profile } = assertActiveConnection();
+            const result = await connectorService.executeSQL(
+              profile,
+              input.query,
+              {
+                namespace: input.namespace,
+              },
+            );
+
+            try {
+              const { classification } = classifySingleSQL(input.query);
+              if (classification === "write") {
+                metadataService.markDirty(connectionId, "write_invalidated");
+              }
+            } catch {
+              metadataService.markDirty(connectionId, "write_invalidated");
+            }
+
+            return result;
           } catch (error) {
             throw toRpcError(error, "EXECUTE_SQL_FAILED");
           }
@@ -419,7 +438,7 @@ export function createBunRPC(windowController: WindowController) {
         async getConnectionMetadata(_payload: unknown) {
           try {
             const { connectionId } = assertActiveConnection();
-            return metadataService.getMetadata(connectionId);
+            return await metadataService.getMetadata(connectionId);
           } catch (error) {
             throw toRpcError(error, "GET_METADATA_FAILED");
           }
@@ -441,26 +460,22 @@ export function createBunRPC(windowController: WindowController) {
                       connectionId,
                     );
 
-              metadata = await metadataService.extractMetadata(
-                connectionId,
-                input.scopeNodeId || "",
-                extractionProfile,
-              );
-              metadataService.saveMetadata(connectionId);
+              metadata = await metadataService.ensureMetadata(connectionId, {
+                force: true,
+                reason: "manual_force",
+                profileOverride: extractionProfile,
+                scopeNodeId: input.scopeNodeId || "",
+              });
             } else {
-              metadata = metadataService.getMetadata(connectionId);
+              metadata = await metadataService.ensureMetadata(connectionId, {
+                scopeNodeId: input.scopeNodeId || "",
+              });
             }
 
             await attachVersion(connectionId, metadata);
-            await events.emit(APP_EVENTS.metadataExtractionCompleted, metadata);
             return metadata;
           } catch (error) {
-            const rpcError = toRpcError(error, "EXTRACT_METADATA_FAILED");
-            await events.emit(
-              APP_EVENTS.metadataExtractionFailed,
-              rpcError.message,
-            );
-            throw rpcError;
+            throw toRpcError(error, "EXTRACT_METADATA_FAILED");
           }
         },
 

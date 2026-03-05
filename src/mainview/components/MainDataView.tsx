@@ -69,18 +69,6 @@ function toErrorMessage(error: unknown): string {
   return String(error ?? "unknown error");
 }
 
-function connectorKindLabel(kind?: string): string {
-  if (!kind) {
-    return "Database";
-  }
-
-  return kind
-    .split(/[-_]/g)
-    .filter((item) => item.length > 0)
-    .map((item) => item[0].toUpperCase() + item.slice(1))
-    .join(" ");
-}
-
 function normalizeExplorerNodes(nodes: ExplorerNode[]): ExplorerNode[] {
   return [...nodes].sort((a, b) => {
     if (a.expandable && !b.expandable) {
@@ -336,69 +324,6 @@ const MainDataView = ({
       }
     }
   }, [loadChildren, rootNodeIdsKey]);
-
-  const indexStartedRef = useRef(false);
-  const triggerIndexer = useMemoizedFn(
-    (force: boolean, scopeNodeId?: string) => {
-      if (indexStartedRef.current && !force) {
-        return;
-      }
-      indexStartedRef.current = true;
-
-      appendActivityLog("Indexing metadata...");
-      const connectionId = connectionProfile?.id;
-      if (!connectionId) {
-        appendActivityLog("Indexing skipped: no active connection.");
-        return;
-      }
-
-      void api.metadata
-        .extractConnectionMetadata({
-          connectionId,
-          force,
-          scopeNodeId: scopeNodeId ?? "",
-        })
-        .catch((error) => {
-          const message =
-            error instanceof Error ? error.message : String(error ?? "unknown");
-          appendActivityLog(`Indexing metadata failed: ${message}`);
-        });
-    },
-  );
-
-  useEffect(() => {
-    const cleanupFailed = onEvent("metadata:extraction:failed", (payload) => {
-      const error =
-        typeof payload === "string"
-          ? payload
-          : String(payload ?? "unknown error");
-      appendActivityLog(`Indexing metadata failed: ${error}`);
-    });
-
-    const cleanupCompleted = onEvent(
-      "metadata:extraction:completed",
-      async (metadata) => {
-        appendActivityLog("Indexing metadata completed.");
-        const kindLabel = connectorKindLabel(connectionProfile?.kind);
-        const versionLabel = metadata.version ? `${metadata.version}` : "";
-        appendActivityLog(
-          `Connected to ${[kindLabel, versionLabel].filter(Boolean).join("-")}`,
-        );
-      },
-    );
-
-    triggerIndexer(true);
-
-    return () => {
-      cleanupFailed();
-      cleanupCompleted();
-    };
-  }, [
-    appendActivityLog,
-    connectionProfile?.id,
-    connectionProfile?.kind,
-    triggerIndexer,
-  ]);
 
   const { data: entityData, isFetching: isFetchingEntityData } = useQuery<
     EntityDataPage,

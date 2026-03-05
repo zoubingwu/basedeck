@@ -195,11 +195,25 @@ export interface EntityMetadata extends EntitySchema {
   aiDescription?: string;
 }
 
+export type MetadataIndexState = "empty" | "ready" | "partial" | "stale";
+
+export type MetadataDirtyReason = "write_invalidated" | "manual_force";
+
+export interface MetadataIndexStatus {
+  storage: "memory";
+  state: MetadataIndexState;
+  entityCap: number;
+  indexedEntityCount: number;
+  discoveredEntityCount: number;
+  dirtyReason?: MetadataDirtyReason;
+}
+
 export interface ConnectionMetadata {
   connectionId: string;
   connectionName: string;
   lastExtracted: string;
   version?: string;
+  indexStatus: MetadataIndexStatus;
   explorer: ExplorerNode[];
   entities: Record<string, EntityMetadata>;
 }
@@ -316,8 +330,6 @@ export interface AppUpdateStatusPayload {
 export const APP_EVENTS = {
   connectionEstablished: "connection:established",
   connectionDisconnected: "connection:disconnected",
-  metadataExtractionFailed: "metadata:extraction:failed",
-  metadataExtractionCompleted: "metadata:extraction:completed",
   appSettingsRequested: "app:settings:requested",
   agentRunEvent: "agent:run:event",
   agentRunStatus: "agent:run:status",
@@ -331,8 +343,6 @@ export type AppEventName = (typeof APP_EVENTS)[keyof typeof APP_EVENTS];
 export interface AppEventPayloadMap {
   "connection:established": ConnectionProfile;
   "connection:disconnected": null;
-  "metadata:extraction:failed": string;
-  "metadata:extraction:completed": ConnectionMetadata;
   "app:settings:requested": null;
   "agent:run:event": AgentRunEventPayload;
   "agent:run:status": AgentRunStatusPayload;
@@ -456,8 +466,6 @@ export const appEventEnvelopeSchema = z.object({
   eventName: z.enum([
     APP_EVENTS.connectionEstablished,
     APP_EVENTS.connectionDisconnected,
-    APP_EVENTS.metadataExtractionFailed,
-    APP_EVENTS.metadataExtractionCompleted,
     APP_EVENTS.appSettingsRequested,
     APP_EVENTS.agentRunEvent,
     APP_EVENTS.agentRunStatus,
