@@ -12,11 +12,8 @@
 
 - Config file (non-sensitive settings and connection fields): `~/.velodeck/config.json`
 - macOS Keychain service for sensitive connection fields: `com.zoubingwu.velodeck`
-- Metadata index catalog: `~/.velodeck/.agents/skills/db-index/references/catalog.md`
-- Metadata connection index: `~/.velodeck/.agents/skills/db-index/references/<connection-locator>/index.md`
-- Metadata entity docs: `~/.velodeck/.agents/skills/db-index/references/<connection-locator>/<entity-file>.md`
+- Metadata schema index cache: in-memory per process (rebuilt after reconnect/restart)
 - Log file: `~/.velodeck/velodeck.log`
-- Agent skills: `~/.velodeck/.agents/skills`
 - Agent project MCP config: `~/.velodeck/.codex/config.toml`
 
 ## RPC and Events
@@ -27,8 +24,6 @@
 - Event names:
   - `connection:established`
   - `connection:disconnected`
-  - `metadata:extraction:failed`
-  - `metadata:extraction:completed`
   - `app:settings:requested`
   - `agent:run:event`
   - `agent:run:status`
@@ -78,10 +73,10 @@
 - `src/bun/utils/connector-options.ts`: connector option parsing helpers
 - `src/bun/utils/sql-types.ts`: SQL connector internal typed connection/table contracts
 - `src/bun/utils/sql-utils.ts`: shared SQL filter/quoting/normalization helpers
-- `src/bun/services/metadata-service.ts`: metadata extraction and entity-centric markdown index persistence under `.agents/skills/db-index/references`
+- `src/bun/services/metadata-service.ts`: metadata extraction + in-memory schema index cache (`entries` + in-flight de-dup + dirty invalidation)
 - `src/bun/services/session-service.ts`: active connection state
 - `src/bun/services/logger-service.ts`: file + stderr logging
-- `src/bun/services/agent-service.ts`: codex exec runner + `.agents/skills` bootstrap + MCP wiring
+- `src/bun/services/agent-service.ts`: codex exec runner + MCP wiring
 - `src/bun/services/agent-mcp-service.ts`: local MCP bridge exposing connection discovery/data/schema/SQL tools + write approval flow
 - `src/bun/services/agent-mcp-tooling.ts`: MCP tool catalog + SQL classification helper + shared MCP tool payload types
 - `src/bun/services/updater-service.ts`: Electrobun updater orchestration (`check/download/apply`) + updater status event forwarding

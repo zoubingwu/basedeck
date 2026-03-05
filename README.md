@@ -14,7 +14,7 @@ You can download the latest release from the [GitHub Releases page](https://gith
 - Storage:
   - Non-sensitive settings/connection fields: `~/.velodeck/config.json`
   - Sensitive connection fields (macOS): Keychain (service: `com.zoubingwu.velodeck`)
-  - Metadata index files: `~/.velodeck/.agents/skills/db-index/references/<connection-locator>/*.md`
+  - Metadata schema index cache: in-memory only (rebuilt after app restart)
 
 ## Development
 
@@ -80,4 +80,4 @@ bun run build
 - Window size/position are persisted on close.
 - Connection/session, metadata extraction, and app events are bridged through Electrobun RPC.
 - Agent runs are executed via local `codex exec --json`.
-- Agent skills are bootstrapped under `~/.velodeck/.agents/skills`.
+- Agent SQL workflows rely on VeloDeck MCP tools directly (no generated `db-index` skill).
