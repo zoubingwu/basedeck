@@ -620,8 +620,10 @@ export class MetadataService {
   async extractMetadata(
     connectionId: string,
     optionalScopeNodeId?: string,
+    profileOverride?: ConnectionProfile,
   ): Promise<ConnectionMetadata> {
-    const profile = this.configService.getConnection(connectionId);
+    const profile =
+      profileOverride || this.configService.getConnection(connectionId);
     if (!profile) {
       throw new Error(`connection not found: ${connectionId}`);
     }

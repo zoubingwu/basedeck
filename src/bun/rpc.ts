@@ -432,9 +432,19 @@ export function createBunRPC(windowController: WindowController) {
 
             let metadata;
             if (input.force) {
+              const activeConnection = sessionService.getActiveConnection();
+              const activeConnectionId = sessionService.getActiveConnectionId();
+              const extractionProfile =
+                activeConnection && activeConnectionId === connectionId
+                  ? activeConnection
+                  : await credentialService.resolveConnectionForConnect(
+                      connectionId,
+                    );
+
               metadata = await metadataService.extractMetadata(
                 connectionId,
                 input.scopeNodeId || "",
+                extractionProfile,
               );
               metadataService.saveMetadata(connectionId);
             } else {
