@@ -83,6 +83,41 @@
   -webkit-user-select: none; /* Safari */
 
   overscroll-behavior: none;
+
+  /* Firefox */
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+*:hover {
+  scrollbar-color: color-mix(in srgb, currentColor 20%, transparent) transparent;
+}
+
+/* WebKit — 4px thin, transparent track, overlay-like appearance */
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 9999px;
+}
+
+*:hover::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, currentColor 20%, transparent);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, currentColor 40%, transparent) !important;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
 body {
