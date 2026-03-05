@@ -52,7 +52,7 @@ function MainDataStatusBar({
     <TooltipProvider delayDuration={0}>
       <div
         data-testid="bottom-status-bar"
-        className="flex items-center justify-between px-2 py-0 bg-[var(--card)] gap-2 border-t border-[var(--muted)]/10"
+        className="flex shrink-0 items-center justify-between px-2 py-0 bg-[var(--card)] gap-2 border-t border-[var(--muted)]/10"
       >
         <div className="flex text-xs gap-1 items-center flex-1 min-w-0">
           {showUpdateInstalling && (
