@@ -14,7 +14,7 @@
     "build": "bun run build:native:keychain && vite build && electrobun build",
     "build:mac": "bun run build:native:keychain && vite build && electrobun build --mac",
     "build:mac:stable": "bun run build:native:keychain && vite build && electrobun build --mac --env=stable",
-    "release": "bun run build:mac:stable",
+    "release": "bun pm version minor",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.bun.json",
     "lint": "biome check src/ --fix"
   },
