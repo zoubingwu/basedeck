@@ -12,6 +12,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 import { DataTablePagination } from "./DataTablePagination";
 import SettingsModal from "./SettingModal";
 
@@ -64,7 +65,10 @@ function MainDataStatusBar({
           {hasUpdatePriority ? (
             <button
               type="button"
-              className="relative top-[1px] truncate block text-left"
+              className={cn(
+                "relative top-[1px] truncate block text-left",
+                showUpdateReady && "cursor-pointer",
+              )}
               style={{ maxWidth: "100%" }}
               onClick={() => {
                 if (showUpdateReady) {
