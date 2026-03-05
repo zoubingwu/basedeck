@@ -172,6 +172,7 @@ const MainDataView = ({
   const loadedParentRef = useRef(new Set<string>());
   const [updateStatus, setUpdateStatus] = useState<UpdateStatusState>("idle");
   const updateFlowRunningRef = useRef(false);
+  const applyUpdateRunningRef = useRef(false);
   const updateCheckTimerRef = useRef<number | null>(null);
 
   const runAutoUpdateCheck = useMemoizedFn(async (silent = false) => {
@@ -215,12 +216,18 @@ const MainDataView = ({
   });
 
   const applyDownloadedUpdate = useMemoizedFn(async () => {
-    setUpdateStatus("installing");
+    if (applyUpdateRunningRef.current || updateStatus !== "ready") {
+      return;
+    }
+
+    applyUpdateRunningRef.current = true;
+
     try {
       await api.updater.applyUpdate();
     } catch (error) {
-      setUpdateStatus("idle");
       appendActivityLog(`Update apply failed: ${toErrorMessage(error)}`);
+    } finally {
+      applyUpdateRunningRef.current = false;
     }
   });
 
