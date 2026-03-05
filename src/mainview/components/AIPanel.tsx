@@ -432,7 +432,7 @@ export const AIPanel = ({ opened, selectedEntity }: AIPanelProps) => {
       case "assistant":
         return (
           <div
-            className={`assistant ${baseClasses} bg-background border border-muted rounded p-3 prose prose-sm max-w-none`}
+            className={`assistant ${baseClasses} bg-background border border-muted rounded p-3 markdown-body text-sm select-text`}
           >
             <ReactMarkdown remarkPlugins={[remarkGfm]}>
               {message.content}
