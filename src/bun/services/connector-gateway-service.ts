@@ -10,7 +10,7 @@ import type {
   SQLResult,
 } from "../../shared/contracts";
 import { ConnectorRegistry } from "./connector-registry";
-import { isSQLConnector } from "./connector-types";
+import { isSQLConnector, type SQLExecutionOptions } from "./connector-types";
 
 export class ConnectorGatewayService {
   private readonly registry: ConnectorRegistry;
@@ -44,6 +44,7 @@ export class ConnectorGatewayService {
   async executeSQL(
     profile: ConnectionProfile,
     query: string,
+    options?: SQLExecutionOptions,
   ): Promise<SQLResult> {
     const connector = this.registry.getByProfile(profile);
     if (!isSQLConnector(connector)) {
@@ -52,7 +53,7 @@ export class ConnectorGatewayService {
       );
     }
 
-    return connector.executeSQL(profile, query);
+    return connector.executeSQL(profile, query, options);
   }
 
   async getVersion(profile: ConnectionProfile): Promise<string> {

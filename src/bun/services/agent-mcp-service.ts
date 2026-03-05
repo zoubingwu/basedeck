@@ -443,6 +443,12 @@ export class AgentMCPService {
                     minLength: 1,
                     description: "SQL text to execute",
                   },
+                  namespace: {
+                    type: "string",
+                    minLength: 1,
+                    description:
+                      "Optional namespace/database selector. For Cloudflare D1, use accountId:databaseId.",
+                  },
                 },
                 required: ["query"],
               },
@@ -497,6 +503,11 @@ export class AgentMCPService {
         : {};
 
     const query = String(args.query ?? "").trim();
+    const namespaceRaw = args.namespace;
+    const namespace =
+      typeof namespaceRaw === "string" && namespaceRaw.trim()
+        ? namespaceRaw.trim()
+        : undefined;
     if (!query) {
       return {
         content: [{ type: "text", text: "query cannot be empty" }],
@@ -505,7 +516,7 @@ export class AgentMCPService {
     }
 
     try {
-      const execution = await this.executeSQLForRun(context, query);
+      const execution = await this.executeSQLForRun(context, query, namespace);
       const payload = {
         classification: execution.classification,
         result: execution.result,
@@ -527,6 +538,7 @@ export class AgentMCPService {
   private async executeSQLForRun(
     context: RunContext,
     query: string,
+    namespace?: string,
   ): Promise<{ classification: AgentSQLClassification; result: SQLResult }> {
     if (!context.connection) {
       throw new Error("no active connection snapshot for this agent run");
@@ -544,6 +556,7 @@ export class AgentMCPService {
     const result = await this.connectorService.executeSQL(
       context.connection,
       query,
+      { namespace },
     );
     return {
       classification,

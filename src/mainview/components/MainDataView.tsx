@@ -387,13 +387,18 @@ const MainDataView = ({
       },
     );
 
-    triggerIndexer(false);
+    triggerIndexer(true);
 
     return () => {
       cleanupFailed();
       cleanupCompleted();
     };
-  }, [appendActivityLog, connectionProfile?.kind, triggerIndexer]);
+  }, [
+    appendActivityLog,
+    connectionProfile?.id,
+    connectionProfile?.kind,
+    triggerIndexer,
+  ]);
 
   const { data: entityData, isFetching: isFetchingEntityData } = useQuery<
     EntityDataPage,
@@ -638,7 +643,7 @@ const MainDataView = ({
                 preferredSize={aiPanelWidth ?? DEFAULT_AI_PANEL_WIDTH}
                 maxSize={DEFAULT_AI_PANEL_WIDTH * 2}
               >
-                <AIPanel opened={showAIPanel} />
+                <AIPanel opened={showAIPanel} selectedEntity={selectedEntity} />
               </ReactSplitView.Pane>
             </ReactSplitView>
           </ReactSplitView.Pane>

@@ -7,6 +7,7 @@ import {
   type CancelAgentRunInput,
   type ConnectionProfile,
   type DataEntityRef,
+  type ExecuteSQLInput,
   type ExtractMetadataInput,
   type ReadEntityInput,
   type SecuritySettings,
@@ -222,7 +223,7 @@ export const api = {
       callRPC("getVersion", () => getRPC().request.getVersion({})),
   },
   query: {
-    executeSQL: (input: { query: string }) =>
+    executeSQL: (input: ExecuteSQLInput) =>
       callRPC("executeSQL", () => getRPC().request.executeSQL(input)),
     listConnectors: () =>
       callRPC("listConnectors", () => getRPC().request.listConnectors({})),

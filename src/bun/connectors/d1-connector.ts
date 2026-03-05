@@ -8,7 +8,10 @@ import type {
   ReadEntityInput,
   SQLResult,
 } from "../../shared/contracts";
-import type { SQLConnector } from "../services/connector-types";
+import type {
+  SQLConnector,
+  SQLExecutionOptions,
+} from "../services/connector-types";
 import {
   buildEntityNodeId,
   buildNamespaceNodeId,
@@ -132,8 +135,13 @@ export class D1Connector implements SQLConnector {
   async executeSQL(
     profile: ConnectionProfile,
     sql: string,
+    options?: SQLExecutionOptions,
   ): Promise<SQLResult> {
-    return this.executeSQLWithDetails(this.toDetails(profile), sql);
+    return this.executeSQLWithDetails(
+      this.toDetails(profile),
+      sql,
+      options?.namespace,
+    );
   }
 
   async listExplorerNodes(
@@ -245,13 +253,14 @@ export class D1Connector implements SQLConnector {
   private async executeSQLWithDetails(
     details: D1ConnectionConfig,
     sql: string,
+    namespaceName?: string,
   ): Promise<SQLResult> {
     const trimmedQuery = sql.trim();
     if (!trimmedQuery) {
       throw new Error("query cannot be empty");
     }
 
-    const target = await this.resolveDefaultTarget(details);
+    const target = await this.resolveExecutionTarget(details, namespaceName);
     const statement = await this.runRawSQL(details, target, trimmedQuery, []);
 
     if (isLikelyReadQuery(trimmedQuery, ["PRAGMA"])) {
@@ -291,12 +300,31 @@ export class D1Connector implements SQLConnector {
   private async resolveDefaultTarget(
     details: D1ConnectionConfig,
   ): Promise<D1TargetRef> {
+    return this.resolveExecutionTarget(details);
+  }
+
+  private async resolveExecutionTarget(
+    details: D1ConnectionConfig,
+    namespaceName?: string,
+  ): Promise<D1TargetRef> {
+    const normalizedNamespace = normalizeOptionalString(namespaceName || "");
+    if (normalizedNamespace) {
+      return decodeNamespaceName(normalizedNamespace);
+    }
+
     const namespaces = await this.listNamespaces(details);
-    const namespace = namespaces[0]?.namespaceName;
-    if (!namespace) {
+    const firstNamespace = namespaces[0]?.namespaceName;
+    if (!firstNamespace) {
       throw new Error("no Cloudflare D1 databases found for this API token");
     }
-    return decodeNamespaceName(namespace);
+
+    if (namespaces.length > 1) {
+      throw new Error(
+        "multiple Cloudflare D1 databases are available; specify namespace 'accountId:databaseId'",
+      );
+    }
+
+    return decodeNamespaceName(firstNamespace);
   }
 
   private async listAccounts(

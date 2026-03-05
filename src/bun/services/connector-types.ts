@@ -9,6 +9,10 @@ import type {
   SQLResult,
 } from "../../shared/contracts";
 
+export interface SQLExecutionOptions {
+  namespace?: string;
+}
+
 export interface DataConnector {
   readonly manifest: ConnectorManifest;
 
@@ -33,7 +37,11 @@ export interface DataConnector {
 }
 
 export interface SQLConnector extends DataConnector {
-  executeSQL(profile: ConnectionProfile, sql: string): Promise<SQLResult>;
+  executeSQL(
+    profile: ConnectionProfile,
+    sql: string,
+    options?: SQLExecutionOptions,
+  ): Promise<SQLResult>;
 }
 
 export function isSQLConnector(

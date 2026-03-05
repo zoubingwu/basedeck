@@ -15,7 +15,12 @@ import React, {
 import ReactMarkdown from "react-markdown";
 import TextareaAutosize from "react-textarea-autosize";
 import remarkGfm from "remark-gfm";
-import { type AgentSQLApprovalRequestPayload, api, onEvent } from "@/bridge";
+import {
+  type AgentSQLApprovalRequestPayload,
+  api,
+  type DataEntityRef,
+  onEvent,
+} from "@/bridge";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -151,9 +156,10 @@ function extractUserFacingError(raw: string, parsed: unknown): string {
 
 interface AIPanelProps {
   opened?: boolean;
+  selectedEntity?: DataEntityRef | null;
 }
 
-export const AIPanel = ({ opened }: AIPanelProps) => {
+export const AIPanel = ({ opened, selectedEntity }: AIPanelProps) => {
   const [inputValue, setInputValue] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [maxRows, setMaxRows] = useState(2);
@@ -201,7 +207,10 @@ export const AIPanel = ({ opened }: AIPanelProps) => {
     try {
       pendingStartRef.current = true;
       setIsLoading(true);
-      const { runId } = await api.agent.startRun({ prompt });
+      const { runId } = await api.agent.startRun({
+        prompt,
+        activeEntity: selectedEntity || undefined,
+      });
       currentRunIdRef.current = runId;
       pendingStartRef.current = false;
     } catch (error) {

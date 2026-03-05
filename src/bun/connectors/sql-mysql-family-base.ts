@@ -13,7 +13,10 @@ import type {
   ReadEntityInput,
   SQLResult,
 } from "../../shared/contracts";
-import type { SQLConnector } from "../services/connector-types";
+import type {
+  SQLConnector,
+  SQLExecutionOptions,
+} from "../services/connector-types";
 import {
   buildEntityNodeId,
   buildNamespaceNodeId,
@@ -101,6 +104,7 @@ export class SQLMySQLFamilyBaseConnector implements SQLConnector {
   async executeSQL(
     profile: ConnectionProfile,
     sql: string,
+    _options?: SQLExecutionOptions,
   ): Promise<SQLResult> {
     return this.executeSQLWithDetails(this.toDetails(profile), sql);
   }

@@ -264,7 +264,9 @@ export function createBunRPC(windowController: WindowController) {
           try {
             const input = executeSQLSchema.parse(payload);
             const { profile } = assertActiveConnection();
-            return await connectorService.executeSQL(profile, input.query);
+            return await connectorService.executeSQL(profile, input.query, {
+              namespace: input.namespace,
+            });
           } catch (error) {
             throw toRpcError(error, "EXECUTE_SQL_FAILED");
           }
@@ -455,7 +457,10 @@ export function createBunRPC(windowController: WindowController) {
         async startAgentRun(payload: unknown): Promise<{ runId: string }> {
           try {
             const input = startAgentRunSchema.parse(payload);
-            const runId = await agentService.startRun(input.prompt);
+            const runId = await agentService.startRun(
+              input.prompt,
+              input.activeEntity,
+            );
             return { runId };
           } catch (error) {
             throw toRpcError(error, "START_AGENT_RUN_FAILED");

@@ -12,6 +12,7 @@ import type {
   DataEntityRef,
   EntityDataPage,
   EntitySchema,
+  ExecuteSQLInput,
   ExplorerNode,
   ExtractMetadataInput,
   ReadEntityInput,
@@ -61,7 +62,7 @@ type BunRequests = {
     response: void;
   };
   executeSQL: {
-    params: { query: string };
+    params: ExecuteSQLInput;
     response: SQLResult;
   };
   getVersion: {

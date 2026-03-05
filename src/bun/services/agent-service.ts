@@ -10,6 +10,7 @@ import {
   APP_EVENTS,
   CONFIG_DIR_NAME,
   type ConnectionProfile,
+  type DataEntityRef,
 } from "../../shared/contracts";
 import type { EventService } from "../events";
 import {
@@ -70,6 +71,7 @@ Use this skill when you need complete entity context before writing SQL.
 
 ## Tooling
 - Use MCP tool \`velodeck_sql_execute\` for SQL execution.
+- For Cloudflare D1, use \`namespace\` as \`accountId:databaseId\` to target the right database.
 - Write SQL requires explicit user approval.
 `;
 
@@ -119,7 +121,10 @@ export class AgentService {
     this.ensureSkillTemplates();
   }
 
-  async startRun(prompt: string): Promise<string> {
+  async startRun(
+    prompt: string,
+    activeEntity?: DataEntityRef,
+  ): Promise<string> {
     const cleaned = prompt.trim();
     if (!cleaned) {
       throw new Error("prompt cannot be empty");
@@ -133,6 +138,7 @@ export class AgentService {
     const promptWithContext = await this.buildPromptWithContext(
       cleaned,
       activeConnection,
+      activeEntity,
     );
 
     try {
@@ -222,8 +228,10 @@ export class AgentService {
   private async buildPromptWithContext(
     userPrompt: string,
     activeConnection: ConnectionProfile | null,
+    activeEntity?: DataEntityRef,
   ): Promise<string> {
     const connectionSummary = this.describeConnection(activeConnection);
+    const activeEntitySummary = this.describeActiveEntity(activeEntity);
     const dbVersion = await this.resolveConnectionVersion(activeConnection);
 
     return [
@@ -232,9 +240,11 @@ export class AgentService {
       "Runtime context:",
       `- Connection: ${connectionSummary}`,
       `- Database version: ${dbVersion || "unknown"}`,
+      `- Focused entity in UI: ${activeEntitySummary}`,
       "",
       "Execution rules:",
       "- Use MCP tool `velodeck_sql_execute` for SQL execution.",
+      "- For Cloudflare D1, include `namespace` as `accountId:databaseId` when selecting a database.",
       "- Return end-user output as concise Markdown.",
       "- Do not output raw JSON event objects.",
       "",
@@ -287,6 +297,17 @@ export class AgentService {
     }
 
     return activeConnection.kind;
+  }
+
+  private describeActiveEntity(entity?: DataEntityRef): string {
+    if (!entity) {
+      return "none";
+    }
+
+    const qualified = entity.namespace
+      ? `${entity.namespace}.${entity.name}`
+      : entity.name;
+    return `${entity.entityType} ${qualified}`;
   }
 
   private buildCodexArgs(mcpURL: string): string[] {

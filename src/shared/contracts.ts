@@ -223,6 +223,11 @@ export interface ExtractMetadataInput {
   scopeNodeId?: string;
 }
 
+export interface ExecuteSQLInput {
+  query: string;
+  namespace?: string;
+}
+
 export interface AppRpcError {
   code: string;
   message: string;
@@ -231,6 +236,7 @@ export interface AppRpcError {
 
 export interface StartAgentRunInput {
   prompt: string;
+  activeEntity?: DataEntityRef;
 }
 
 export interface StartAgentRunOutput {
@@ -374,6 +380,7 @@ export const storedConnectionProfileSchema = baseConnectionSchema.extend({
 
 export const executeSQLSchema = z.object({
   query: z.string().min(1),
+  namespace: z.string().optional(),
 });
 
 export const pickSQLiteFileSchema = z.object({
@@ -425,6 +432,7 @@ export const extractMetadataSchema = z.object({
 
 export const startAgentRunSchema = z.object({
   prompt: z.string().min(1),
+  activeEntity: dataEntityRefSchema.optional(),
 });
 
 export const cancelAgentRunSchema = z.object({
