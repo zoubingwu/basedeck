@@ -9,3 +9,8 @@ script = ""
 name = "Run"
 icon = "run"
 command = "bun run dev:hmr"
+
+[[actions]]
+name = "build"
+icon = "run"
+command = "bun run release"
