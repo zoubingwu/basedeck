@@ -1,4 +1,5 @@
-import { memo } from "react";
+import { memo, useEffect, useState } from "react";
+import { APP_EVENTS, onEvent } from "@/bridge";
 import {
   availableThemes,
   type ThemeMode,
@@ -32,6 +33,13 @@ interface SettingsModalProps {
 
 function SettingsModal({ children }: SettingsModalProps) {
   const { baseTheme, mode, setBaseTheme, setMode } = useTheme();
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    return onEvent(APP_EVENTS.appSettingsRequested, () => {
+      setOpen(true);
+    });
+  }, []);
 
   const handleBaseThemeChange = (newBaseTheme: string) => {
     setBaseTheme(newBaseTheme);
@@ -42,7 +50,7 @@ function SettingsModal({ children }: SettingsModalProps) {
   };
 
   return (
-    <Dialog>
+    <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <TooltipTrigger asChild>{children}</TooltipTrigger>
       </DialogTrigger>

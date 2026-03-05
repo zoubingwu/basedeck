@@ -144,7 +144,7 @@ function requireConnectionId(inputConnectionId?: string): string {
   throw new Error("connection ID is required");
 }
 
-function disconnectCurrentSession(): void {
+export function disconnectCurrentSession(): void {
   agentService.cancelAllRuns();
   sessionService.clearActiveConnection();
   void events.emit(APP_EVENTS.connectionDisconnected, null);

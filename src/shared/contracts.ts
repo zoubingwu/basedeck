@@ -306,6 +306,7 @@ export const APP_EVENTS = {
   connectionDisconnected: "connection:disconnected",
   metadataExtractionFailed: "metadata:extraction:failed",
   metadataExtractionCompleted: "metadata:extraction:completed",
+  appSettingsRequested: "app:settings:requested",
   agentRunEvent: "agent:run:event",
   agentRunStatus: "agent:run:status",
   agentSQLApprovalRequested: "agent:sql:approval:requested",
@@ -320,6 +321,7 @@ export interface AppEventPayloadMap {
   "connection:disconnected": null;
   "metadata:extraction:failed": string;
   "metadata:extraction:completed": ConnectionMetadata;
+  "app:settings:requested": null;
   "agent:run:event": AgentRunEventPayload;
   "agent:run:status": AgentRunStatusPayload;
   "agent:sql:approval:requested": AgentSQLApprovalRequestPayload;
@@ -438,6 +440,7 @@ export const appEventEnvelopeSchema = z.object({
     APP_EVENTS.connectionDisconnected,
     APP_EVENTS.metadataExtractionFailed,
     APP_EVENTS.metadataExtractionCompleted,
+    APP_EVENTS.appSettingsRequested,
     APP_EVENTS.agentRunEvent,
     APP_EVENTS.agentRunStatus,
     APP_EVENTS.agentSQLApprovalRequested,

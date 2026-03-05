@@ -29,6 +29,7 @@
   - `connection:disconnected`
   - `metadata:extraction:failed`
   - `metadata:extraction:completed`
+  - `app:settings:requested`
   - `agent:run:event`
   - `agent:run:status`
   - `agent:sql:approval:requested`
