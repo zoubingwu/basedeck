@@ -11,6 +11,6 @@ icon = "run"
 command = "bun run dev:hmr"
 
 [[actions]]
-name = "build"
+name = "Build"
 icon = "run"
-command = "bun run release"
+command = "bun run build:mac:stable"
