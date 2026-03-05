@@ -1,4 +1,5 @@
 import type { ElectrobunConfig } from "electrobun";
+import { APP_VERSION } from "./src/bun/app-meta";
 
 const releaseBaseUrl =
   "https://github.com/zoubingwu/velodeck/releases/latest/download";
@@ -7,7 +8,7 @@ export default {
   app: {
     name: "VeloDeck",
     identifier: "com.zoubingwu.velodeck",
-    version: "0.1.0",
+    version: APP_VERSION,
   },
   build: {
     copy: {

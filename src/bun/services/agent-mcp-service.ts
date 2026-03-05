@@ -9,6 +9,7 @@ import {
   type ConnectionProfile,
   type SQLResult,
 } from "../../shared/contracts";
+import { APP_VERSION } from "../app-meta";
 import type { EventService } from "../events";
 import type { ConnectorGatewayService } from "./connector-gateway-service";
 import { logger } from "./logger-service";
@@ -410,7 +411,7 @@ export class AgentMCPService {
           protocolVersion: MCP_PROTOCOL_VERSION,
           serverInfo: {
             name: "velodeck-agent-sql-mcp",
-            version: "0.1.0",
+            version: APP_VERSION,
           },
           capabilities: {
             tools: {

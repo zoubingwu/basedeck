@@ -41,6 +41,7 @@
 - `src/index.ts`: app entrypoint
 - `src/bun/index.ts`: window lifecycle and app bootstrap
 - `src/bun/events.ts`: event forwarding to renderer
+- `src/bun/app-meta.ts`: app metadata constants sourced from package manifest
 - `src/bun/services/config-service.ts`: config and user settings
 - `src/bun/services/connection-credential-service.ts`: connection save/connect/test/delete orchestration with secret extraction, keychain resolution, and legacy plaintext migration
 - `src/bun/services/connector-gateway-service.ts`: connector routing, capability exposure, explorer/data APIs, and SQL execution dispatch for SQL connectors
