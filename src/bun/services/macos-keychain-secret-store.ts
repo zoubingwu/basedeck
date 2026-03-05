@@ -294,8 +294,13 @@ export class MacOSKeychainSecretStore implements SecretStore {
   async getSecret(input: SecretGetInput): Promise<string> {
     try {
       const { binding } = this.assertSupport();
-      this.runAuthPrompt(input.reason);
-      return binding.getSecret(input.service, input.account, input.reason);
+      const shouldPrompt = input.requestAuthPrompt !== false;
+      const reason =
+        input.reason?.trim() || "authenticate to access saved secret";
+      if (shouldPrompt) {
+        this.runAuthPrompt(reason);
+      }
+      return binding.getSecret(input.service, input.account, reason);
     } catch (error) {
       throw toSecretStoreError(error);
     }

@@ -1,11 +1,14 @@
+import { useQuery } from "@tanstack/react-query";
 import { memo, useEffect, useState } from "react";
-import { APP_EVENTS, onEvent } from "@/bridge";
+import { toast } from "sonner";
+import { APP_EVENTS, api, onEvent } from "@/bridge";
 import {
   availableThemes,
   type ThemeMode,
   useTheme,
 } from "@/components/ThemeProvider";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogClose,
@@ -34,6 +37,14 @@ interface SettingsModalProps {
 function SettingsModal({ children }: SettingsModalProps) {
   const { baseTheme, mode, setBaseTheme, setMode } = useTheme();
   const [open, setOpen] = useState(false);
+  const [requireAuthOnConnect, setRequireAuthOnConnect] = useState(true);
+  const [isSavingSecurity, setIsSavingSecurity] = useState(false);
+
+  const { data: securitySettings } = useQuery({
+    queryKey: ["securitySettings"],
+    queryFn: () => api.settings.getSecuritySettings(),
+    refetchOnWindowFocus: false,
+  });
 
   useEffect(() => {
     return onEvent(APP_EVENTS.appSettingsRequested, () => {
@@ -41,12 +52,38 @@ function SettingsModal({ children }: SettingsModalProps) {
     });
   }, []);
 
+  useEffect(() => {
+    if (!securitySettings) {
+      return;
+    }
+    setRequireAuthOnConnect(securitySettings.requireAuthOnConnect);
+  }, [securitySettings]);
+
   const handleBaseThemeChange = (newBaseTheme: string) => {
     setBaseTheme(newBaseTheme);
   };
 
   const handleModeChange = (newMode: ThemeMode) => {
     setMode(newMode);
+  };
+
+  const handleRequireAuthOnConnectChange = async (nextValue: boolean) => {
+    const previousValue = requireAuthOnConnect;
+    setRequireAuthOnConnect(nextValue);
+    setIsSavingSecurity(true);
+    try {
+      await api.settings.saveSecuritySettings({
+        settings: { requireAuthOnConnect: nextValue },
+      });
+    } catch (error) {
+      setRequireAuthOnConnect(previousValue);
+      toast.error("Failed to save security settings", {
+        description:
+          error instanceof Error ? error.message : "Please try again.",
+      });
+    } finally {
+      setIsSavingSecurity(false);
+    }
   };
 
   return (
@@ -103,6 +140,32 @@ function SettingsModal({ children }: SettingsModalProps) {
               ))}
             </SelectContent>
           </Select>
+        </fieldset>
+
+        <fieldset className="grid grid-cols-4 items-start gap-4">
+          <Label htmlFor="require-auth-on-connect" className="text-right pt-1">
+            Security
+          </Label>
+          <div className="col-span-3 space-y-2">
+            <div className="flex items-center gap-2">
+              <Checkbox
+                id="require-auth-on-connect"
+                checked={requireAuthOnConnect}
+                disabled={isSavingSecurity}
+                onCheckedChange={(checked) =>
+                  typeof checked === "boolean" &&
+                  void handleRequireAuthOnConnectChange(checked)
+                }
+              />
+              <Label htmlFor="require-auth-on-connect" className="font-normal">
+                Require authentication before each saved connection
+              </Label>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Turn this off to reconnect without seeing the local auth prompt
+              each time.
+            </p>
+          </div>
         </fieldset>
 
         <DialogFooter className="mt-4 pt-4">

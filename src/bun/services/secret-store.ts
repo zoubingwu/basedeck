@@ -14,6 +14,7 @@ export interface SecretGetInput {
   service: string;
   account: string;
   reason: string;
+  requestAuthPrompt?: boolean;
 }
 
 export interface SecretDeleteInput {

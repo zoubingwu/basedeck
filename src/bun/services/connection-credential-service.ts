@@ -78,6 +78,10 @@ export class ConnectionCredentialService {
     );
   }
 
+  private shouldRequireAuthOnConnect(): boolean {
+    return this.configService.getSecuritySettings().requireAuthOnConnect;
+  }
+
   private getSecretFieldKeys(kind: string): string[] {
     try {
       return this.connectorService.getSecretFieldKeys(kind);
@@ -154,12 +158,14 @@ export class ConnectionCredentialService {
   private async readSecretByRef(
     ref: ConnectionSecretRef,
     reason: string,
+    requestAuthPrompt = true,
   ): Promise<string> {
     try {
       return await this.secretStore.getSecret({
         service: ref.service,
         account: ref.account,
         reason,
+        requestAuthPrompt,
       });
     } catch (error) {
       this.throwSecretStoreError(error);
@@ -372,6 +378,7 @@ export class ConnectionCredentialService {
     id: string,
     stored: StoredConnectionProfile,
     reason: string,
+    requestAuthPrompt = true,
   ): Promise<ConnectionProfile> {
     const options = cloneOptions(stored.options || {});
     const secretKeys = this.getSecretFieldKeys(stored.kind);
@@ -389,7 +396,11 @@ export class ConnectionCredentialService {
     for (const secretKey of secretKeys) {
       const ref = refs[secretKey];
       if (ref) {
-        options[secretKey] = await this.readSecretByRef(ref, reason);
+        options[secretKey] = await this.readSecretByRef(
+          ref,
+          reason,
+          requestAuthPrompt,
+        );
         continue;
       }
 
@@ -417,10 +428,13 @@ export class ConnectionCredentialService {
       );
     }
 
+    const requireAuthOnConnect = this.shouldRequireAuthOnConnect();
+
     return this.inflateStoredProfile(
       connectionId,
       profile,
       "authenticate to connect with this database",
+      requireAuthOnConnect,
     );
   }
 

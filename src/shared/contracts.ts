@@ -11,6 +11,7 @@ export const DEFAULT_WINDOW_WIDTH = 1024;
 export const DEFAULT_WINDOW_HEIGHT = 768;
 export const DEFAULT_WINDOW_X = -1;
 export const DEFAULT_WINDOW_Y = -1;
+export const DEFAULT_REQUIRE_AUTH_ON_CONNECT = true;
 
 export type ConnectorKind = string;
 export type ConnectorCategory = "sql" | "analytics" | "nosql" | "file";
@@ -40,6 +41,10 @@ export interface WindowSettings {
   x?: number;
   y?: number;
   isMaximized?: boolean;
+}
+
+export interface SecuritySettings {
+  requireAuthOnConnect: boolean;
 }
 
 export interface ConnectorFormFieldOption {
@@ -203,6 +208,7 @@ export interface ConfigData {
   connections: Record<string, StoredConnectionProfile>;
   appearance?: ThemeSettings;
   window?: WindowSettings;
+  security?: SecuritySettings;
 }
 
 export interface DescriptionTarget {
@@ -340,6 +346,10 @@ export const windowSettingsSchema = z.object({
   x: z.number().int().optional(),
   y: z.number().int().optional(),
   isMaximized: z.boolean().optional(),
+});
+
+export const securitySettingsSchema = z.object({
+  requireAuthOnConnect: z.boolean(),
 });
 
 const baseConnectionSchema = z.object({

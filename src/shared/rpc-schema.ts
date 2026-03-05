@@ -15,6 +15,7 @@ import type {
   ExplorerNode,
   ExtractMetadataInput,
   ReadEntityInput,
+  SecuritySettings,
   SQLResult,
   StartAgentRunOutput,
   ThemeSettings,
@@ -101,6 +102,14 @@ type BunRequests = {
   };
   saveWindowSettings: {
     params: { settings: WindowSettings };
+    response: void;
+  };
+  getSecuritySettings: {
+    params: EmptyParams;
+    response: SecuritySettings;
+  };
+  saveSecuritySettings: {
+    params: { settings: SecuritySettings };
     response: void;
   };
   getAppUpdateLocalInfo: {
