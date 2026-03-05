@@ -20,6 +20,10 @@ import {
   VELODECK_MCP_BEARER_ENV,
   VELODECK_MCP_SERVER_NAME,
 } from "./agent-mcp-service";
+import {
+  getScopeArgKeys,
+  resolveMCPConnectionTerminology,
+} from "./agent-mcp-tooling";
 import type { ConnectorGatewayService } from "./connector-gateway-service";
 import { logger } from "./logger-service";
 import type { SessionService } from "./session-service";
@@ -168,8 +172,19 @@ export class AgentService {
     const connectionSummary = this.describeConnection(activeConnection);
     const activeEntitySummary = this.describeActiveEntity(activeEntity);
     const dbVersion = await this.resolveConnectionVersion(activeConnection);
+    const terminology = resolveMCPConnectionTerminology(activeConnection?.kind);
+    const scopeKeys = getScopeArgKeys(terminology);
+    const scopePrimary = terminology.scope.primaryParam;
+    const scopeAliases = scopeKeys.filter((key) => key !== scopePrimary);
+    const scopeAliasText =
+      scopeAliases.length > 0
+        ? ` (aliases: ${scopeAliases.map((key) => `\`${key}\``).join(", ")})`
+        : "";
+    const scopeHint = terminology.scope.hint
+      ? `- ${terminology.scope.hint}`
+      : "";
 
-    return [
+    const lines = [
       "You are running inside the VeloDeck desktop app.",
       "",
       "Runtime context:",
@@ -178,15 +193,17 @@ export class AgentService {
       `- Focused entity in UI: ${activeEntitySummary}`,
       "",
       "Execution rules:",
-      "- Discover scope first: `velodeck_namespace_list` -> `velodeck_entity_list` -> `velodeck_entity_schema_get`.",
-      "- Use `velodeck_entity_read` for sample rows, then run `velodeck_sql_execute`.",
-      "- For Cloudflare D1, include `namespace` as `accountId:databaseId`.",
+      `- Discover ${terminology.scope.plural} first: \`velodeck_namespace_list\` -> \`velodeck_entity_list\` (use \`${scopePrimary}\`${scopeAliasText}) -> \`velodeck_entity_schema_get\`.`,
+      `- Use \`velodeck_entity_read\` for sample ${terminology.item.singular} rows, then run \`velodeck_sql_execute\`.`,
+      ...(scopeHint ? [scopeHint] : []),
       "- Return end-user output as concise Markdown.",
       "- Do not output raw JSON event objects.",
       "",
       "User request:",
       userPrompt,
-    ].join("\n");
+    ];
+
+    return lines.join("\n");
   }
 
   private async resolveConnectionVersion(

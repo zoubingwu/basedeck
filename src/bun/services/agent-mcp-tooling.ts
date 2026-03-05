@@ -9,126 +9,371 @@ export const MCP_TOOL_NAMES = {
   sqlExecute: "velodeck_sql_execute",
 } as const;
 
-export const MCP_TOOL_DEFINITIONS = [
-  {
-    name: MCP_TOOL_NAMES.connectionInfo,
-    title: "Get active connection info",
-    description:
-      "Get active connection identity, connector capabilities, and version.",
-    inputSchema: {
-      type: "object",
-      additionalProperties: false,
-      properties: {},
+type TerminologyTerm = {
+  singular: string;
+  plural: string;
+  primaryParam: string;
+  aliases: string[];
+  hint?: string;
+};
+
+export type MCPConnectionTerminology = {
+  scope: TerminologyTerm;
+  item: TerminologyTerm;
+};
+
+type ToolDefinition = {
+  name: string;
+  title: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+};
+
+const DEFAULT_TERMINOLOGY: MCPConnectionTerminology = {
+  scope: {
+    singular: "namespace",
+    plural: "namespaces",
+    primaryParam: "namespace",
+    aliases: ["database", "schema", "dataset"],
+  },
+  item: {
+    singular: "entity",
+    plural: "entities",
+    primaryParam: "entity",
+    aliases: ["table"],
+  },
+};
+
+const TERMINOLOGY_BY_KIND: Record<string, MCPConnectionTerminology> = {
+  mysql: {
+    scope: {
+      singular: "database",
+      plural: "databases",
+      primaryParam: "database",
+      aliases: ["namespace", "schema"],
+    },
+    item: {
+      singular: "table",
+      plural: "tables/views",
+      primaryParam: "table",
+      aliases: ["entity"],
     },
   },
-  {
-    name: MCP_TOOL_NAMES.namespaceList,
-    title: "List namespaces",
-    description:
-      "List all namespaces/databases/schemas visible in the active connection.",
-    inputSchema: {
-      type: "object",
-      additionalProperties: false,
-      properties: {},
+  tidb: {
+    scope: {
+      singular: "database",
+      plural: "databases",
+      primaryParam: "database",
+      aliases: ["namespace", "schema"],
+    },
+    item: {
+      singular: "table",
+      plural: "tables/views",
+      primaryParam: "table",
+      aliases: ["entity"],
     },
   },
-  {
-    name: MCP_TOOL_NAMES.entityList,
-    title: "List entities in namespace",
-    description:
-      "List tables/views under one namespace. For Cloudflare D1, namespace is accountId:databaseId.",
-    inputSchema: {
-      type: "object",
-      additionalProperties: false,
-      properties: {
-        namespace: {
-          type: "string",
-          minLength: 1,
-          description: "Namespace/database/schema identifier.",
-        },
+  postgres: {
+    scope: {
+      singular: "schema",
+      plural: "schemas",
+      primaryParam: "schema",
+      aliases: ["namespace", "database"],
+    },
+    item: {
+      singular: "table",
+      plural: "tables/views",
+      primaryParam: "table",
+      aliases: ["entity"],
+    },
+  },
+  bigquery: {
+    scope: {
+      singular: "dataset",
+      plural: "datasets",
+      primaryParam: "dataset",
+      aliases: ["namespace", "database", "schema"],
+    },
+    item: {
+      singular: "table",
+      plural: "tables",
+      primaryParam: "table",
+      aliases: ["entity"],
+    },
+  },
+  sqlite: {
+    scope: {
+      singular: "database",
+      plural: "databases",
+      primaryParam: "database",
+      aliases: ["namespace"],
+      hint: "Use `main` for the default SQLite database.",
+    },
+    item: {
+      singular: "table",
+      plural: "tables",
+      primaryParam: "table",
+      aliases: ["entity"],
+    },
+  },
+  d1: {
+    scope: {
+      singular: "database",
+      plural: "databases",
+      primaryParam: "database",
+      aliases: ["namespace", "databaseId"],
+      hint: "Use `accountId:databaseId` for Cloudflare D1 selectors.",
+    },
+    item: {
+      singular: "table",
+      plural: "tables",
+      primaryParam: "table",
+      aliases: ["entity"],
+    },
+  },
+};
+
+function dedupe(values: string[]): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+
+  for (const value of values) {
+    if (!value || seen.has(value)) {
+      continue;
+    }
+    seen.add(value);
+    result.push(value);
+  }
+
+  return result;
+}
+
+function capitalize(input: string): string {
+  if (!input) {
+    return input;
+  }
+  return input[0].toUpperCase() + input.slice(1);
+}
+
+function normalizeKind(kind?: string): string {
+  if (!kind) {
+    return "";
+  }
+  return kind.trim().toLowerCase();
+}
+
+export function resolveMCPConnectionTerminology(
+  connectionKind?: string,
+): MCPConnectionTerminology {
+  const normalized = normalizeKind(connectionKind);
+  return TERMINOLOGY_BY_KIND[normalized] || DEFAULT_TERMINOLOGY;
+}
+
+export function getScopeArgKeys(
+  terminology: MCPConnectionTerminology,
+): string[] {
+  return dedupe([
+    terminology.scope.primaryParam,
+    ...terminology.scope.aliases,
+    "namespace",
+  ]);
+}
+
+export function getItemArgKeys(
+  terminology: MCPConnectionTerminology,
+): string[] {
+  return dedupe([
+    terminology.item.primaryParam,
+    ...terminology.item.aliases,
+    "entity",
+  ]);
+}
+
+function buildStringArgProperties(
+  keys: string[],
+  primaryKey: string,
+  primaryDescription: string,
+): Record<string, unknown> {
+  const entries = keys.map((key) => {
+    const description =
+      key === primaryKey ? primaryDescription : `Alias of \`${primaryKey}\`.`;
+    return [
+      key,
+      {
+        type: "string",
+        minLength: 1,
+        description,
       },
-      required: ["namespace"],
-    },
-  },
-  {
-    name: MCP_TOOL_NAMES.entitySchemaGet,
-    title: "Get entity schema",
-    description: "Get schema and relational traits for one entity reference.",
-    inputSchema: {
-      type: "object",
-      additionalProperties: false,
-      properties: {
-        entity: {
-          type: "object",
-          description:
-            "Entity reference with connectorKind/entityType/name and optional namespace/nodeId.",
-        },
+    ] as const;
+  });
+
+  return Object.fromEntries(entries);
+}
+
+function buildObjectArgProperties(
+  keys: string[],
+  primaryKey: string,
+  primaryDescription: string,
+): Record<string, unknown> {
+  const entries = keys.map((key) => {
+    const description =
+      key === primaryKey ? primaryDescription : `Alias of \`${primaryKey}\`.`;
+    return [
+      key,
+      {
+        type: "object",
+        description,
       },
-      required: ["entity"],
-    },
-  },
-  {
-    name: MCP_TOOL_NAMES.entityRead,
-    title: "Read entity rows",
-    description:
-      "Read rows from one entity with pagination and optional filters.",
-    inputSchema: {
-      type: "object",
-      additionalProperties: false,
-      properties: {
-        entity: {
-          type: "object",
-          description:
-            "Entity reference with connectorKind/entityType/name and optional namespace/nodeId.",
-        },
-        limit: {
-          type: "integer",
-          minimum: 1,
-          description: "Page size. Default 50. Maximum 500 for MCP.",
-        },
-        offset: {
-          type: "integer",
-          minimum: 0,
-          description: "Row offset. Default 0.",
-        },
-        cursor: {
-          type: "string",
-        },
-        filters: {
-          type: "array",
-        },
-        sort: {
-          type: "array",
-        },
+    ] as const;
+  });
+
+  return Object.fromEntries(entries);
+}
+
+function buildRequiredAnyOf(keys: string[]): Array<{ required: string[] }> {
+  return keys.map((key) => ({ required: [key] }));
+}
+
+function renderScopeHint(terminology: MCPConnectionTerminology): string {
+  const hint = terminology.scope.hint;
+  return hint ? ` ${hint}` : "";
+}
+
+export function getMCPToolDefinitions(
+  connectionKind?: string,
+): ToolDefinition[] {
+  const terminology = resolveMCPConnectionTerminology(connectionKind);
+  const scopeKeys = getScopeArgKeys(terminology);
+  const itemKeys = getItemArgKeys(terminology);
+  const scopeKeysLabel = scopeKeys.map((key) => `\`${key}\``).join(", ");
+  const itemKeysLabel = itemKeys.map((key) => `\`${key}\``).join(", ");
+
+  return [
+    {
+      name: MCP_TOOL_NAMES.connectionInfo,
+      title: "Get active connection info",
+      description:
+        "Get active connection identity, connector capabilities, version, and terminology mapping.",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {},
       },
-      required: ["entity"],
     },
-  },
-  {
-    name: MCP_TOOL_NAMES.sqlExecute,
-    title: "Execute SQL against active VeloDeck connection",
-    description:
-      "Execute one SQL statement. Read queries run immediately. Write queries require explicit user approval.",
-    inputSchema: {
-      type: "object",
-      additionalProperties: false,
-      properties: {
-        query: {
-          type: "string",
-          minLength: 1,
-          description: "SQL text to execute",
-        },
-        namespace: {
-          type: "string",
-          minLength: 1,
-          description:
-            "Optional namespace/database selector. For Cloudflare D1, use accountId:databaseId.",
-        },
+    {
+      name: MCP_TOOL_NAMES.namespaceList,
+      title: `List ${terminology.scope.plural}`,
+      description: `List all ${terminology.scope.plural} visible in the active connection.${renderScopeHint(
+        terminology,
+      )}`,
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {},
       },
-      required: ["query"],
     },
-  },
-] as const;
+    {
+      name: MCP_TOOL_NAMES.entityList,
+      title: `List ${terminology.item.plural} in ${terminology.scope.singular}`,
+      description: `List ${terminology.item.plural} under one ${terminology.scope.singular}. Accepts ${scopeKeysLabel}.${renderScopeHint(
+        terminology,
+      )}`,
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: buildStringArgProperties(
+          scopeKeys,
+          terminology.scope.primaryParam,
+          `${capitalize(terminology.scope.singular)} selector.${renderScopeHint(
+            terminology,
+          )}`,
+        ),
+        anyOf: buildRequiredAnyOf(scopeKeys),
+      },
+    },
+    {
+      name: MCP_TOOL_NAMES.entitySchemaGet,
+      title: `Get ${terminology.item.singular} schema`,
+      description: `Get schema and relational traits for one ${terminology.item.singular} reference. Accepts ${itemKeysLabel}.`,
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: buildObjectArgProperties(
+          itemKeys,
+          terminology.item.primaryParam,
+          `${capitalize(
+            terminology.item.singular,
+          )} reference object with connectorKind/entityType/name and optional namespace/nodeId.`,
+        ),
+        anyOf: buildRequiredAnyOf(itemKeys),
+      },
+    },
+    {
+      name: MCP_TOOL_NAMES.entityRead,
+      title: `Read ${terminology.item.singular} rows`,
+      description: `Read rows from one ${terminology.item.singular} with pagination and optional filters. Accepts ${itemKeysLabel}.`,
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          ...buildObjectArgProperties(
+            itemKeys,
+            terminology.item.primaryParam,
+            `${capitalize(
+              terminology.item.singular,
+            )} reference object with connectorKind/entityType/name and optional namespace/nodeId.`,
+          ),
+          limit: {
+            type: "integer",
+            minimum: 1,
+            description: "Page size. Default 50. Maximum 500 for MCP.",
+          },
+          offset: {
+            type: "integer",
+            minimum: 0,
+            description: "Row offset. Default 0.",
+          },
+          cursor: {
+            type: "string",
+          },
+          filters: {
+            type: "array",
+          },
+          sort: {
+            type: "array",
+          },
+        },
+        anyOf: buildRequiredAnyOf(itemKeys),
+      },
+    },
+    {
+      name: MCP_TOOL_NAMES.sqlExecute,
+      title: "Execute SQL against active VeloDeck connection",
+      description: `Execute one SQL statement. Read queries run immediately. Write queries require explicit user approval. Optional scope selector accepts ${scopeKeysLabel}.${renderScopeHint(
+        terminology,
+      )}`,
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          query: {
+            type: "string",
+            minLength: 1,
+            description: "SQL text to execute",
+          },
+          ...buildStringArgProperties(
+            scopeKeys,
+            terminology.scope.primaryParam,
+            `Optional ${terminology.scope.singular} selector.${renderScopeHint(
+              terminology,
+            )}`,
+          ),
+        },
+        required: ["query"],
+      },
+    },
+  ];
+}
 
 const READ_PREFIX_RE = /^(SELECT|SHOW|DESCRIBE|DESC|EXPLAIN)\b/i;
 const WRITE_KEYWORD_RE =

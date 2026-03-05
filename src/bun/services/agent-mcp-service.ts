@@ -24,9 +24,12 @@ import {
   type EntityToolItem,
   formatToolError,
   formatToolResult,
-  MCP_TOOL_DEFINITIONS,
+  getItemArgKeys,
+  getMCPToolDefinitions,
+  getScopeArgKeys,
   MCP_TOOL_NAMES,
   type NamespaceToolItem,
+  resolveMCPConnectionTerminology,
 } from "./agent-mcp-tooling";
 import type { ConnectorGatewayService } from "./connector-gateway-service";
 import { logger } from "./logger-service";
@@ -392,7 +395,7 @@ export class AgentMCPService {
       }
       case "tools/list": {
         return {
-          tools: MCP_TOOL_DEFINITIONS,
+          tools: getMCPToolDefinitions(context.connection?.kind),
         };
       }
       case "tools/call": {
@@ -447,16 +450,25 @@ export class AgentMCPService {
           return formatToolResult(payload);
         }
         case MCP_TOOL_NAMES.entityList: {
-          const namespace = this.readRequiredArg(args, "namespace");
+          const namespace = this.readScopeArg(context, args, true);
+          if (!namespace) {
+            throw new Error("scope is required");
+          }
+          const terminology = resolveMCPConnectionTerminology(
+            context.connection?.kind,
+          );
           const payload = {
             namespace,
+            [terminology.scope.primaryParam]: namespace,
             entities: await this.listEntitiesForNamespace(context, namespace),
           };
           return formatToolResult(payload);
         }
         case MCP_TOOL_NAMES.entitySchemaGet: {
           const profile = this.requireActiveConnection(context);
-          const entity = dataEntityRefSchema.parse(args.entity);
+          const entity = dataEntityRefSchema.parse(
+            this.readEntityArg(context, args),
+          );
           const schema = await this.connectorService.getEntitySchema(
             profile,
             entity,
@@ -465,13 +477,16 @@ export class AgentMCPService {
         }
         case MCP_TOOL_NAMES.entityRead: {
           const profile = this.requireActiveConnection(context);
-          const input = this.parseReadEntityInput(args);
+          const input = this.parseReadEntityInput(
+            args,
+            this.readEntityArg(context, args),
+          );
           const page = await this.connectorService.readEntity(profile, input);
           return formatToolResult(page);
         }
         case MCP_TOOL_NAMES.sqlExecute: {
           const query = this.readRequiredArg(args, "query");
-          const namespace = this.readOptionalArg(args, "namespace");
+          const namespace = this.readScopeArg(context, args, false);
           const execution = await this.executeSQLForRun(
             context,
             query,
@@ -542,18 +557,61 @@ export class AgentMCPService {
     return value;
   }
 
-  private readOptionalArg(
+  private readOptionalArgByKeys(
     args: Record<string, unknown>,
-    key: string,
+    keys: string[],
   ): string | undefined {
-    const value = args[key];
-    if (typeof value !== "string" || value.length === 0) {
-      return undefined;
+    for (const key of keys) {
+      const value = args[key];
+      if (typeof value === "string" && value.length > 0) {
+        return value;
+      }
     }
-    return value;
+    return undefined;
   }
 
-  private parseReadEntityInput(args: Record<string, unknown>) {
+  private readScopeArg(
+    context: RunContext,
+    args: Record<string, unknown>,
+    required: boolean,
+  ): string | undefined {
+    const terminology = resolveMCPConnectionTerminology(
+      context.connection?.kind,
+    );
+    const value = this.readOptionalArgByKeys(
+      args,
+      getScopeArgKeys(terminology),
+    );
+    if (value) {
+      return value;
+    }
+
+    if (required) {
+      throw new Error(`${terminology.scope.primaryParam} is required`);
+    }
+
+    return undefined;
+  }
+
+  private readEntityArg(
+    context: RunContext,
+    args: Record<string, unknown>,
+  ): unknown {
+    const terminology = resolveMCPConnectionTerminology(
+      context.connection?.kind,
+    );
+    const keys = getItemArgKeys(terminology);
+
+    for (const key of keys) {
+      if (args[key] !== undefined) {
+        return args[key];
+      }
+    }
+
+    throw new Error(`${terminology.item.primaryParam} is required`);
+  }
+
+  private parseReadEntityInput(args: Record<string, unknown>, entity: unknown) {
     const limitRaw = args.limit;
     const offsetRaw = args.offset;
 
@@ -568,7 +626,7 @@ export class AgentMCPService {
 
     const input = {
       ...args,
-      entity: args.entity,
+      entity,
       limit: Math.min(limitValue, ENTITY_READ_MAX_LIMIT),
       offset: offsetValue,
     };
@@ -606,10 +664,12 @@ export class AgentMCPService {
     };
     capabilities: unknown;
     version: string;
+    terminology: unknown;
   }> {
     const profile = this.requireActiveConnection(context);
     const capabilities =
       this.connectorService.getConnectionCapabilities(profile);
+    const terminology = resolveMCPConnectionTerminology(profile.kind);
 
     let version = "";
     try {
@@ -628,6 +688,16 @@ export class AgentMCPService {
       },
       capabilities,
       version,
+      terminology: {
+        scope: {
+          ...terminology.scope,
+          acceptedParameters: getScopeArgKeys(terminology),
+        },
+        item: {
+          ...terminology.item,
+          acceptedParameters: getItemArgKeys(terminology),
+        },
+      },
     };
   }
 
@@ -665,9 +735,13 @@ export class AgentMCPService {
     context: RunContext,
     namespace: string,
   ): Promise<EntityToolItem[]> {
+    const terminology = resolveMCPConnectionTerminology(
+      context.connection?.kind,
+    );
+    const scopeLabel = terminology.scope.singular;
     const namespaceName = namespace;
     if (namespaceName.length === 0) {
-      throw new Error("namespace is required");
+      throw new Error(`${scopeLabel} is required`);
     }
 
     const namespaces = await this.listNamespacesForRun(context);
@@ -682,7 +756,7 @@ export class AgentMCPService {
             .join(", ")
         : "(none)";
       throw new Error(
-        `namespace '${namespaceName}' not found; available namespaces: ${summary}`,
+        `${scopeLabel} '${namespaceName}' not found; available ${terminology.scope.plural}: ${summary}`,
       );
     }
 
