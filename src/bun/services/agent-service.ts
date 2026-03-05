@@ -14,6 +14,10 @@ import {
 } from "../../shared/contracts";
 import type { EventService } from "../events";
 import {
+  readBooleanOption as readBoolOpt,
+  readStringOption,
+} from "../utils/connector-options";
+import {
   type AgentMCPService,
   VELODECK_MCP_BEARER_ENV,
   VELODECK_MCP_SERVER_NAME,
@@ -74,32 +78,6 @@ Use this skill when you need complete entity context before writing SQL.
 - For Cloudflare D1, use \`namespace\` as \`accountId:databaseId\` to target the right database.
 - Write SQL requires explicit user approval.
 `;
-
-function readOption(profile: ConnectionProfile, key: string): string {
-  const value = profile.options[key];
-  if (typeof value === "string") {
-    return value;
-  }
-  if (value === undefined || value === null) {
-    return "";
-  }
-  return String(value);
-}
-
-function readBooleanOption(profile: ConnectionProfile, key: string): boolean {
-  const value = profile.options[key];
-  if (typeof value === "boolean") {
-    return value;
-  }
-  if (typeof value === "number") {
-    return value !== 0;
-  }
-  if (typeof value === "string") {
-    const normalized = value.trim().toLowerCase();
-    return ["1", "true", "yes", "on"].includes(normalized);
-  }
-  return false;
-}
 
 export class AgentService {
   private readonly runs = new Map<string, AgentRun>();
@@ -277,12 +255,12 @@ export class AgentService {
       return "none";
     }
 
-    const host = readOption(activeConnection, "host");
-    const port = readOption(activeConnection, "port");
-    const user = readOption(activeConnection, "user");
-    const dbName = readOption(activeConnection, "dbName");
-    const filePath = readOption(activeConnection, "filePath");
-    const projectId = readOption(activeConnection, "projectId");
+    const host = readStringOption(activeConnection.options, "host");
+    const port = readStringOption(activeConnection.options, "port");
+    const user = readStringOption(activeConnection.options, "user");
+    const dbName = readStringOption(activeConnection.options, "dbName");
+    const filePath = readStringOption(activeConnection.options, "filePath");
+    const projectId = readStringOption(activeConnection.options, "projectId");
 
     if (host || port) {
       return `${activeConnection.kind} ${user}@${host}:${port}/${dbName}`;
@@ -345,14 +323,23 @@ export class AgentService {
       return env;
     }
 
-    env.VELODECK_ACTIVE_DB_HOST = readOption(activeConnection, "host");
-    env.VELODECK_ACTIVE_DB_PORT = readOption(activeConnection, "port");
-    env.VELODECK_ACTIVE_DB_USER = readOption(activeConnection, "user");
+    env.VELODECK_ACTIVE_DB_HOST = readStringOption(
+      activeConnection.options,
+      "host",
+    );
+    env.VELODECK_ACTIVE_DB_PORT = readStringOption(
+      activeConnection.options,
+      "port",
+    );
+    env.VELODECK_ACTIVE_DB_USER = readStringOption(
+      activeConnection.options,
+      "user",
+    );
     env.VELODECK_ACTIVE_DB_NAME =
-      readOption(activeConnection, "dbName") ||
-      readOption(activeConnection, "filePath") ||
-      readOption(activeConnection, "projectId");
-    env.VELODECK_ACTIVE_DB_TLS = readBooleanOption(activeConnection, "useTLS")
+      readStringOption(activeConnection.options, "dbName") ||
+      readStringOption(activeConnection.options, "filePath") ||
+      readStringOption(activeConnection.options, "projectId");
+    env.VELODECK_ACTIVE_DB_TLS = readBoolOpt(activeConnection.options, "useTLS")
       ? "1"
       : "0";
 

@@ -384,8 +384,8 @@ export class MetadataService {
       return cached;
     }
 
-    const { profile, found } = this.configService.getConnection(connectionId);
-    if (!found) {
+    const profile = this.configService.getConnection(connectionId);
+    if (!profile) {
       throw new Error(`connection not found: ${connectionId}`);
     }
 
@@ -557,8 +557,8 @@ export class MetadataService {
       );
     }
 
-    const { profile, found } = this.configService.getConnection(connectionId);
-    if (!found) {
+    const profile = this.configService.getConnection(connectionId);
+    if (!profile) {
       throw new Error(`connection not found: ${connectionId}`);
     }
 
@@ -621,8 +621,8 @@ export class MetadataService {
     connectionId: string,
     optionalScopeNodeId?: string,
   ): Promise<ConnectionMetadata> {
-    const { profile, found } = this.configService.getConnection(connectionId);
-    if (!found) {
+    const profile = this.configService.getConnection(connectionId);
+    if (!profile) {
       throw new Error(`connection not found: ${connectionId}`);
     }
 

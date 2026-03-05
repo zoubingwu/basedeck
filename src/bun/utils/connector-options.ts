@@ -26,13 +26,7 @@ export function readBooleanOption(
     return value !== 0;
   }
   if (typeof value === "string") {
-    const normalized = value.trim().toLowerCase();
-    if (["1", "true", "yes", "on", "enabled"].includes(normalized)) {
-      return true;
-    }
-    if (["0", "false", "no", "off", "disabled"].includes(normalized)) {
-      return false;
-    }
+    return value.trim().toLowerCase() === "true" || value.trim() === "1";
   }
   return fallback;
 }
@@ -42,10 +36,5 @@ export function ensureRequiredString(value: string, fieldName: string): string {
   if (!trimmed) {
     throw new Error(`${fieldName} is required`);
   }
-  return trimmed;
-}
-
-export function normalizeOptionalString(value: string): string {
-  const trimmed = value.trim();
   return trimmed;
 }

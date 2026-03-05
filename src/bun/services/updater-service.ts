@@ -32,32 +32,12 @@ function normalizeUpdateInfo(updateInfo: RawUpdateInfo): AppUpdateInfo {
   };
 }
 
-function toStatusDetails(
-  details: UpdateStatusEntry["details"],
-): Record<string, unknown> | undefined {
-  if (!details) {
-    return undefined;
-  }
-
-  const cleanedEntries = Object.entries(details).filter(
-    ([, value]) => value !== undefined,
-  );
-
-  if (cleanedEntries.length === 0) {
-    return undefined;
-  }
-
-  return Object.fromEntries(cleanedEntries);
-}
-
 function toStatusPayload(entry: UpdateStatusEntry): AppUpdateStatusPayload {
-  const details = toStatusDetails(entry.details);
-
   return {
     status: entry.status,
     message: entry.message,
     timestamp: entry.timestamp,
-    ...(details ? { details } : {}),
+    ...(entry.details ? { details: { ...entry.details } } : {}),
   };
 }
 

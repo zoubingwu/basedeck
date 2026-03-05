@@ -9,11 +9,7 @@ import { ConnectorGatewayService } from "./connector-gateway-service";
 import { logger } from "./logger-service";
 import { MacOSKeychainSecretStore } from "./macos-keychain-secret-store";
 import { PlaintextInlineSecretStore } from "./plaintext-inline-secret-store";
-import {
-  type SecretStore,
-  SecretStoreError,
-  type SecretStoreErrorCode,
-} from "./secret-store";
+import { type SecretStore, SecretStoreError } from "./secret-store";
 
 const KEYCHAIN_SERVICE_NAME = "com.zoubingwu.velodeck";
 
@@ -25,26 +21,8 @@ function createAppError(code: string, message: string): AppError {
   return error;
 }
 
-function toSecretStoreErrorCode(code: string): SecretStoreErrorCode {
-  if (
-    code === "SECRET_AUTH_CANCELLED" ||
-    code === "SECRET_NOT_FOUND" ||
-    code === "SECRET_STORE_UNAVAILABLE" ||
-    code === "SECRET_STORE_INTERNAL"
-  ) {
-    return code;
-  }
-  return "SECRET_STORE_INTERNAL";
-}
-
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.length > 0;
-}
-
-function cloneOptions(
-  options: Record<string, unknown>,
-): Record<string, unknown> {
-  return { ...options };
 }
 
 export class ConnectionCredentialService {
@@ -109,28 +87,10 @@ export class ConnectionCredentialService {
   }
 
   private ensureConnectionId(): string {
-    for (;;) {
-      const candidate = randomBytes(4).toString("hex");
-      const { found } = this.configService.getConnection(candidate);
-      if (!found) {
-        return candidate;
-      }
-    }
+    return randomBytes(4).toString("hex");
   }
 
   private throwSecretStoreError(error: unknown): never {
-    if (
-      error &&
-      typeof error === "object" &&
-      "code" in error &&
-      typeof (error as { code: unknown }).code === "string"
-    ) {
-      const messageValue = (error as { message?: unknown }).message;
-      const code = toSecretStoreErrorCode((error as { code: string }).code);
-      const message = typeof messageValue === "string" ? messageValue : code;
-      throw createAppError(code, message);
-    }
-
     if (error instanceof SecretStoreError) {
       throw createAppError(error.code, error.message);
     }
@@ -142,7 +102,7 @@ export class ConnectionCredentialService {
     id: string,
     profile: StoredConnectionProfile | ConnectionProfile,
   ): ConnectionProfile {
-    const options = cloneOptions(profile.options || {});
+    const options = { ...(profile.options || {}) };
     const secretKeys = this.getSecretFieldKeys(profile.kind);
     for (const key of secretKeys) {
       options[key] = "";
@@ -217,7 +177,7 @@ export class ConnectionCredentialService {
         continue;
       }
 
-      const nextOptions = cloneOptions(stored.options);
+      const nextOptions = { ...stored.options };
       const nextRefs = { ...(stored.secretRefs || {}) };
       let changed = false;
 
@@ -268,9 +228,8 @@ export class ConnectionCredentialService {
 
   async saveConnection(profile: ConnectionProfile): Promise<string> {
     const targetId = profile.id?.trim() || this.ensureConnectionId();
-    const previous = this.configService.getConnection(targetId);
-    const previousProfile = previous.found ? previous.profile : null;
-    const incomingOptions = cloneOptions(profile.options || {});
+    const previousProfile = this.configService.getConnection(targetId);
+    const incomingOptions = { ...(profile.options || {}) };
     const secretKeys = this.getSecretFieldKeys(profile.kind);
     const secretKeySet = new Set(secretKeys);
     const nonSecretOptions: Record<string, unknown> = {};
@@ -380,7 +339,7 @@ export class ConnectionCredentialService {
     reason: string,
     requestAuthPrompt = true,
   ): Promise<ConnectionProfile> {
-    const options = cloneOptions(stored.options || {});
+    const options = { ...(stored.options || {}) };
     const secretKeys = this.getSecretFieldKeys(stored.kind);
 
     if (!this.useKeychainStore()) {
@@ -420,8 +379,8 @@ export class ConnectionCredentialService {
   async resolveConnectionForConnect(
     connectionId: string,
   ): Promise<ConnectionProfile> {
-    const { profile, found } = this.configService.getConnection(connectionId);
-    if (!found) {
+    const profile = this.configService.getConnection(connectionId);
+    if (!profile) {
       throw createAppError(
         "CONNECT_FAILED",
         `saved connection '${connectionId}' not found`,
@@ -446,13 +405,12 @@ export class ConnectionCredentialService {
       return profile;
     }
 
-    const { profile: stored, found } =
-      this.configService.getConnection(connectionId);
-    if (!found) {
+    const stored = this.configService.getConnection(connectionId);
+    if (!stored) {
       return profile;
     }
 
-    const options = cloneOptions(profile.options || {});
+    const options = { ...(profile.options || {}) };
     const secretKeys = this.getSecretFieldKeys(profile.kind);
 
     if (!this.useKeychainStore()) {
@@ -504,8 +462,8 @@ export class ConnectionCredentialService {
   }
 
   async deleteConnection(connectionId: string): Promise<void> {
-    const { profile, found } = this.configService.getConnection(connectionId);
-    if (!found) {
+    const profile = this.configService.getConnection(connectionId);
+    if (!profile) {
       return;
     }
 

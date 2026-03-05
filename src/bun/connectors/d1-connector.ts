@@ -19,7 +19,6 @@ import {
 } from "../utils/connector-node-id";
 import {
   ensureRequiredString,
-  normalizeOptionalString,
   readStringOption,
 } from "../utils/connector-options";
 import {
@@ -232,12 +231,8 @@ export class D1Connector implements SQLConnector {
   private toDetails(profile: ConnectionProfile): D1ConnectionConfig {
     this.validateOptions(profile.options);
 
-    const accountId = normalizeOptionalString(
-      readStringOption(profile.options, "accountId"),
-    );
-    const databaseId = normalizeOptionalString(
-      readStringOption(profile.options, "databaseId"),
-    );
+    const accountId = readStringOption(profile.options, "accountId").trim();
+    const databaseId = readStringOption(profile.options, "databaseId").trim();
 
     return {
       id: profile.id,
@@ -288,7 +283,7 @@ export class D1Connector implements SQLConnector {
     details: D1ConnectionConfig,
     namespaceName?: string,
   ): Promise<string> {
-    const trimmed = normalizeOptionalString(namespaceName || "");
+    const trimmed = (namespaceName || "").trim();
     if (trimmed) {
       return trimmed;
     }
@@ -307,7 +302,7 @@ export class D1Connector implements SQLConnector {
     details: D1ConnectionConfig,
     namespaceName?: string,
   ): Promise<D1TargetRef> {
-    const normalizedNamespace = normalizeOptionalString(namespaceName || "");
+    const normalizedNamespace = (namespaceName || "").trim();
     if (normalizedNamespace) {
       return decodeNamespaceName(normalizedNamespace);
     }

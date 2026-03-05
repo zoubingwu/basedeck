@@ -156,26 +156,6 @@ function resolveAuthPromptPath(): string {
 }
 
 function toSecretStoreError(error: unknown): SecretStoreError {
-  if (
-    error &&
-    typeof error === "object" &&
-    "code" in error &&
-    typeof (error as { code: unknown }).code === "string"
-  ) {
-    const code = (error as { code: string }).code;
-    const messageValue = (error as { message?: unknown }).message;
-    const message = typeof messageValue === "string" ? messageValue : code;
-
-    if (
-      code === "SECRET_AUTH_CANCELLED" ||
-      code === "SECRET_NOT_FOUND" ||
-      code === "SECRET_STORE_UNAVAILABLE" ||
-      code === "SECRET_STORE_INTERNAL"
-    ) {
-      return new SecretStoreError(code, message);
-    }
-  }
-
   if (error instanceof SecretStoreError) {
     return error;
   }

@@ -168,24 +168,15 @@ export class ConfigService {
     this.save();
   }
 
-  getConnection(connectionId: string): {
-    profile: StoredConnectionProfile;
-    found: boolean;
-  } {
+  getConnection(connectionId: string): StoredConnectionProfile | null {
     const profile = this.config.connections[connectionId];
     if (!profile) {
-      return {
-        profile: {} as StoredConnectionProfile,
-        found: false,
-      };
+      return null;
     }
 
     return {
-      profile: {
-        ...profile,
-        id: connectionId,
-      },
-      found: true,
+      ...profile,
+      id: connectionId,
     };
   }
 

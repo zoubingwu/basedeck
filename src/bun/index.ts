@@ -44,8 +44,8 @@ function normalizeMenuAction(value: unknown): string | null {
     return null;
   }
 
-  const normalized = value.replace(/\u200B/g, "").trim();
-  return normalized.length > 0 ? normalized : null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
 }
 
 function parseAppMenuAction(payload: unknown): AppMenuAction | null {
