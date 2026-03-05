@@ -32,6 +32,7 @@ type AgentRun = {
   runId: string;
   process: Bun.Subprocess<"ignore", "pipe", "pipe">;
   cancelled: boolean;
+  resumedThreadId?: string;
 };
 
 const CODEX_BASE_ARGS = [
@@ -60,6 +61,7 @@ export class AgentService {
   async startRun(
     prompt: string,
     activeEntity?: DataEntityRef,
+    threadId?: string,
   ): Promise<string> {
     const cleaned = prompt.trim();
     if (!cleaned) {
@@ -84,29 +86,24 @@ export class AgentService {
       this.mcpService.upsertManagedProjectConfig(this.configDir);
       const mcpURL = this.mcpService.getMCPURL();
       const codexExecutable = this.resolveCodexExecutable();
+      const resumedThreadId = threadId?.trim() || undefined;
+      const codexArgs = resumedThreadId
+        ? this.buildResumeArgs(mcpURL, resumedThreadId, promptWithContext)
+        : this.buildExecArgs(mcpURL, promptWithContext);
 
-      const child = Bun.spawn(
-        [
-          codexExecutable,
-          ...this.buildCodexArgs(mcpURL),
-          "-C",
-          this.configDir,
-          "--",
-          promptWithContext,
-        ],
-        {
-          stdin: "ignore",
-          stdout: "pipe",
-          stderr: "pipe",
-          cwd: this.configDir,
-          env: this.buildRunEnv(mcpToken, activeConnection),
-        },
-      );
+      const child = Bun.spawn([codexExecutable, ...codexArgs], {
+        stdin: "ignore",
+        stdout: "pipe",
+        stderr: "pipe",
+        cwd: this.configDir,
+        env: this.buildRunEnv(mcpToken, activeConnection),
+      });
 
       this.runs.set(runId, {
         runId,
         process: child,
         cancelled: false,
+        resumedThreadId,
       });
 
       await this.events.emit(APP_EVENTS.agentRunStatus, {
@@ -263,9 +260,8 @@ export class AgentService {
     return `${entity.entityType} ${qualified}`;
   }
 
-  private buildCodexArgs(mcpURL: string): string[] {
+  private buildMCPConfigArgs(mcpURL: string): string[] {
     return [
-      ...CODEX_BASE_ARGS,
       "-c",
       `mcp_servers.${VELODECK_MCP_SERVER_NAME}.url=\"${mcpURL}\"`,
       "-c",
@@ -274,6 +270,34 @@ export class AgentService {
       `mcp_servers.${VELODECK_MCP_SERVER_NAME}.required=true`,
       "-c",
       `mcp_servers.${VELODECK_MCP_SERVER_NAME}.enabled=true`,
+    ];
+  }
+
+  private buildExecArgs(mcpURL: string, promptWithContext: string): string[] {
+    return [
+      ...CODEX_BASE_ARGS,
+      ...this.buildMCPConfigArgs(mcpURL),
+      "--",
+      promptWithContext,
+    ];
+  }
+
+  private buildResumeArgs(
+    mcpURL: string,
+    threadId: string,
+    promptWithContext: string,
+  ): string[] {
+    return [
+      "exec",
+      promptWithContext,
+      "--json",
+      "--color",
+      "never",
+      "--skip-git-repo-check",
+      "--full-auto",
+      ...this.buildMCPConfigArgs(mcpURL),
+      "resume",
+      threadId,
     ];
   }
 
@@ -363,11 +387,17 @@ export class AgentService {
     }
 
     if (errorMessage || exitCode !== 0) {
+      const errorText = errorMessage || `codex exited with code ${exitCode}`;
+      if (run.resumedThreadId) {
+        logger.warn(
+          `agent run failed while resuming thread ${run.resumedThreadId}: ${errorText}`,
+        );
+      }
       await this.events.emit(APP_EVENTS.agentRunStatus, {
         runId,
         status: "failed",
         exitCode,
-        error: errorMessage || `codex exited with code ${exitCode}`,
+        error: errorText,
       });
       return;
     }
