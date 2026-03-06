@@ -49,6 +49,7 @@
 
 ## Directory Map
 
+- `docs/plans/`: approved design docs and implementation plans for upcoming changes
 - `src/index.ts`: app entrypoint
 - `src/bun/index.ts`: window lifecycle and app bootstrap
 - `src/bun/events.ts`: event forwarding to renderer
