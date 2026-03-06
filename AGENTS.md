@@ -84,7 +84,9 @@
 - `src/mainview/main.tsx`: renderer entrypoint
 - `src/mainview/bridge/index.ts`: typed Electrobun RPC client (`api`) + typed event subscription (`onEvent`)
 - `src/mainview/hooks/use-explorer-state.ts`: renderer explorer tree query/state hook for root nodes, children loading, and tree projection
-- `src/mainview/hooks/use-entity-table-state.tsx`: renderer entity data query/table-model hook for pagination, loading state, and table columns
+- `src/mainview/hooks/use-entity-data-query.ts`: renderer entity data query hook for paginated entity reads and loading state
+- `src/mainview/hooks/use-entity-table-model.tsx`: renderer react-table model hook for entity rows, columns, and pagination wiring
+- `src/mainview/hooks/use-entity-table-state.tsx`: renderer composition hook that joins entity query state with table-model state
 - `src/mainview/hooks/use-updater-state.ts`: renderer updater polling/apply hook for app update status and status-bar messaging
 - `src/mainview/stores/app-shell-store.ts`: renderer app shell zustand store (`currentView` + `connectionProfile`)
 - `src/mainview/stores/workspace-store.ts`: renderer workspace zustand store with persisted layout state and in-memory runtime state
