@@ -40,7 +40,6 @@ import type {
 import {
   buildSqlEntityExplorerNodes,
   buildSqlNamespaceExplorerNodes,
-  buildWhereClause,
   coerceFiniteNumber,
   mapSqlEntitySchemaFields,
   normalizeLimitOffset,
@@ -150,7 +149,6 @@ export class SQLMySQLFamilyBaseConnector implements SQLConnector {
       tableName: input.entity.name,
       limit: input.limit,
       offset: input.offset || 0,
-      filterParams: input.filters?.length ? { filters: input.filters } : null,
     });
 
     return toSqlEntityDataPage(profile.kind, input.entity, result);
@@ -363,28 +361,19 @@ export class SQLMySQLFamilyBaseConnector implements SQLConnector {
 
     const qNamespace = quoteBacktickIdentifier(targetNamespace);
     const qTable = quoteBacktickIdentifier(input.tableName);
-    const allowedColumns = new Set(columns.map((col) => col.name));
     const { limit: sanitizedLimit, offset: sanitizedOffset } =
       normalizeLimitOffset(input.limit, input.offset, 100);
 
-    const { clause, params } = buildWhereClause(
-      input.filterParams?.filters || [],
-      allowedColumns,
-      quoteBacktickIdentifier,
-      () => "?",
-    );
-
     return this.withConnection(details, async (conn) => {
       const [rows] = await conn.execute<RowDataPacket[]>(
-        `SELECT * FROM ${qNamespace}.${qTable}${clause} LIMIT ? OFFSET ?;`,
-        [...params, sanitizedLimit, sanitizedOffset],
+        `SELECT * FROM ${qNamespace}.${qTable} LIMIT ? OFFSET ?;`,
+        [sanitizedLimit, sanitizedOffset],
       );
 
       const normalizedRows = rows.map((row) => normalizeRow(row));
 
       const [countRows] = await conn.execute<RowDataPacket[]>(
-        `SELECT COUNT(*) AS total FROM ${qNamespace}.${qTable}${clause};`,
-        params,
+        `SELECT COUNT(*) AS total FROM ${qNamespace}.${qTable};`,
       );
 
       const totalRaw = countRows[0]?.total;

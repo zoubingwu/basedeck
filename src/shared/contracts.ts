@@ -67,7 +67,6 @@ export interface ConnectorFormField {
 export interface ConnectorCapabilities {
   supportsSqlExecution: boolean;
   supportsSchemaInspection: boolean;
-  supportsServerSideFilter: boolean;
   supportsPagination: boolean;
   supportsMetadataExtraction: boolean;
 }
@@ -116,18 +115,6 @@ export interface ExplorerNode {
   entityRef?: DataEntityRef;
 }
 
-export interface ServerSideFilter {
-  columnId: string;
-  operator: string;
-  type: string;
-  values: unknown[];
-}
-
-export interface EntitySort {
-  columnId: string;
-  direction: "asc" | "desc";
-}
-
 export interface ForeignKey {
   name: string;
   columnNames: string[];
@@ -168,8 +155,6 @@ export interface ReadEntityInput {
   limit: number;
   offset?: number;
   cursor?: string;
-  filters?: ServerSideFilter[];
-  sort?: EntitySort[];
 }
 
 export interface EntityDataPage {
@@ -406,18 +391,6 @@ export const dataEntityRefSchema = z.object({
   nodeId: z.string().optional(),
 });
 
-export const tableFilterSchema = z.object({
-  columnId: z.string(),
-  operator: z.string(),
-  type: z.string(),
-  values: z.array(z.unknown()),
-});
-
-export const entitySortSchema = z.object({
-  columnId: z.string(),
-  direction: z.enum(["asc", "desc"]),
-});
-
 export const listExplorerNodesSchema = z.object({
   parentNodeId: z.string().nullable().optional().default(null),
 });
@@ -427,8 +400,6 @@ export const readEntitySchema = z.object({
   limit: z.number().int().positive(),
   offset: z.number().int().nonnegative().optional(),
   cursor: z.string().optional(),
-  filters: z.array(tableFilterSchema).optional(),
-  sort: z.array(entitySortSchema).optional(),
 });
 
 export const getEntitySchemaSchema = z.object({

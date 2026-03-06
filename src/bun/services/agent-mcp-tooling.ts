@@ -311,7 +311,7 @@ export function getMCPToolDefinitions(
     {
       name: MCP_TOOL_NAMES.entityRead,
       title: `Read ${terminology.item.singular} rows`,
-      description: `Read rows from one ${terminology.item.singular} with pagination and optional filters. Accepts ${itemKeysLabel}.`,
+      description: `Read rows from one ${terminology.item.singular} with pagination. Accepts ${itemKeysLabel}.`,
       inputSchema: {
         type: "object",
         additionalProperties: false,
@@ -335,12 +335,6 @@ export function getMCPToolDefinitions(
           },
           cursor: {
             type: "string",
-          },
-          filters: {
-            type: "array",
-          },
-          sort: {
-            type: "array",
           },
         },
         anyOf: buildRequiredAnyOf(itemKeys),

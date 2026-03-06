@@ -1,4 +1,4 @@
-import type { NullString, ServerSideFilter } from "../../shared/contracts";
+import type { NullString } from "../../shared/contracts";
 
 export type SQLConnectorKind =
   | "mysql"
@@ -117,7 +117,4 @@ export interface SQLReadTableInput {
   tableName: string;
   limit: number;
   offset: number;
-  filterParams?: {
-    filters?: ServerSideFilter[];
-  } | null;
 }

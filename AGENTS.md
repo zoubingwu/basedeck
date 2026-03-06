@@ -39,7 +39,7 @@
   - `velodeck_namespace_list`: list namespace/database/schema nodes from connector explorer root
   - `velodeck_entity_list`: list table/view entities under a namespace
   - `velodeck_entity_schema_get`: resolve schema/relational traits for one entity reference
-  - `velodeck_entity_read`: read rows from one entity with pagination/filter inputs
+  - `velodeck_entity_read`: read rows from one entity with pagination inputs
   - `velodeck_sql_execute`: execute one SQL statement (writes require approval; optional `namespace`, D1 uses `accountId:databaseId`)
 - Run-scoped MCP discovery cache:
   - namespace list cache TTL: 30 seconds
@@ -72,7 +72,7 @@
 - `src/bun/utils/connector-node-id.ts`: explorer node id encode/decode helpers
 - `src/bun/utils/connector-options.ts`: connector option parsing helpers
 - `src/bun/utils/sql-types.ts`: SQL connector internal typed connection/table contracts
-- `src/bun/utils/sql-utils.ts`: shared SQL filter/quoting/normalization helpers
+- `src/bun/utils/sql-utils.ts`: shared SQL quoting/normalization helpers
 - `src/bun/services/metadata-service.ts`: metadata extraction + in-memory schema index cache (`entries` + in-flight de-dup + dirty invalidation)
 - `src/bun/services/session-service.ts`: active connection state
 - `src/bun/services/logger-service.ts`: file + stderr logging

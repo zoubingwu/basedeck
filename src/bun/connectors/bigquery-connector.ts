@@ -60,7 +60,6 @@ const BIGQUERY_MANIFEST: ConnectorManifest = {
   capabilities: {
     supportsSqlExecution: true,
     supportsSchemaInspection: true,
-    supportsServerSideFilter: false,
     supportsPagination: true,
     supportsMetadataExtraction: true,
   },
@@ -192,7 +191,6 @@ export class BigQueryConnector implements SQLConnector {
       tableName: input.entity.name,
       limit: input.limit,
       offset: input.offset || 0,
-      filterParams: null,
     });
 
     return toSqlEntityDataPage(profile.kind, input.entity, result);

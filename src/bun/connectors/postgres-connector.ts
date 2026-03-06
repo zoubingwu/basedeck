@@ -36,7 +36,6 @@ import type {
 import {
   buildSqlEntityExplorerNodes,
   buildSqlNamespaceExplorerNodes,
-  buildWhereClause,
   coerceFiniteNumber,
   isLikelyReadQuery,
   mapSqlEntitySchemaFields,
@@ -54,7 +53,6 @@ const POSTGRES_MANIFEST: ConnectorManifest = {
   capabilities: {
     supportsSqlExecution: true,
     supportsSchemaInspection: true,
-    supportsServerSideFilter: true,
     supportsPagination: true,
     supportsMetadataExtraction: true,
   },
@@ -189,7 +187,6 @@ export class PostgresConnector implements SQLConnector {
       tableName: input.entity.name,
       limit: input.limit,
       offset: input.offset || 0,
-      filterParams: input.filters?.length ? { filters: input.filters } : null,
     });
 
     return toSqlEntityDataPage(profile.kind, input.entity, result);
@@ -474,20 +471,8 @@ export class PostgresConnector implements SQLConnector {
       type: column.column_type,
     }));
 
-    const allowedColumns = new Set(columns.map((column) => column.name));
     const qNamespace = quoteDoubleQuoteIdentifier(targetNamespace);
     const qTable = quoteDoubleQuoteIdentifier(input.tableName);
-
-    let placeholderIndex = 0;
-    const { clause, params } = buildWhereClause(
-      input.filterParams?.filters || [],
-      allowedColumns,
-      quoteDoubleQuoteIdentifier,
-      () => {
-        placeholderIndex += 1;
-        return `$${placeholderIndex}`;
-      },
-    );
 
     const { limit, offset } = normalizeLimitOffset(
       input.limit,
@@ -495,20 +480,16 @@ export class PostgresConnector implements SQLConnector {
       100,
     );
 
-    const limitPlaceholder = `$${params.length + 1}`;
-    const offsetPlaceholder = `$${params.length + 2}`;
-
     return this.withClient(details, async (client) => {
       const dataRows = (await client.unsafe(
-        `SELECT * FROM ${qNamespace}.${qTable}${clause} LIMIT ${limitPlaceholder} OFFSET ${offsetPlaceholder};`,
-        [...params, limit, offset],
+        `SELECT * FROM ${qNamespace}.${qTable} LIMIT $1 OFFSET $2;`,
+        [limit, offset],
       )) as Record<string, unknown>[];
 
       const normalizedRows = dataRows.map((row) => normalizeRow(row));
 
       const countRows = (await client.unsafe(
-        `SELECT COUNT(*)::bigint AS total FROM ${qNamespace}.${qTable}${clause};`,
-        params,
+        `SELECT COUNT(*)::bigint AS total FROM ${qNamespace}.${qTable};`,
       )) as Record<string, unknown>[];
 
       const totalRaw = countRows[0]?.total;

@@ -8,7 +8,6 @@ const TIDB_MANIFEST: ConnectorManifest = {
   capabilities: {
     supportsSqlExecution: true,
     supportsSchemaInspection: true,
-    supportsServerSideFilter: true,
     supportsPagination: true,
     supportsMetadataExtraction: true,
   },

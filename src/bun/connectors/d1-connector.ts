@@ -55,7 +55,6 @@ import type {
 import {
   buildSqlEntityExplorerNodes,
   buildSqlNamespaceExplorerNodes,
-  buildWhereClause,
   coerceFiniteNumber,
   isLikelyReadQuery,
   mapSqlEntitySchemaFields,
@@ -71,7 +70,6 @@ const D1_MANIFEST: ConnectorManifest = {
   capabilities: {
     supportsSqlExecution: true,
     supportsSchemaInspection: true,
-    supportsServerSideFilter: true,
     supportsPagination: true,
     supportsMetadataExtraction: true,
   },
@@ -184,7 +182,6 @@ export class D1Connector implements SQLConnector {
       tableName: input.entity.name,
       limit: input.limit,
       offset: input.offset || 0,
-      filterParams: input.filters?.length ? { filters: input.filters } : null,
     });
 
     return toSqlEntityDataPage(profile.kind, input.entity, result, {
@@ -616,14 +613,6 @@ export class D1Connector implements SQLConnector {
       type: column.column_type,
     }));
 
-    const allowedColumns = new Set(columns.map((column) => column.name));
-    const { clause, params } = buildWhereClause(
-      input.filterParams?.filters || [],
-      allowedColumns,
-      quoteSQLiteIdentifier,
-      () => "?",
-    );
-
     const { limit, offset } = normalizeLimitOffset(
       input.limit,
       input.offset,
@@ -634,15 +623,15 @@ export class D1Connector implements SQLConnector {
     const dataStatement = await this.runRawSQL(
       details,
       target,
-      `SELECT * FROM ${qTable}${clause} LIMIT ? OFFSET ?;`,
-      [...params, limit, offset],
+      `SELECT * FROM ${qTable} LIMIT ? OFFSET ?;`,
+      [limit, offset],
     );
 
     const countStatement = await this.runRawSQL(
       details,
       target,
-      `SELECT COUNT(*) AS total FROM ${qTable}${clause};`,
-      params,
+      `SELECT COUNT(*) AS total FROM ${qTable};`,
+      [],
     );
 
     const countRows = d1StatementRowsAsObjects(countStatement);

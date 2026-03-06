@@ -37,7 +37,6 @@ import type {
 import {
   buildSqlEntityExplorerNodes,
   buildSqlNamespaceExplorerNodes,
-  buildWhereClause,
   coerceFiniteNumber,
   isLikelyReadQuery,
   mapSqlEntitySchemaFields,
@@ -55,7 +54,6 @@ const SQLITE_MANIFEST: ConnectorManifest = {
   capabilities: {
     supportsSqlExecution: true,
     supportsSchemaInspection: true,
-    supportsServerSideFilter: true,
     supportsPagination: true,
     supportsMetadataExtraction: true,
   },
@@ -93,27 +91,6 @@ function tableInfoSQL(namespaceName: string, tableName: string): string {
   const namespace = namespaceSelector(namespaceName);
   const table = quoteSQLiteStringLiteral(tableName);
   return `PRAGMA ${namespace}.table_info(${table});`;
-}
-
-function toSQLiteBinding(
-  value: unknown,
-): string | number | bigint | boolean | null | Uint8Array {
-  if (
-    value === null ||
-    typeof value === "string" ||
-    typeof value === "number" ||
-    typeof value === "bigint" ||
-    typeof value === "boolean" ||
-    value instanceof Uint8Array
-  ) {
-    return value;
-  }
-
-  if (value instanceof Date) {
-    return value.toISOString();
-  }
-
-  return String(value);
 }
 
 export class SQLiteConnector implements SQLConnector {
@@ -189,7 +166,6 @@ export class SQLiteConnector implements SQLConnector {
       tableName: input.entity.name,
       limit: input.limit,
       offset: input.offset || 0,
-      filterParams: input.filters?.length ? { filters: input.filters } : null,
     });
 
     return toSqlEntityDataPage(profile.kind, input.entity, result);
@@ -458,17 +434,8 @@ export class SQLiteConnector implements SQLConnector {
       type: column.column_type,
     }));
 
-    const allowedColumns = new Set(columns.map((column) => column.name));
     const qNamespace = quoteDoubleQuoteIdentifier(targetNamespace);
     const qTable = quoteDoubleQuoteIdentifier(input.tableName);
-
-    const { clause, params } = buildWhereClause(
-      input.filterParams?.filters || [],
-      allowedColumns,
-      quoteDoubleQuoteIdentifier,
-      () => "?",
-    );
-    const sqliteParams = params.map((param) => toSQLiteBinding(param));
 
     const { limit, offset } = normalizeLimitOffset(
       input.limit,
@@ -478,21 +445,14 @@ export class SQLiteConnector implements SQLConnector {
 
     return this.withDatabase(details, (db) => {
       const rows = db
-        .query(
-          `SELECT * FROM ${qNamespace}.${qTable}${clause} LIMIT ? OFFSET ?;`,
-        )
-        .all(...(sqliteParams as any[]), limit, offset) as Record<
-        string,
-        unknown
-      >[];
+        .query(`SELECT * FROM ${qNamespace}.${qTable} LIMIT ? OFFSET ?;`)
+        .all(limit, offset) as Record<string, unknown>[];
 
       const normalizedRows = rows.map((row) => normalizeRow(row));
 
       const countRows = db
-        .query(
-          `SELECT COUNT(*) AS total FROM ${qNamespace}.${qTable}${clause};`,
-        )
-        .all(...(sqliteParams as any[])) as Record<string, unknown>[];
+        .query(`SELECT COUNT(*) AS total FROM ${qNamespace}.${qTable};`)
+        .all() as Record<string, unknown>[];
 
       const totalRaw = countRows[0]?.total;
       const totalRows = coerceFiniteNumber(totalRaw) ?? undefined;
