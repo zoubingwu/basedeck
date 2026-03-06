@@ -1,5 +1,4 @@
 import type {
-  ConnectionProfile,
   DataEntityRef,
   EntityDataPage,
   ExplorerNode,
@@ -15,7 +14,7 @@ import {
   type Updater,
   useReactTable,
 } from "@tanstack/react-table";
-import { useLocalStorageState, useMemoizedFn } from "ahooks";
+import { useMemoizedFn } from "ahooks";
 import { Allotment as ReactSplitView } from "allotment";
 import { api, onEvent } from "@/bridge";
 import { AIPanel } from "@/components/AIPanel";
@@ -24,36 +23,22 @@ import "allotment/dist/style.css";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useImmer } from "use-immer";
+import { useAppShellStore } from "@/stores/app-shell-store";
+import {
+  DEFAULT_AI_PANEL_WIDTH,
+  DEFAULT_DB_TREE_WIDTH,
+  useWorkspaceStore,
+} from "@/stores/workspace-store";
 import DataTable from "./DataTable";
 import MainDataStatusBar from "./MainDataStatusBar";
 import TablePlaceholder from "./TablePlaceHolder";
 
 type TableRowData = Record<string, any>;
 
-type TableState = {
-  pageSize: number;
-  pageIndex: number;
-};
-
-const defaultPageSize = 50;
-const defaultTableState: TableState = {
-  pageSize: defaultPageSize,
-  pageIndex: 0,
-};
-
-const DEFAULT_DB_TREE_WIDTH = 240;
-const DEFAULT_AI_PANEL_WIDTH = 300;
-
-const LAYOUT_DB_TREE_WIDTH_KEY = "layout:dbTreeWidth";
-const LAYOUT_AI_PANEL_WIDTH_KEY = "layout:aiPanelWidth";
-const LAYOUT_AI_PANEL_VISIBLE_KEY = "layout:aiPanelVisible";
-
 const ROOT_PARENT_KEY = "__root__";
 const UPDATE_CHECK_INTERVAL_MS = 8 * 60 * 60 * 1000;
 const UPDATE_INSTALLING_MESSAGE = "Installing update...";
 const UPDATE_READY_MESSAGE = "Click to restart and update";
-
-type UpdateStatusState = "idle" | "installing" | "ready";
 
 function toErrorMessage(error: unknown): string {
   if (error instanceof Error) {
@@ -110,19 +95,30 @@ function entityTitle(entity: DataEntityRef | null): string {
   return entity.name;
 }
 
-const MainDataView = ({
-  onClose,
-  connectionProfile,
-}: {
-  onClose: () => void;
-  connectionProfile: ConnectionProfile | null;
-}) => {
-  const [activityLog, setActivityLog] = useState<string[]>([]);
-  const [tableState, setTableState] = useImmer<TableState>(defaultTableState);
-  const [selectedEntity, setSelectedEntity] = useState<DataEntityRef | null>(
-    null,
+const MainDataView = () => {
+  const connectionProfile = useAppShellStore(
+    (state) => state.connectionProfile,
   );
-  const [selectedEntityNodeId, setSelectedEntityNodeId] = useState("");
+  const activityLog = useWorkspaceStore((state) => state.activityLog);
+  const currentPageSize = useWorkspaceStore((state) => state.pageSize);
+  const currentPageIndex = useWorkspaceStore((state) => state.pageIndex);
+  const selectedEntity = useWorkspaceStore((state) => state.selectedEntity);
+  const selectedEntityNodeId = useWorkspaceStore(
+    (state) => state.selectedEntityNodeId,
+  );
+  const dbTreeWidth = useWorkspaceStore((state) => state.dbTreeWidth);
+  const aiPanelWidth = useWorkspaceStore((state) => state.aiPanelWidth);
+  const showAIPanel = useWorkspaceStore((state) => state.showAIPanel);
+  const updateStatus = useWorkspaceStore((state) => state.updateStatus);
+  const appendActivityLog = useWorkspaceStore(
+    (state) => state.appendActivityLog,
+  );
+  const selectEntity = useWorkspaceStore((state) => state.selectEntity);
+  const setPagination = useWorkspaceStore((state) => state.setPagination);
+  const setDbTreeWidth = useWorkspaceStore((state) => state.setDbTreeWidth);
+  const setAiPanelWidth = useWorkspaceStore((state) => state.setAiPanelWidth);
+  const toggleAIPanel = useWorkspaceStore((state) => state.toggleAIPanel);
+  const setUpdateStatus = useWorkspaceStore((state) => state.setUpdateStatus);
   const [childrenByParent, setChildrenByParent] = useImmer<
     Record<string, ExplorerNode[]>
   >({
@@ -133,36 +129,7 @@ const MainDataView = ({
   );
   const [treeLoadError, setTreeLoadError] = useState<Error | null>(null);
 
-  const currentPageSize = tableState.pageSize;
-  const currentPageIndex = tableState.pageIndex;
-
-  const appendActivityLog = useMemoizedFn((log: string) => {
-    setActivityLog((prev) => [...prev, log]);
-  });
-
-  const [dbTreeWidth, setDbTreeWidth] = useLocalStorageState<number>(
-    LAYOUT_DB_TREE_WIDTH_KEY,
-    {
-      defaultValue: DEFAULT_DB_TREE_WIDTH,
-    },
-  );
-
-  const [aiPanelWidth, setAiPanelWidth] = useLocalStorageState<number>(
-    LAYOUT_AI_PANEL_WIDTH_KEY,
-    {
-      defaultValue: DEFAULT_AI_PANEL_WIDTH,
-    },
-  );
-
-  const [showAIPanel, setShowAIPanel] = useLocalStorageState<boolean>(
-    LAYOUT_AI_PANEL_VISIBLE_KEY,
-    {
-      defaultValue: false,
-    },
-  );
-
   const loadedParentRef = useRef(new Set<string>());
-  const [updateStatus, setUpdateStatus] = useState<UpdateStatusState>("idle");
   const updateFlowRunningRef = useRef(false);
   const applyUpdateRunningRef = useRef(false);
   const updateCheckTimerRef = useRef<number | null>(null);
@@ -411,12 +378,7 @@ const MainDataView = ({
   })();
 
   const handleSelectEntity = useMemoizedFn((entity: DataEntityRef) => {
-    setSelectedEntity(entity);
-    setSelectedEntityNodeId(entity.nodeId || "");
-
-    setTableState((draft) => {
-      draft.pageIndex = 0;
-    });
+    selectEntity(entity);
   });
 
   const handleExpandNode = useMemoizedFn((nodeId: string) => {
@@ -430,10 +392,7 @@ const MainDataView = ({
           ? updaterOrValue(pagination)
           : updaterOrValue;
 
-      setTableState((draft) => {
-        draft.pageIndex = nextPagination.pageIndex;
-        draft.pageSize = nextPagination.pageSize;
-      });
+      setPagination(nextPagination.pageIndex, nextPagination.pageSize);
     },
   );
 
@@ -471,13 +430,16 @@ const MainDataView = ({
     : activityLog.length > 0
       ? activityLog[activityLog.length - 1]
       : "Ready";
+  const triggerDisconnect = useMemoizedFn(() => {
+    void api.connection.disconnect();
+  });
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex-1 min-h-0 overflow-hidden">
         <ReactSplitView
           key="outer-split"
-          defaultSizes={[dbTreeWidth!, window.innerWidth - dbTreeWidth!]}
+          defaultSizes={[dbTreeWidth, window.innerWidth - dbTreeWidth]}
           separator={false}
           onChange={(sizes: number[]) => {
             if (sizes.length > 0 && sizes[0] > 50) {
@@ -503,8 +465,8 @@ const MainDataView = ({
             <ReactSplitView
               key="inner-split"
               defaultSizes={[
-                window.innerWidth - dbTreeWidth! - aiPanelWidth!,
-                aiPanelWidth ?? DEFAULT_AI_PANEL_WIDTH,
+                window.innerWidth - dbTreeWidth - aiPanelWidth,
+                aiPanelWidth,
               ]}
               separator={false}
               onChange={(sizes: number[]) => {
@@ -524,7 +486,7 @@ const MainDataView = ({
               <ReactSplitView.Pane
                 visible={showAIPanel}
                 minSize={DEFAULT_AI_PANEL_WIDTH / 2}
-                preferredSize={aiPanelWidth ?? DEFAULT_AI_PANEL_WIDTH}
+                preferredSize={aiPanelWidth}
                 maxSize={DEFAULT_AI_PANEL_WIDTH * 2}
               >
                 <AIPanel opened={showAIPanel} selectedEntity={selectedEntity} />
@@ -546,8 +508,8 @@ const MainDataView = ({
         onApplyUpdate={() => {
           void applyDownloadedUpdate();
         }}
-        onToggleAIPanel={() => setShowAIPanel(!showAIPanel)}
-        onDisconnect={onClose}
+        onToggleAIPanel={toggleAIPanel}
+        onDisconnect={triggerDisconnect}
       />
     </div>
   );
