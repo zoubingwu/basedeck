@@ -254,8 +254,9 @@ export class AgentService {
       return "none";
     }
 
-    const qualified = entity.namespace
-      ? `${entity.namespace}.${entity.name}`
+    const namespaceTitle = entity.namespaceDisplayName || entity.namespace;
+    const qualified = namespaceTitle
+      ? `${namespaceTitle}.${entity.name}`
       : entity.name;
     return `${entity.entityType} ${qualified}`;
   }

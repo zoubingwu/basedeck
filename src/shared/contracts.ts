@@ -101,6 +101,7 @@ export interface DataEntityRef {
   connectorKind: ConnectorKind;
   entityType: string;
   namespace?: string;
+  namespaceDisplayName?: string;
   name: string;
   nodeId?: string;
 }
@@ -387,6 +388,7 @@ export const dataEntityRefSchema = z.object({
   connectorKind: z.string().min(1),
   entityType: z.string().min(1),
   namespace: z.string().optional(),
+  namespaceDisplayName: z.string().optional(),
   name: z.string().min(1),
   nodeId: z.string().optional(),
 });

@@ -63,6 +63,7 @@ function toTreeNodes(
   parentKey: string,
   childrenByParent: Record<string, ExplorerNode[]>,
   loadingParents: Record<string, boolean>,
+  namespaceDisplayName?: string,
 ): ExplorerTreeNode[] {
   const children = childrenByParent[parentKey] || [];
 
@@ -75,10 +76,17 @@ function toTreeNodes(
       ? {
           ...node.entityRef,
           nodeId: node.nodeId,
+          namespaceDisplayName:
+            node.entityRef.namespaceDisplayName || namespaceDisplayName,
         }
       : undefined,
     children: node.expandable
-      ? toTreeNodes(node.nodeId, childrenByParent, loadingParents)
+      ? toTreeNodes(
+          node.nodeId,
+          childrenByParent,
+          loadingParents,
+          node.kind === "namespace" ? node.label : namespaceDisplayName,
+        )
       : [],
   }));
 }
@@ -88,8 +96,9 @@ function entityTitle(entity: DataEntityRef | null): string {
     return "";
   }
 
-  if (entity.namespace) {
-    return `${entity.namespace}.${entity.name}`;
+  const namespaceTitle = entity.namespaceDisplayName || entity.namespace;
+  if (namespaceTitle) {
+    return `${namespaceTitle}.${entity.name}`;
   }
 
   return entity.name;

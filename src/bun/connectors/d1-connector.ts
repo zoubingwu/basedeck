@@ -427,7 +427,11 @@ export class D1Connector implements SQLConnector {
       })),
     );
 
-    const namespaces: SQLNamespaceRef[] = [];
+    const namespaceEntries: Array<{
+      namespaceName: string;
+      accountName: string;
+      databaseName: string;
+    }> = [];
     let matchedDatabase = false;
 
     for (const pair of pairs) {
@@ -442,19 +446,13 @@ export class D1Connector implements SQLConnector {
       }
 
       for (const database of filtered) {
-        const namespaceName = encodeNamespaceName(
-          pair.account.accountId,
-          database.databaseId,
-        );
-        const showAccount = selectedAccounts.length > 1;
-        const displayName = showAccount
-          ? `${pair.account.accountName} / ${database.databaseName}`
-          : database.databaseName;
-
-        namespaces.push({
-          namespaceName,
-          namespaceKind: "database",
-          displayName,
+        namespaceEntries.push({
+          namespaceName: encodeNamespaceName(
+            pair.account.accountId,
+            database.databaseId,
+          ),
+          accountName: pair.account.accountName,
+          databaseName: database.databaseName,
         });
       }
     }
@@ -464,6 +462,23 @@ export class D1Connector implements SQLConnector {
         `database '${details.databaseId}' was not found for this API token`,
       );
     }
+
+    const nameCounts = new Map<string, number>();
+    for (const entry of namespaceEntries) {
+      nameCounts.set(
+        entry.databaseName,
+        (nameCounts.get(entry.databaseName) || 0) + 1,
+      );
+    }
+
+    const namespaces: SQLNamespaceRef[] = namespaceEntries.map((entry) => ({
+      namespaceName: entry.namespaceName,
+      namespaceKind: "database",
+      displayName:
+        (nameCounts.get(entry.databaseName) || 0) > 1
+          ? `${entry.accountName} / ${entry.databaseName}`
+          : entry.databaseName,
+    }));
 
     return namespaces.sort((a, b) =>
       `${a.displayName || a.namespaceName}`.localeCompare(
