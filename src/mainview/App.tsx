@@ -1,52 +1,32 @@
-import type { ConnectionProfile } from "@shared/contracts";
-import { useMemoizedFn } from "ahooks";
-import { useEffect, useState } from "react";
-import { api, onEvent } from "@/bridge";
+import { useEffect } from "react";
+import { onEvent } from "@/bridge";
 import MainDataView from "@/components/MainDataView";
 import WelcomeScreen from "@/components/WelcomeScreen";
-
-type ViewState = "welcome" | "main";
+import { useAppShellStore } from "@/stores/app-shell-store";
+import { useWorkspaceStore } from "@/stores/workspace-store";
 
 function App() {
-  const [currentView, setCurrentView] = useState<ViewState>("welcome");
-  const [connectionProfile, setConnectionProfile] =
-    useState<ConnectionProfile | null>(null);
-
-  const navigateToMain = useMemoizedFn((details: ConnectionProfile) => {
-    setConnectionProfile(details);
-    setCurrentView("main");
-  });
-
-  const handleDisconnect = useMemoizedFn(() => {
-    setConnectionProfile(null);
-    setCurrentView("welcome");
-  });
+  const currentView = useAppShellStore((state) => state.currentView);
+  const resetToWelcome = useAppShellStore((state) => state.resetToWelcome);
+  const resetRuntime = useWorkspaceStore((state) => state.resetRuntime);
 
   useEffect(() => {
     const cleanupDisconnected = onEvent("connection:disconnected", () => {
-      handleDisconnect();
+      resetToWelcome();
+      resetRuntime();
     });
 
     return () => {
       cleanupDisconnected();
     };
-  }, [handleDisconnect]);
-
-  const triggerDisconnect = useMemoizedFn(() => {
-    void api.connection.disconnect();
-  });
+  }, [resetRuntime, resetToWelcome]);
 
   const renderView = () => {
     switch (currentView) {
       case "welcome":
-        return <WelcomeScreen onConnected={navigateToMain} />;
+        return <WelcomeScreen />;
       case "main":
-        return (
-          <MainDataView
-            onClose={triggerDisconnect}
-            connectionProfile={connectionProfile}
-          />
-        );
+        return <MainDataView />;
       default:
         return <div>Unknown View</div>;
     }

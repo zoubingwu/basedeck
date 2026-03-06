@@ -5,6 +5,7 @@
 - Desktop shell: Electrobun (`src/bun/index.ts`)
 - Backend services: Bun + TypeScript with manifest-driven connector gateway (`src/bun/services`)
 - Frontend: React + Vite (`src/mainview`)
+- Frontend UI state: Zustand app-shell/workspace stores (`src/mainview/stores`)
 - Shared contracts: `src/shared/contracts.ts`
 - Shared RPC schema: `src/shared/rpc-schema.ts`
 
@@ -82,6 +83,8 @@
 - `src/bun/services/updater-service.ts`: Electrobun updater orchestration (`check/download/apply`) + updater status event forwarding
 - `src/mainview/main.tsx`: renderer entrypoint
 - `src/mainview/bridge/index.ts`: typed Electrobun RPC client (`api`) + typed event subscription (`onEvent`)
+- `src/mainview/stores/app-shell-store.ts`: renderer app shell zustand store (`currentView` + `connectionProfile`)
+- `src/mainview/stores/workspace-store.ts`: renderer workspace zustand store with persisted layout state and in-memory runtime state
 - `src/shared/rpc-schema.ts`: shared Electrobun RPC contract between Bun and renderer
 - `native/keychain-macos/src/keychain.mm`: Node-API native addon for macOS Keychain reads/writes (Security.framework)
 - `native/keychain-macos/build.sh`: native addon build script (`keychain.node`)

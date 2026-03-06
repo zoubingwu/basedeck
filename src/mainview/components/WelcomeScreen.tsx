@@ -7,17 +7,17 @@ import { toast } from "sonner";
 import { api } from "@/bridge";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
+import { useAppShellStore } from "@/stores/app-shell-store";
+import { useWorkspaceStore } from "@/stores/workspace-store";
 import { ConnectionCard } from "./ConnectionCard";
 import { ConnectionFormDialog } from "./ConnectionForm";
 import SettingsModal from "./SettingModal";
 
 type SavedConnectionsMap = Record<string, ConnectionProfile>;
 
-interface WelcomeScreenProps {
-  onConnected: (profile: ConnectionProfile) => void;
-}
-
-const WelcomeScreen = ({ onConnected }: WelcomeScreenProps) => {
+const WelcomeScreen = () => {
+  const enterMain = useAppShellStore((state) => state.enterMain);
+  const resetRuntime = useWorkspaceStore((state) => state.resetRuntime);
   const [savedConnections, setSavedConnections] = useState<SavedConnectionsMap>(
     {},
   );
@@ -81,7 +81,8 @@ const WelcomeScreen = ({ onConnected }: WelcomeScreenProps) => {
     setConnectingId(connectionId);
     try {
       const profile = await api.connection.connectUsingSaved({ connectionId });
-      onConnected(profile);
+      resetRuntime();
+      enterMain(profile);
     } catch (error: any) {
       console.error(`Connect using ${connectionId} error:`, error);
       toast.error("Connection Failed", { description: error?.message });
