@@ -3,10 +3,6 @@ import { Loader, SettingsIcon, SparkleIcon, UnplugIcon } from "lucide-react";
 import { memo } from "react";
 import { Button } from "@/components/ui/button";
 import {
-  DataTableFilter,
-  type ServerSideFilter as FilterControlValue,
-} from "@/components/ui/data-table-filter";
-import {
   Tooltip,
   TooltipContent,
   TooltipProvider,
@@ -27,9 +23,7 @@ type MainDataStatusBarProps = {
   tableViewState: "init" | "loading" | "data" | "empty";
   table: ReactTable<TableRowData>;
   totalRowCount: number | undefined;
-  filterEnabled: boolean;
   onApplyUpdate: () => void;
-  onFilterChange: (filters: FilterControlValue[]) => void;
   onToggleAIPanel: () => void;
   onDisconnect: () => void;
 };
@@ -43,9 +37,7 @@ function MainDataStatusBar({
   tableViewState,
   table,
   totalRowCount,
-  filterEnabled,
   onApplyUpdate,
-  onFilterChange,
   onToggleAIPanel,
   onDisconnect,
 }: MainDataStatusBarProps) {
@@ -114,19 +106,6 @@ function MainDataStatusBar({
           />
 
           <div className="flex gap-2">
-            {filterEnabled && (
-              <Tooltip>
-                <DataTableFilter
-                  table={table}
-                  onChange={onFilterChange}
-                  disabled={tableViewState !== "data"}
-                />
-                <TooltipContent>
-                  <p>Filter</p>
-                </TooltipContent>
-              </Tooltip>
-            )}
-
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button variant="ghost" size="icon" onClick={onToggleAIPanel}>

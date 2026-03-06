@@ -1,10 +1,8 @@
 import type {
   ConnectionProfile,
-  ConnectorCapabilities,
   DataEntityRef,
   EntityDataPage,
   ExplorerNode,
-  ServerSideFilter,
 } from "@shared/contracts";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
@@ -22,9 +20,6 @@ import { Allotment as ReactSplitView } from "allotment";
 import { api, onEvent } from "@/bridge";
 import { AIPanel } from "@/components/AIPanel";
 import { DatabaseTree, type ExplorerTreeNode } from "@/components/DatabaseTree";
-import { type ServerSideFilter as FilterControlValue } from "@/components/ui/data-table-filter";
-import { filterFn } from "@/lib/filters";
-import { ColumnDataTypeIcons, mapDbColumnTypeToFilterType } from "@/lib/utils";
 import "allotment/dist/style.css";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -38,14 +33,12 @@ type TableRowData = Record<string, any>;
 type TableState = {
   pageSize: number;
   pageIndex: number;
-  serverFilters: ServerSideFilter[];
 };
 
 const defaultPageSize = 50;
 const defaultTableState: TableState = {
   pageSize: defaultPageSize,
   pageIndex: 0,
-  serverFilters: [],
 };
 
 const DEFAULT_DB_TREE_WIDTH = 240;
@@ -142,7 +135,6 @@ const MainDataView = ({
 
   const currentPageSize = tableState.pageSize;
   const currentPageIndex = tableState.pageIndex;
-  const currentServerFilters = tableState.serverFilters;
 
   const appendActivityLog = useMemoizedFn((log: string) => {
     setActivityLog((prev) => [...prev, log]);
@@ -252,16 +244,6 @@ const MainDataView = ({
     };
   }, [runAutoUpdateCheck]);
 
-  const { data: connectionCapabilities } = useQuery<
-    ConnectorCapabilities,
-    Error
-  >({
-    queryKey: ["connectionCapabilities", connectionProfile?.id],
-    queryFn: () => api.connection.getConnectionCapabilities(),
-    enabled: Boolean(connectionProfile?.id),
-    staleTime: Number.POSITIVE_INFINITY,
-  });
-
   const {
     data: rootNodesData,
     isLoading: isLoadingRootNodes,
@@ -337,13 +319,7 @@ const MainDataView = ({
     Error
   >({
     enabled: Boolean(selectedEntity),
-    queryKey: [
-      "entityData",
-      selectedEntity,
-      currentPageSize,
-      currentPageIndex,
-      currentServerFilters,
-    ],
+    queryKey: ["entityData", selectedEntity, currentPageSize, currentPageIndex],
     queryFn: async () => {
       if (!selectedEntity) {
         throw new Error("entity selection is required");
@@ -357,10 +333,6 @@ const MainDataView = ({
           entity: selectedEntity,
           limit: currentPageSize,
           offset: currentPageIndex * currentPageSize,
-          filters:
-            connectionCapabilities?.supportsServerSideFilter === false
-              ? []
-              : currentServerFilters,
         });
         appendActivityLog(`Fetched data from ${titleTarget}`);
         return res;
@@ -380,17 +352,6 @@ const MainDataView = ({
     placeholderData: keepPreviousData,
   });
 
-  const handleFilterChange = useMemoizedFn((filters: FilterControlValue[]) => {
-    if (connectionCapabilities?.supportsServerSideFilter === false) {
-      return;
-    }
-
-    setTableState((draft) => {
-      draft.serverFilters = filters;
-      draft.pageIndex = 0;
-    });
-  });
-
   const columns = useMemo<ColumnDef<TableRowData>[]>(() => {
     const renderCell = (info: CellContext<TableRowData, unknown>) => {
       const value = info.getValue();
@@ -407,20 +368,13 @@ const MainDataView = ({
       return [];
     }
 
-    return entityData.fields.map((field): ColumnDef<TableRowData> => {
-      const type = mapDbColumnTypeToFilterType(field.type);
-      return {
+    return entityData.fields.map(
+      (field): ColumnDef<TableRowData> => ({
         accessorKey: field.name,
         header: field.name,
         cell: renderCell,
-        filterFn: filterFn(type),
-        meta: {
-          displayName: field.name,
-          type,
-          icon: ColumnDataTypeIcons[type],
-        },
-      };
-    });
+      }),
+    );
   }, [entityData?.fields]);
 
   const totalRowCount = entityData?.totalRows;
@@ -461,7 +415,6 @@ const MainDataView = ({
     setSelectedEntityNodeId(entity.nodeId || "");
 
     setTableState((draft) => {
-      draft.serverFilters = [];
       draft.pageIndex = 0;
     });
   });
@@ -493,7 +446,6 @@ const MainDataView = ({
       pagination,
     },
     manualPagination: true,
-    manualFiltering: true,
     pageCount,
     onPaginationChange: handlePaginationChange,
     getCoreRowModel: getCoreRowModel(),
@@ -591,13 +543,9 @@ const MainDataView = ({
         tableViewState={tableViewState}
         table={table}
         totalRowCount={totalRowCount}
-        filterEnabled={
-          connectionCapabilities?.supportsServerSideFilter !== false
-        }
         onApplyUpdate={() => {
           void applyDownloadedUpdate();
         }}
-        onFilterChange={handleFilterChange}
         onToggleAIPanel={() => setShowAIPanel(!showAIPanel)}
         onDisconnect={onClose}
       />
