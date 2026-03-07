@@ -254,7 +254,7 @@ No migration or cross-provider resume attempt is allowed.
 - Codex line -> normalized event mapping
 - Claude line -> normalized event mapping
 - ignored Claude hook and thinking frames do not leak into chat
-- SQL tool call events still capture `velodeck_sql_execute` correctly
+- SQL tool call events still capture `execute_sql` correctly
 
 ### Service Tests
 

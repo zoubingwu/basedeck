@@ -49,12 +49,12 @@
 - Provider adapters may see provider-specific MCP names such as `mcp__<server>__<tool>`, but every normalized agent event outside `src/bun/services/agent-providers/` must use canonical VeloDeck tool names from `src/shared/contracts.ts` (`MCP_TOOL_NAMES`).
 - Renderer/store/tests outside provider adapter coverage must never hardcode provider-specific MCP tool prefixes; use canonical names and shared helpers only.
 - Tools:
-  - `velodeck_connection_info`: active connection identity + capabilities + version
-  - `velodeck_namespace_list`: list namespace/database/schema nodes from connector explorer root
-  - `velodeck_entity_list`: list table/view entities under a namespace
-  - `velodeck_entity_schema_get`: resolve schema/relational traits for one entity reference
-  - `velodeck_entity_read`: read rows from one entity with pagination inputs
-  - `velodeck_sql_execute`: execute one SQL statement (writes require approval; optional `namespace`, D1 uses `accountId:databaseId`)
+  - `get_connection_info`: active connection identity + capabilities + version
+  - `list_namespaces`: list namespace/database/schema nodes from connector explorer root
+  - `list_entities`: list table/view entities under a namespace
+  - `get_entity_schema`: resolve schema/relational traits for one entity reference
+  - `read_entity_rows`: read rows from one entity with pagination inputs
+  - `execute_sql`: execute one SQL statement (writes require approval; optional `namespace`, D1 uses `accountId:databaseId`)
 - Run-scoped MCP discovery cache:
   - namespace list cache TTL: 30 seconds
   - entity list cache TTL: 30 seconds per namespace

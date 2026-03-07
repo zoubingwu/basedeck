@@ -28,7 +28,7 @@ Note: the `writing-plans` skill is not available in this session, so this file i
 ## Step 4: Agent Event Normalization
 
 - Parse Codex JSON events into store mutations
-- Capture structured SQL tool calls for `velodeck_sql_execute`
+- Capture structured SQL tool calls for `execute_sql`
 - Keep assistant/user/system/error chat items in store-backed message lists
 
 ## Step 5: Chat UX

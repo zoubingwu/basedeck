@@ -144,7 +144,7 @@ Agent events are normalized into store-owned records:
 - `ChatMessage`
 - `AgentToolCall`
 
-Only `velodeck_sql_execute` is promoted into structured SQL cards in v1.
+Only `execute_sql` is promoted into structured SQL cards in v1.
 
 `AgentToolCall` fields:
 
