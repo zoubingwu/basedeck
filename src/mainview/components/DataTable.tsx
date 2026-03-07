@@ -30,7 +30,7 @@ function DataTable<TData>({ table }: DataTableProps<TData>) {
       className="data-table-scroll h-full min-h-0 overflow-auto bg-background tabular-nums"
     >
       <div style={{ height: `${virtualizer.getTotalSize()}px` }}>
-        <table className="min-w-full text-sm after:inline-block after:h-(--table-height)">
+        <table className="min-w-full text-sm">
           <TableHeader className="sticky top-0 z-50 border-b border-border/70 bg-[color-mix(in_srgb,var(--background)_94%,var(--muted))]">
             {table.getHeaderGroups().map((headerGroup) => (
               <TableRow key={headerGroup.id}>
@@ -54,19 +54,7 @@ function DataTable<TData>({ table }: DataTableProps<TData>) {
               </TableRow>
             ))}
           </TableHeader>
-          <TableBody
-            ref={(ref) => {
-              if (!ref) return;
-
-              const height =
-                virtualizer.getTotalSize() - ref.getBoundingClientRect().height;
-
-              document.documentElement.style.setProperty(
-                "--table-height",
-                `${height}px`,
-              );
-            }}
-          >
+          <TableBody>
             {virtualizer.getVirtualItems().map((virtualRow, index) => {
               const row = rows[virtualRow.index];
               return (
