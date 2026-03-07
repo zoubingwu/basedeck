@@ -89,7 +89,7 @@ function SQLToolCallCard({
   const summary = resultSummary(toolCall);
 
   return (
-    <div className="overflow-hidden rounded-md border border-border/70 bg-background">
+    <div className="overflow-hidden rounded-md border border-border/70 bg-background my-2">
       <pre className="force-select-text overflow-auto bg-muted/[0.2] px-3 py-3 font-mono text-[12px] leading-5 whitespace-pre-wrap break-words text-foreground">
         {toolCall.sql}
       </pre>
@@ -108,14 +108,16 @@ function SQLToolCallCard({
             {summary}
           </div>
         </div>
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => onOpenSnapshot(toolCall.id)}
-          className="h-7 px-2.5 text-xs text-muted-foreground hover:text-foreground"
-        >
-          <ExternalLinkIcon className="size-3.5" />
-        </Button>
+        {toolCall.status === "completed" && (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => onOpenSnapshot(toolCall.id)}
+            className="h-7 px-2.5 text-xs text-muted-foreground hover:text-foreground"
+          >
+            <ExternalLinkIcon className="size-3.5" />
+          </Button>
+        )}
       </div>
 
       {toolCall.status === "awaiting_approval" && toolCall.approvalId ? (
@@ -156,13 +158,13 @@ function renderMarkdownMessage(message: WorkspaceChatMessage) {
     return null;
   }
 
-  let baseClasses = "rounded-md break-words text-sm w-full";
+  let baseClasses = "my-2 rounded-md break-words text-sm w-full";
 
   switch (message.kind) {
     case "user":
       return (
         <div
-          className={`${baseClasses} p-2 select-text! whitespace-pre-wrap text-right`}
+          className={`${baseClasses} select-text! whitespace-pre-wrap text-right`}
         >
           {message.content}
         </div>
@@ -170,7 +172,7 @@ function renderMarkdownMessage(message: WorkspaceChatMessage) {
     case "assistant":
       return (
         <div
-          className={`${baseClasses} markdown-body rounded p-3 text-sm select-text`}
+          className={`${baseClasses} markdown-body rounded text-sm select-text`}
         >
           <ReactMarkdown remarkPlugins={[remarkGfm]}>
             {message.content}
