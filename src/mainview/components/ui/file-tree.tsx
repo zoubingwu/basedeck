@@ -239,7 +239,7 @@ const Folder = forwardRef<
       >
         <AccordionPrimitive.Trigger
           className={cn(
-            `flex w-full items-center justify-start gap-1 rounded-md px-1 text-left text-sm`,
+            `flex min-w-0 w-full items-center justify-start gap-1 rounded-md px-1 text-left text-sm`,
             className,
             {
               "bg-muted rounded-md": isSelect && isSelectable,
@@ -256,10 +256,12 @@ const Folder = forwardRef<
             }
           }}
         >
-          {expandedItems?.includes(value)
-            ? (openIcon ?? <FolderOpenIcon className="size-4" />)
-            : (closeIcon ?? <FolderIcon className="size-4" />)}
-          <span>{element}</span>
+          <span className="shrink-0 flex items-center">
+            {expandedItems?.includes(value)
+              ? (openIcon ?? <FolderOpenIcon className="size-4" />)
+              : (closeIcon ?? <FolderIcon className="size-4" />)}
+          </span>
+          <span className="truncate">{element}</span>
         </AccordionPrimitive.Trigger>
         <AccordionPrimitive.Content className="relative h-full overflow-hidden text-sm data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down">
           {element && indicator && <TreeIndicator aria-hidden="true" />}
@@ -310,7 +312,7 @@ const File = forwardRef<
         type="button"
         disabled={!isSelectable}
         className={cn(
-          "flex w-full items-center justify-start gap-1 rounded-lg px-1 text-left text-sm duration-200 ease-in-out",
+          "flex min-w-0 w-full items-center justify-start gap-1 rounded-lg px-1 text-left text-sm duration-200 ease-in-out",
           {
             "bg-muted": isSelected && isSelectable,
           },
@@ -320,8 +322,10 @@ const File = forwardRef<
         onClick={() => selectItem(value)}
         {...props}
       >
-        {fileIcon ?? <FileIcon className="size-4" />}
-        {children}
+        <span className="shrink-0 flex items-center">
+          {fileIcon ?? <FileIcon className="size-4" />}
+        </span>
+        <span className="truncate">{children}</span>
       </button>
     );
   },
