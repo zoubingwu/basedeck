@@ -133,8 +133,14 @@ const WelcomeScreen = () => {
   const isLoading = isLoadingConnections || isLoadingConnectors;
 
   return (
-    <div className="w-full min-h-full bg-muted/50 p-6 md:p-10">
-      <header className="flex items-center justify-between mb-8">
+    <div
+      data-testid="welcome-screen"
+      className="w-full min-h-full bg-muted/50 p-6 md:p-10"
+    >
+      <header
+        data-testid="welcome-screen-header"
+        className="flex items-center justify-between mb-8"
+      >
         <div>
           <h1 className="text-2xl md:text-3xl font-bold">
             Welcome to VeloDeck
@@ -148,13 +154,18 @@ const WelcomeScreen = () => {
           <Button
             onClick={handleAddNewConnection}
             disabled={isLoadingConnectors}
+            data-testid="welcome-screen-header-add-connection-button"
           >
             <PlusCircleIcon className="mr-2 h-4 w-4" /> Add New Connection
           </Button>
 
           <Tooltip>
             <SettingsModal>
-              <Button variant="outline" className="size-9">
+              <Button
+                variant="outline"
+                className="size-9"
+                data-testid="welcome-screen-preferences-button"
+              >
                 <SettingsIcon className="h-4 w-4" />
                 <span className="sr-only">Preferences</span>
               </Button>
@@ -163,14 +174,20 @@ const WelcomeScreen = () => {
         </div>
       </header>
 
-      <section>
+      <section data-testid="welcome-screen-content">
         {isLoading ? (
-          <div className="flex items-center justify-center p-10 text-muted-foreground">
+          <div
+            data-testid="welcome-screen-loading-state"
+            className="flex items-center justify-center p-10 text-muted-foreground"
+          >
             <Loader className="h-8 w-8 animate-spin mr-3" />
             <span>Loading connections...</span>
           </div>
         ) : hasConnections ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-6">
+          <div
+            data-testid="welcome-screen-connection-list"
+            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-6"
+          >
             {sortedConnections.map(([connectionId, profile]) => (
               <ConnectionCard
                 key={connectionId}
@@ -195,7 +212,10 @@ const WelcomeScreen = () => {
             ))}
           </div>
         ) : (
-          <div className="text-center py-10 border border-dashed rounded-lg">
+          <div
+            data-testid="welcome-screen-empty-state"
+            className="text-center py-10 border border-dashed rounded-lg"
+          >
             <h3 className="text-lg font-semibold">No Saved Connections</h3>
             <p className="text-muted-foreground mt-1 mb-4">
               Ready to explore? Add your first connection now.
@@ -204,6 +224,7 @@ const WelcomeScreen = () => {
               onClick={handleAddNewConnection}
               variant="outline"
               disabled={isLoadingConnectors}
+              data-testid="welcome-screen-empty-add-connection-button"
             >
               <PlusCircleIcon className="mr-2 h-4 w-4" />
               Add New Connection

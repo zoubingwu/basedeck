@@ -119,10 +119,14 @@ const MainDataView = () => {
 
   return (
     <div
+      data-testid="main-data-view"
       className="flex min-h-0 flex-col"
       style={{ height: "calc(100vh - 28px)" }}
     >
-      <div className="flex-1 min-h-0 overflow-hidden">
+      <div
+        data-testid="main-data-view-layout"
+        className="flex-1 min-h-0 overflow-hidden"
+      >
         <ReactSplitView
           key="outer-split"
           defaultSizes={[dbTreeWidth, window.innerWidth - dbTreeWidth]}
@@ -162,7 +166,10 @@ const MainDataView = () => {
               }}
             >
               <ReactSplitView.Pane minSize={240} className="min-h-0">
-                <div className="flex h-full min-h-0 flex-col overflow-hidden bg-background">
+                <div
+                  data-testid="main-data-view-center-pane"
+                  className="flex h-full min-h-0 flex-col overflow-hidden bg-background"
+                >
                   <WorkspaceTabStrip
                     tabs={tabs}
                     activeTabId={activeTab?.id || null}
@@ -171,10 +178,19 @@ const MainDataView = () => {
                     onCloseTab={closeTab}
                   />
 
-                  <div className="flex-1 min-h-0 overflow-hidden">
+                  <div
+                    data-testid="main-data-view-tab-content"
+                    className="flex-1 min-h-0 overflow-hidden"
+                  >
                     {activeTab?.kind === "entity" ? (
-                      <div className="flex h-full min-h-0 flex-col overflow-hidden">
-                        <div className="relative flex-1 min-h-0">
+                      <div
+                        data-testid="main-data-view-entity-panel"
+                        className="flex h-full min-h-0 flex-col overflow-hidden"
+                      >
+                        <div
+                          data-testid="main-data-view-entity-content"
+                          className="relative flex-1 min-h-0"
+                        >
                           {tableViewState === "data" ? (
                             <DataTable table={table} />
                           ) : activeEntityTab ? (

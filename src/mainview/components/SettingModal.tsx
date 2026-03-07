@@ -91,42 +91,62 @@ function SettingsModal({ children }: SettingsModalProps) {
       <DialogTrigger asChild>
         <TooltipTrigger asChild>{children}</TooltipTrigger>
       </DialogTrigger>
-      <DialogContent className="max-w-xl">
+      <DialogContent data-testid="settings-modal-dialog" className="max-w-xl">
         <DialogHeader>
           <DialogTitle>Preferences</DialogTitle>
         </DialogHeader>
 
-        <fieldset className="grid grid-cols-4 items-center gap-4">
+        <fieldset
+          data-testid="settings-modal-mode-field"
+          className="grid grid-cols-4 items-center gap-4"
+        >
           <Label htmlFor="theme-mode" className="text-right col-span-1">
             Mode
           </Label>
           <RadioGroup
+            data-testid="settings-modal-mode-group"
             value={mode}
             onValueChange={(value) => handleModeChange(value as ThemeMode)}
             className="col-span-3 flex space-x-2"
             id="theme-mode"
           >
             <div className="flex items-center space-x-2">
-              <RadioGroupItem value="light" id="r-light" />
+              <RadioGroupItem
+                value="light"
+                id="r-light"
+                data-testid="settings-modal-mode-light"
+              />
               <Label htmlFor="r-light">Light</Label>
             </div>
             <div className="flex items-center space-x-2">
-              <RadioGroupItem value="dark" id="r-dark" />
+              <RadioGroupItem
+                value="dark"
+                id="r-dark"
+                data-testid="settings-modal-mode-dark"
+              />
               <Label htmlFor="r-dark">Dark</Label>
             </div>
             <div className="flex items-center space-x-2">
-              <RadioGroupItem value="system" id="r-system" />
+              <RadioGroupItem
+                value="system"
+                id="r-system"
+                data-testid="settings-modal-mode-system"
+              />
               <Label htmlFor="r-system">System</Label>
             </div>
           </RadioGroup>
         </fieldset>
 
-        <fieldset className="grid grid-cols-4 items-center gap-4">
+        <fieldset
+          data-testid="settings-modal-theme-field"
+          className="grid grid-cols-4 items-center gap-4"
+        >
           <Label htmlFor="base-theme" className="text-right">
             Theme
           </Label>
           <Select value={baseTheme} onValueChange={handleBaseThemeChange}>
             <SelectTrigger
+              data-testid="settings-modal-theme-select"
               className="col-span-3 shadow-none font-medium"
               id="base-theme"
             >
@@ -142,7 +162,10 @@ function SettingsModal({ children }: SettingsModalProps) {
           </Select>
         </fieldset>
 
-        <fieldset className="grid grid-cols-4 items-start gap-4">
+        <fieldset
+          data-testid="settings-modal-security-field"
+          className="grid grid-cols-4 items-start gap-4"
+        >
           <Label htmlFor="require-auth-on-connect" className="text-right pt-1">
             Security
           </Label>
@@ -150,6 +173,7 @@ function SettingsModal({ children }: SettingsModalProps) {
             <div className="flex items-center gap-2">
               <Checkbox
                 id="require-auth-on-connect"
+                data-testid="settings-modal-security-toggle"
                 checked={requireAuthOnConnect}
                 disabled={isSavingSecurity}
                 onCheckedChange={(checked) =>
@@ -170,7 +194,11 @@ function SettingsModal({ children }: SettingsModalProps) {
 
         <DialogFooter className="mt-4 pt-4">
           <DialogClose asChild>
-            <Button type="button" variant="default">
+            <Button
+              type="button"
+              variant="default"
+              data-testid="settings-modal-close-button"
+            >
               Close
             </Button>
           </DialogClose>

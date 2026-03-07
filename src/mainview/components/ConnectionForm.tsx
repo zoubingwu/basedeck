@@ -457,10 +457,17 @@ export function ConnectionFormDialog({
 
     if (field.type === "boolean") {
       return (
-        <div key={field.key} className="grid grid-cols-4 items-center gap-4">
+        <div
+          key={field.key}
+          data-testid="connection-form-field"
+          data-field-key={field.key}
+          className="grid grid-cols-4 items-center gap-4"
+        >
           <Label className="text-right">{field.label}</Label>
           <div className="col-span-3 flex items-center gap-2">
             <Checkbox
+              data-testid="connection-form-field-checkbox"
+              data-field-key={field.key}
               checked={readBooleanOption(
                 formState,
                 field.key,
@@ -482,12 +489,19 @@ export function ConnectionFormDialog({
 
     if (field.type === "select") {
       return (
-        <div key={field.key} className="grid grid-cols-4 items-center gap-4">
+        <div
+          key={field.key}
+          data-testid="connection-form-field"
+          data-field-key={field.key}
+          className="grid grid-cols-4 items-center gap-4"
+        >
           <Label htmlFor={field.key} className="text-right">
             {field.label}
           </Label>
           <select
             id={field.key}
+            data-testid="connection-form-field-select"
+            data-field-key={field.key}
             value={readStringOption(formState, field.key)}
             onChange={(event) => updateOption(field.key, event.target.value)}
             className="col-span-3 h-9 rounded-md border border-input bg-background px-3 text-sm"
@@ -504,13 +518,20 @@ export function ConnectionFormDialog({
 
     if (field.type === "textarea") {
       return (
-        <div key={field.key} className="grid grid-cols-4 items-start gap-4">
+        <div
+          key={field.key}
+          data-testid="connection-form-field"
+          data-field-key={field.key}
+          className="grid grid-cols-4 items-start gap-4"
+        >
           <Label htmlFor={field.key} className="text-right pt-2">
             {field.label}
           </Label>
           <div className="col-span-3 space-y-2">
             <textarea
               id={field.key}
+              data-testid="connection-form-field-textarea"
+              data-field-key={field.key}
               value={readStringOption(formState, field.key)}
               onChange={(event) => updateOption(field.key, event.target.value)}
               className="min-h-28 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
@@ -525,6 +546,8 @@ export function ConnectionFormDialog({
                 variant="ghost"
                 className="h-7 px-2 text-xs"
                 onClick={() => updateOption(field.key, null)}
+                data-testid="connection-form-clear-secret-button"
+                data-field-key={field.key}
               >
                 {willDeleteOnSave ? "Will delete on save" : "Clear saved value"}
               </Button>
@@ -536,13 +559,20 @@ export function ConnectionFormDialog({
 
     if (field.type === "file" && field.key === "filePath") {
       return (
-        <div key={field.key} className="grid grid-cols-4 items-start gap-4">
+        <div
+          key={field.key}
+          data-testid="connection-form-field"
+          data-field-key={field.key}
+          className="grid grid-cols-4 items-start gap-4"
+        >
           <Label htmlFor={field.key} className="text-right">
             {field.label}
           </Label>
           <div className="col-span-3 flex items-center gap-2">
             <Input
               id={field.key}
+              data-testid="connection-form-field-input"
+              data-field-key={field.key}
               value={readStringOption(formState, field.key)}
               readOnly
               className="flex-1"
@@ -553,6 +583,8 @@ export function ConnectionFormDialog({
               type="button"
               variant="outline"
               onClick={handlePickSQLiteFile}
+              data-testid="connection-form-file-picker-button"
+              data-field-key={field.key}
             >
               Choose File
             </Button>
@@ -562,13 +594,20 @@ export function ConnectionFormDialog({
     }
 
     return (
-      <div key={field.key} className="grid grid-cols-4 items-center gap-4">
+      <div
+        key={field.key}
+        data-testid="connection-form-field"
+        data-field-key={field.key}
+        className="grid grid-cols-4 items-center gap-4"
+      >
         <Label htmlFor={field.key} className="text-right">
           {field.label}
         </Label>
         <div className="col-span-3 space-y-2">
           <Input
             id={field.key}
+            data-testid="connection-form-field-input"
+            data-field-key={field.key}
             type={field.type === "password" ? "password" : "text"}
             value={readStringOption(formState, field.key)}
             onChange={(event) => updateOption(field.key, event.target.value)}
@@ -584,6 +623,8 @@ export function ConnectionFormDialog({
               variant="ghost"
               className="h-7 px-2 text-xs"
               onClick={() => updateOption(field.key, null)}
+              data-testid="connection-form-clear-secret-button"
+              data-field-key={field.key}
             >
               {willDeleteOnSave ? "Will delete on save" : "Clear saved value"}
             </Button>
@@ -595,7 +636,10 @@ export function ConnectionFormDialog({
 
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[560px]">
+      <DialogContent
+        data-testid="connection-form-dialog"
+        className="sm:max-w-[560px]"
+      >
         <DialogHeader>
           <DialogTitle>
             {isEditing
@@ -607,14 +651,15 @@ export function ConnectionFormDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSave}>
-          <div className="grid gap-4 py-4">
+        <form data-testid="connection-form" onSubmit={handleSave}>
+          <div data-testid="connection-form-fields" className="grid gap-4 py-4">
             <div className="grid grid-cols-4 items-center gap-4">
               <Label htmlFor="connectionName" className="text-right">
                 Name
               </Label>
               <Input
                 id="connectionName"
+                data-testid="connection-form-name-input"
                 value={connectionName}
                 onChange={(event) => setConnectionName(event.target.value)}
                 className="col-span-3"
@@ -629,6 +674,7 @@ export function ConnectionFormDialog({
               </Label>
               <select
                 id="connectionKind"
+                data-testid="connection-form-kind-select"
                 value={formState.kind}
                 onChange={(event) => handleKindChange(event.target.value)}
                 className="col-span-3 h-9 rounded-md border border-input bg-background px-3 text-sm"
@@ -653,12 +699,20 @@ export function ConnectionFormDialog({
                 onOpenChange={setIsImportPopoverOpen}
               >
                 <PopoverTrigger asChild>
-                  <Button type="button" variant="outline">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    data-testid="connection-form-import-url-button"
+                  >
                     Import from URL
                   </Button>
                 </PopoverTrigger>
-                <PopoverContent className="w-[420px] space-y-3">
+                <PopoverContent
+                  data-testid="connection-form-import-popover"
+                  className="w-[420px] space-y-3"
+                >
                   <Input
+                    data-testid="connection-form-import-url-input"
                     value={connectionString}
                     onChange={(event) =>
                       setConnectionString(event.target.value)
@@ -669,6 +723,7 @@ export function ConnectionFormDialog({
                     type="button"
                     onClick={handleConnectionStringImport}
                     className="w-full"
+                    data-testid="connection-form-import-submit-button"
                   >
                     Import
                   </Button>
@@ -684,6 +739,7 @@ export function ConnectionFormDialog({
                   type="button"
                   variant="outline"
                   disabled={isSaving || isTesting}
+                  data-testid="connection-form-cancel-button"
                 >
                   Cancel
                 </Button>
@@ -693,6 +749,7 @@ export function ConnectionFormDialog({
                 variant="outline"
                 onClick={handleTestConnection}
                 disabled={isSaving || isTesting}
+                data-testid="connection-form-test-button"
               >
                 {isTesting ? (
                   <>
@@ -703,7 +760,11 @@ export function ConnectionFormDialog({
                   "Test Connection"
                 )}
               </Button>
-              <Button type="submit" disabled={isSaving || isTesting}>
+              <Button
+                type="submit"
+                disabled={isSaving || isTesting}
+                data-testid="connection-form-save-button"
+              >
                 {isSaving ? (
                   <>
                     <Loader className="h-4 w-4 animate-spin" />

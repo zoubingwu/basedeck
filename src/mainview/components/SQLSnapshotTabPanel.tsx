@@ -86,27 +86,45 @@ export function SQLSnapshotTabPanel({ toolCall }: SQLSnapshotTabPanelProps) {
 
   if (!toolCall) {
     return (
-      <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+      <div
+        data-testid="sql-snapshot-tab-panel-empty-state"
+        className="flex h-full items-center justify-center text-sm text-muted-foreground"
+      >
         The selected SQL snapshot is no longer available in this session.
       </div>
     );
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-background">
-      <div className="border-b border-border/60">
+    <div
+      data-testid="sql-snapshot-tab-panel"
+      className="flex h-full min-h-0 flex-col bg-background"
+    >
+      <div
+        data-testid="sql-snapshot-tab-panel-header"
+        className="border-b border-border/60"
+      >
         <div className="flex items-center gap-2 border-b border-border/60 px-3 py-2 text-xs font-medium text-muted-foreground">
           <DatabaseZapIcon className="size-3.5" />
           Executed SQL
         </div>
-        <pre className="force-select-text overflow-auto bg-muted/[0.2] px-3 py-3 font-mono text-[12px] leading-5 whitespace-pre-wrap break-words text-foreground">
+        <pre
+          data-testid="sql-snapshot-tab-panel-sql"
+          className="force-select-text overflow-auto bg-muted/[0.2] px-3 py-3 font-mono text-[12px] leading-5 whitespace-pre-wrap break-words text-foreground"
+        >
           {toolCall.sql}
         </pre>
       </div>
 
-      <div className="flex-1 min-h-0 overflow-hidden">
+      <div
+        data-testid="sql-snapshot-tab-panel-result"
+        className="flex-1 min-h-0 overflow-hidden"
+      >
         {toolCall.error ? (
-          <div className="rounded-md border border-rose-500/25 bg-rose-500/[0.05] px-4 py-3">
+          <div
+            data-testid="sql-snapshot-tab-panel-error"
+            className="rounded-md border border-rose-500/25 bg-rose-500/[0.05] px-4 py-3"
+          >
             <div
               className={cn(
                 "mb-2 text-xs font-medium uppercase tracking-[0.12em]",
@@ -122,7 +140,10 @@ export function SQLSnapshotTabPanel({ toolCall }: SQLSnapshotTabPanelProps) {
         ) : columns.length > 0 && rows.length > 0 ? (
           <DataTable table={table} />
         ) : (
-          <div className="rounded-md bg-muted/[0.16] px-4 py-3 text-sm text-muted-foreground">
+          <div
+            data-testid="sql-snapshot-tab-panel-summary"
+            className="rounded-md bg-muted/[0.16] px-4 py-3 text-sm text-muted-foreground"
+          >
             {resultSummary(toolCall.result)}
           </div>
         )}

@@ -67,6 +67,7 @@ function DataTable<TData>({ table }: DataTableProps<TData>) {
 
   return (
     <div
+      data-testid="data-table"
       className="group/scroll relative h-full min-h-0"
       onMouseEnter={() => {
         setIsHovered(true);
@@ -76,16 +77,22 @@ function DataTable<TData>({ table }: DataTableProps<TData>) {
     >
       <div
         ref={parentRef}
+        data-testid="data-table-scroll"
         onScroll={syncThumb}
         className="data-table-scroll h-full min-h-0 overflow-auto bg-background tabular-nums"
       >
-        <table className="min-w-full text-sm">
-          <TableHeader className="sticky top-0 z-10 bg-[color-mix(in_srgb,var(--background)_94%,var(--muted))]">
+        <table data-testid="data-table-table" className="min-w-full text-sm">
+          <TableHeader
+            data-testid="data-table-header"
+            className="sticky top-0 z-10 bg-[color-mix(in_srgb,var(--background)_94%,var(--muted))]"
+          >
             {table.getHeaderGroups().map((headerGroup) => (
               <TableRow key={headerGroup.id}>
                 {headerGroup.headers.map((header) => (
                   <TableHead
                     key={header.id}
+                    data-testid="data-table-column-header"
+                    data-column-id={header.id}
                     style={{
                       width:
                         header.getSize() === Number.MAX_SAFE_INTEGER
@@ -103,7 +110,7 @@ function DataTable<TData>({ table }: DataTableProps<TData>) {
               </TableRow>
             ))}
           </TableHeader>
-          <TableBody>
+          <TableBody data-testid="data-table-virtual-list">
             {rows.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={table.getAllColumns().length} />
@@ -126,12 +133,17 @@ function DataTable<TData>({ table }: DataTableProps<TData>) {
                   return (
                     <TableRow
                       key={row.id}
+                      data-testid="data-table-row"
+                      data-row-id={row.id}
+                      data-row-index={virtualRow.index}
                       className={`${virtualRow.index % 2 === 0 ? "bg-background" : "bg-muted/[0.18]"}  hover:bg-muted/60`}
                       style={{ height: virtualRow.size }}
                     >
                       {row.getVisibleCells().map((cell) => (
                         <TableCell
                           key={cell.id}
+                          data-testid="data-table-cell"
+                          data-column-id={cell.column.id}
                           style={{ width: cell.column.getSize() }}
                           className="max-w-[250px] truncate overflow-hidden px-4 select-text!"
                         >
@@ -166,7 +178,10 @@ function DataTable<TData>({ table }: DataTableProps<TData>) {
       </div>
 
       {rows.length === 0 && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-muted-foreground">
+        <div
+          data-testid="data-table-empty-state"
+          className="pointer-events-none absolute inset-0 flex items-center justify-center text-muted-foreground"
+        >
           No data
         </div>
       )}
@@ -174,6 +189,7 @@ function DataTable<TData>({ table }: DataTableProps<TData>) {
       {/* Custom vertical scrollbar */}
       {thumbHeight > 0 && (
         <div
+          data-testid="data-table-vertical-scrollbar"
           className={`pointer-events-none absolute top-1 right-0.5 bottom-1 w-[6px] rounded-full transition-opacity duration-200 ${isHovered ? "opacity-100" : "opacity-0"}`}
         >
           <div
@@ -186,6 +202,7 @@ function DataTable<TData>({ table }: DataTableProps<TData>) {
       {/* Custom horizontal scrollbar */}
       {thumbWidth > 0 && (
         <div
+          data-testid="data-table-horizontal-scrollbar"
           className={`pointer-events-none absolute bottom-0.5 left-1 right-1 h-[6px] rounded-full transition-opacity duration-200 ${isHovered ? "opacity-100" : "opacity-0"}`}
         >
           <div

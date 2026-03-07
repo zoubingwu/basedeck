@@ -50,7 +50,7 @@ function MainDataStatusBar({
   return (
     <TooltipProvider delayDuration={0}>
       <div
-        data-testid="bottom-status-bar"
+        data-testid="main-data-status-bar"
         style={{ height: 28 }}
         className="flex shrink-0 items-center justify-between gap-2 border-t border-border/70 bg-[color-mix(in_srgb,var(--sidebar)_86%,var(--background))] px-2 py-0"
       >
@@ -65,6 +65,7 @@ function MainDataStatusBar({
           {hasUpdatePriority ? (
             <button
               type="button"
+              data-testid="main-data-status-bar-message"
               className={cn(
                 "relative top-[1px] truncate block text-left",
                 showUpdateReady && "cursor-pointer",
@@ -82,6 +83,7 @@ function MainDataStatusBar({
             <Tooltip>
               <TooltipTrigger asChild>
                 <span
+                  data-testid="main-data-status-bar-message"
                   className="relative top-[1px] truncate block"
                   style={{ maxWidth: "100%" }}
                 >
@@ -89,10 +91,17 @@ function MainDataStatusBar({
                 </span>
               </TooltipTrigger>
               <TooltipContent>
-                <div className="max-h-60 w-auto max-w-lg overflow-y-auto rounded-md text-xs force-select-text">
+                <div
+                  data-testid="main-data-status-bar-activity-log"
+                  className="max-h-60 w-auto max-w-lg overflow-y-auto rounded-md text-xs force-select-text"
+                >
                   {activityLog.length > 0 ? (
                     activityLog.map((log, index) => (
-                      <p key={index} className="whitespace-pre-wrap">
+                      <p
+                        key={index}
+                        data-testid="main-data-status-bar-activity-log-entry"
+                        className="whitespace-pre-wrap"
+                      >
                         {log}
                       </p>
                     ))
@@ -125,6 +134,7 @@ function MainDataStatusBar({
                   size="icon"
                   className="size-7 rounded-sm text-muted-foreground hover:text-foreground"
                   onClick={onToggleAIPanel}
+                  data-testid="main-data-status-bar-ai-button"
                 >
                   <SparkleIcon className="size-3.5" />
                   <span className="sr-only">Ask AI</span>
@@ -142,6 +152,7 @@ function MainDataStatusBar({
                   variant="ghost"
                   size="icon"
                   className="size-7 rounded-sm text-muted-foreground hover:text-foreground"
+                  data-testid="main-data-status-bar-preferences-button"
                 >
                   <SettingsIcon className="size-3.5" />
                   <span className="sr-only">Preferences</span>
@@ -160,6 +171,7 @@ function MainDataStatusBar({
                   className="size-7 rounded-sm text-muted-foreground hover:text-foreground"
                   onClick={onDisconnect}
                   title="Disconnect"
+                  data-testid="main-data-status-bar-disconnect-button"
                 >
                   <UnplugIcon className="size-3.5" />
                   <span className="sr-only">Disconnect</span>

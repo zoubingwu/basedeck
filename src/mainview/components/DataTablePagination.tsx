@@ -41,10 +41,16 @@ export function DataTablePagination<TData>({
     : table.getPageCount(); // Fallback to table's potentially estimated page count
 
   return (
-    <div className="flex items-center space-x-1.5">
+    <div
+      data-testid="data-table-pagination"
+      className="flex items-center space-x-1.5"
+    >
       {/* Row range display */}
       {!loading && (
-        <div className="flex items-center justify-center text-[11px] font-medium whitespace-nowrap select-text! text-muted-foreground">
+        <div
+          data-testid="data-table-pagination-range"
+          className="flex items-center justify-center text-[11px] font-medium whitespace-nowrap select-text! text-muted-foreground"
+        >
           {totalRowCount != null && totalRowCount > 0 // Check if totalRowCount is known and > 0
             ? `${firstRowIndex} - ${lastRowIndex} of ${totalRowCount}`
             : `${table.getRowCount()} rows`}
@@ -56,6 +62,7 @@ export function DataTablePagination<TData>({
         <Button
           variant="ghost"
           className="hidden lg:flex"
+          data-testid="data-table-pagination-first-button"
           onClick={() => table.setPageIndex(0)}
           disabled={!table.getCanPreviousPage() || disabled}
           title="Go to first page"
@@ -66,6 +73,7 @@ export function DataTablePagination<TData>({
         </Button>
         <Button
           variant="ghost"
+          data-testid="data-table-pagination-previous-button"
           onClick={() => table.previousPage()}
           disabled={!table.getCanPreviousPage() || disabled}
           title="Go to previous page"
@@ -77,6 +85,7 @@ export function DataTablePagination<TData>({
         <Button
           variant="ghost"
           size="icon"
+          data-testid="data-table-pagination-next-button"
           onClick={() => table.nextPage()}
           disabled={!table.getCanNextPage() || disabled}
           title="Go to next page"
@@ -87,6 +96,7 @@ export function DataTablePagination<TData>({
         <Button
           variant="ghost"
           className="hidden lg:flex"
+          data-testid="data-table-pagination-last-button"
           onClick={() =>
             table.setPageIndex(
               calculatedPageCount > 0 ? calculatedPageCount - 1 : 0,
@@ -102,6 +112,7 @@ export function DataTablePagination<TData>({
         <Button
           variant="ghost"
           size="icon"
+          data-testid="data-table-pagination-refresh-button"
           onClick={onRefresh}
           disabled={!onRefresh || disabled || refreshing}
           title="Refresh current page"

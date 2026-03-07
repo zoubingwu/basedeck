@@ -28,12 +28,16 @@ function App() {
       case "main":
         return <MainDataView />;
       default:
-        return <div>Unknown View</div>;
+        return <div data-testid="app-shell-unknown-view">Unknown View</div>;
     }
   };
 
   return (
-    <div id="App" className="h-screen w-screen overflow-hidden">
+    <div
+      id="App"
+      data-testid="app-shell"
+      className="h-screen w-screen overflow-hidden"
+    >
       {renderView()}
     </div>
   );

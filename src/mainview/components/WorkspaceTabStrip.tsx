@@ -53,8 +53,14 @@ export function WorkspaceTabStrip({
   }, [activeTabId]);
 
   return (
-    <div className="flex shrink-0 items-end gap-1 bg-[color-mix(in_srgb,var(--sidebar)_88%,var(--background))]">
-      <div className="flex min-w-0 flex-1 items-end gap-0 overflow-x-auto pb-px">
+    <div
+      data-testid="workspace-tab-strip"
+      className="flex shrink-0 items-end gap-1 bg-[color-mix(in_srgb,var(--sidebar)_88%,var(--background))]"
+    >
+      <div
+        data-testid="workspace-tab-strip-scroll"
+        className="flex min-w-0 flex-1 items-end gap-0 overflow-x-auto pb-px"
+      >
         {tabs.map((tab) => {
           const active = tab.id === activeTabId;
           const label = tabLabel(tab, toolCallsById);
@@ -66,6 +72,10 @@ export function WorkspaceTabStrip({
                 if (el) tabRefs.current.set(tab.id, el);
                 else tabRefs.current.delete(tab.id);
               }}
+              data-testid="workspace-tab-strip-tab"
+              data-tab-id={tab.id}
+              data-tab-kind={tab.kind}
+              data-active={active ? "true" : "false"}
               className={cn(
                 "group flex min-w-[112px] max-w-[220px] items-center gap-1 px-2 py-2 transition-colors",
                 active
@@ -75,11 +85,15 @@ export function WorkspaceTabStrip({
             >
               <button
                 type="button"
+                data-testid="workspace-tab-strip-tab-activate"
+                data-tab-id={tab.id}
                 onClick={() => onActivateTab(tab.id)}
                 className="flex min-w-0 flex-1 items-center gap-1.5 px-1 text-left"
               >
                 {tab.kind === "sql-snapshot" ? (
                   <div
+                    data-testid="workspace-tab-strip-tab-status"
+                    data-tab-id={tab.id}
                     className={cn(
                       "size-1.5 shrink-0 rounded-full",
                       statusDotClasses(
@@ -102,6 +116,8 @@ export function WorkspaceTabStrip({
                   event.stopPropagation();
                   onCloseTab(tab.id);
                 }}
+                data-testid="workspace-tab-strip-tab-close"
+                data-tab-id={tab.id}
                 aria-label={`Close ${label}`}
               >
                 <XIcon className="size-3.5" />

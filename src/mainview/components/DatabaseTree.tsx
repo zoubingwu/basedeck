@@ -33,6 +33,10 @@ function renderNode(
     return (
       <File
         key={node.nodeId}
+        data-testid="database-tree-node"
+        data-node-id={node.nodeId}
+        data-node-kind="entity"
+        data-selected={selectedEntityNodeId === node.nodeId ? "true" : "false"}
         value={node.nodeId}
         isSelect={selectedEntityNodeId === node.nodeId}
         onClick={(event) => {
@@ -51,12 +55,18 @@ function renderNode(
   return (
     <Folder
       key={node.nodeId}
+      data-testid="database-tree-node"
+      data-node-id={node.nodeId}
+      data-node-kind="namespace"
       element={node.label}
       value={node.nodeId}
       onExpand={onExpandNode}
     >
       {node.isLoadingChildren ? (
         <File
+          data-testid="database-tree-node"
+          data-node-id={`${node.nodeId}:loading`}
+          data-node-kind="placeholder"
           isSelectable={false}
           value={`${node.nodeId}:loading`}
           className="text-muted-foreground italic"
@@ -69,6 +79,9 @@ function renderNode(
         )
       ) : (
         <File
+          data-testid="database-tree-node"
+          data-node-id={`${node.nodeId}:empty`}
+          data-node-kind="placeholder"
           isSelectable={false}
           value={`${node.nodeId}:empty`}
           className="text-muted-foreground italic"
@@ -92,21 +105,28 @@ export const DatabaseTree = memo(
     const defaultExpandedItems = rootNodes.map((node) => node.nodeId);
 
     return (
-      <ScrollArea className="h-full border-r border-border/70 bg-[color-mix(in_srgb,var(--sidebar)_92%,var(--background))]">
+      <ScrollArea
+        data-testid="database-tree"
+        className="h-full border-r border-border/70 bg-[color-mix(in_srgb,var(--sidebar)_92%,var(--background))]"
+      >
         {isLoading ? (
-          <div className="space-y-2 p-3">
+          <div data-testid="database-tree-loading" className="space-y-2 p-3">
             <Skeleton className="h-4 rounded-md" />
             <Skeleton className="h-4 rounded-md" />
             <Skeleton className="h-4 rounded-md" />
             <Skeleton className="h-4 w-3/5 rounded-md" />
           </div>
         ) : loadError ? (
-          <div className="p-3 text-sm text-destructive">
+          <div
+            data-testid="database-tree-error"
+            className="p-3 text-sm text-destructive"
+          >
             Error loading explorer: {loadError.message}
           </div>
         ) : (
           <Tree
             key={defaultExpandedItems.join("|")}
+            data-testid="database-tree-container"
             className="p-2"
             initialExpandedItems={defaultExpandedItems}
           >

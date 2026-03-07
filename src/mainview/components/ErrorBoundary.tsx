@@ -49,7 +49,10 @@ class ErrorBoundary extends Component<Props, State> {
       }
 
       return (
-        <div className="flex flex-col items-center justify-center h-screen p-6 bg-background">
+        <div
+          data-testid="error-boundary"
+          className="flex flex-col items-center justify-center h-screen p-6 bg-background"
+        >
           <div className="max-w-md w-full bg-card p-6 rounded-lg shadow-lg">
             <div className="flex items-center gap-2 text-destructive mb-4">
               <AlertCircle size={24} />
@@ -71,10 +74,16 @@ class ErrorBoundary extends Component<Props, State> {
               <Button
                 variant="outline"
                 onClick={() => window.location.reload()}
+                data-testid="error-boundary-reload-button"
               >
                 Reload
               </Button>
-              <Button onClick={this.handleReset}>Try Again</Button>
+              <Button
+                onClick={this.handleReset}
+                data-testid="error-boundary-reset-button"
+              >
+                Try Again
+              </Button>
             </div>
           </div>
         </div>

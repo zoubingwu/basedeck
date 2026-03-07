@@ -109,6 +109,15 @@
 - Wails runtime and generated `wailsjs` bindings
 - Go backend (`main.go`, `app.go`, `services/*`, `go.mod`, `go.sum`)
 
+## Frontend Testing Convention
+
+- Add `data-testid` to every user-facing UI component's top-level DOM node.
+- Also tag key DOM structures, especially scroll containers, drag/resize handles, virtualized lists, and primary action controls.
+- Use kebab-case test ids prefixed with the component name, for example `ai-panel-scroll` and `workspace-tab-strip-tab`.
+- For repeated list items, reuse one generic `data-testid` and attach stable `data-*` attributes such as `data-tab-id`, `data-node-id`, `data-message-id`, or `data-connection-id`.
+- Prefer stable `data-*` attributes over dynamic test id strings so selectors remain predictable as content changes.
+- Every new frontend feature must ship with matching `data-testid` coverage on its main component shell and critical interactive DOM nodes.
+
 ## Quality Gates
 
 - For every future code change, both checks must pass before commit:

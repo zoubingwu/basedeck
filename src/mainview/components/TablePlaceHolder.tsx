@@ -40,6 +40,7 @@ const TablePlaceholder = ({
     <div
       ref={containerRef}
       id="table-placeholder"
+      data-testid="table-placeholder"
       className={`absolute z-0 h-full w-full flex-grow overflow-hidden bg-background`}
       aria-hidden="true"
     >
@@ -47,6 +48,8 @@ const TablePlaceholder = ({
         {rows.map((index) => (
           <div
             key={index}
+            data-testid="table-placeholder-row"
+            data-row-index={index}
             className={`w-full flex-shrink-0 ${
               animate ? "animate-pulse" : ""
             } ${

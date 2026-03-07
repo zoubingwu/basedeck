@@ -108,7 +108,11 @@ export const ConnectionCard = ({
   };
 
   return (
-    <Card className="flex flex-col justify-between h-full shadow-sm hover:shadow-md transition-shadow duration-200 gap-4">
+    <Card
+      data-testid="connection-card"
+      data-connection-id={id}
+      className="flex flex-col justify-between h-full shadow-sm hover:shadow-md transition-shadow duration-200 gap-4"
+    >
       <CardHeader className="">
         <div className="space-y-1 min-w-0">
           <CardTitle className="text-lg break-words">{name}</CardTitle>
@@ -133,6 +137,8 @@ export const ConnectionCard = ({
           onClick={() => onConnect(id)}
           disabled={isConnecting || isDeleting}
           className="flex-grow"
+          data-testid="connection-card-connect-button"
+          data-connection-id={id}
         >
           {isConnecting ? (
             <>
@@ -152,15 +158,23 @@ export const ConnectionCard = ({
                 size="icon"
                 className="size-8"
                 disabled={isConnecting || isDeleting}
+                data-testid="connection-card-menu-button"
+                data-connection-id={id}
               >
                 <MoreHorizontal className="h-4 w-4" />
                 <span className="sr-only">More options for {name}</span>
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start">
+            <DropdownMenuContent
+              align="start"
+              data-testid="connection-card-menu"
+              data-connection-id={id}
+            >
               <DropdownMenuItem
                 onClick={handleOpenEditForm}
                 disabled={isConnecting || isDeleting}
+                data-testid="connection-card-edit-button"
+                data-connection-id={id}
               >
                 Edit
               </DropdownMenuItem>
@@ -169,6 +183,8 @@ export const ConnectionCard = ({
                 <DropdownMenuItem
                   className="text-destructive focus:text-destructive focus:bg-destructive/10"
                   disabled={isConnecting || isDeleting}
+                  data-testid="connection-card-delete-button"
+                  data-connection-id={id}
                 >
                   Delete
                 </DropdownMenuItem>
@@ -176,7 +192,10 @@ export const ConnectionCard = ({
             </DropdownMenuContent>
           </DropdownMenu>
 
-          <AlertDialogContent>
+          <AlertDialogContent
+            data-testid="connection-card-delete-dialog"
+            data-connection-id={id}
+          >
             <AlertDialogHeader>
               <AlertDialogTitle>Are you sure?</AlertDialogTitle>
               <AlertDialogDescription>
@@ -184,11 +203,18 @@ export const ConnectionCard = ({
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogCancel
+                data-testid="connection-card-delete-cancel-button"
+                data-connection-id={id}
+              >
+                Cancel
+              </AlertDialogCancel>
               <AlertDialogAction
                 onClick={handleDeleteConfirm}
                 disabled={isDeleting}
                 className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                data-testid="connection-card-delete-confirm-button"
+                data-connection-id={id}
               >
                 {isDeleting && <Loader className="h-4 w-4 animate-spin" />}
                 Delete

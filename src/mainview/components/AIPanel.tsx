@@ -6,13 +6,7 @@ import {
   StopCircleIcon,
   XIcon,
 } from "lucide-react";
-import React, {
-  KeyboardEvent,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import TextareaAutosize from "react-textarea-autosize";
 import remarkGfm from "remark-gfm";
@@ -89,8 +83,16 @@ function SQLToolCallCard({
   const summary = resultSummary(toolCall);
 
   return (
-    <div className="overflow-hidden rounded-md border border-border/70 bg-background my-2">
-      <pre className="force-select-text overflow-auto bg-muted/[0.2] px-3 py-3 font-mono text-[12px] leading-5 whitespace-pre-wrap break-words text-foreground">
+    <div
+      data-testid="ai-panel-sql-tool-call"
+      data-tool-call-id={toolCall.id}
+      data-tool-call-status={toolCall.status}
+      className="overflow-hidden rounded-md border border-border/70 bg-background my-2"
+    >
+      <pre
+        data-testid="ai-panel-sql-tool-call-sql"
+        className="force-select-text overflow-auto bg-muted/[0.2] px-3 py-3 font-mono text-[12px] leading-5 whitespace-pre-wrap break-words text-foreground"
+      >
         {toolCall.sql}
       </pre>
 
@@ -98,6 +100,7 @@ function SQLToolCallCard({
         <div className="flex items-center gap-2">
           <div className={statusBadgeClasses(toolCall.status)}></div>
           <div
+            data-testid="ai-panel-sql-tool-call-summary"
             className={cn(
               "force-select-text text-xs whitespace-pre-wrap break-words",
               toolCall.error
@@ -114,6 +117,8 @@ function SQLToolCallCard({
             variant="ghost"
             onClick={() => onOpenSnapshot(toolCall.id)}
             className="h-7 px-2.5 text-xs text-muted-foreground hover:text-foreground"
+            data-testid="ai-panel-sql-tool-call-open-snapshot-button"
+            data-tool-call-id={toolCall.id}
           >
             <ExternalLinkIcon className="size-3.5" />
           </Button>
@@ -121,13 +126,18 @@ function SQLToolCallCard({
       </div>
 
       {toolCall.status === "awaiting_approval" && toolCall.approvalId ? (
-        <div className="px-3 py-2.5 flex flex-wrap items-center gap-2">
+        <div
+          data-testid="ai-panel-sql-tool-call-approval-actions"
+          className="px-3 py-2.5 flex flex-wrap items-center gap-2"
+        >
           <Button
             size="sm"
             variant="default"
             disabled={isResolving}
             onClick={() => onApprove(toolCall)}
             className="h-7 px-2.5 text-xs"
+            data-testid="ai-panel-sql-tool-call-approve-button"
+            data-tool-call-id={toolCall.id}
           >
             <CheckIcon className="size-3.5" />
             Approve
@@ -138,6 +148,8 @@ function SQLToolCallCard({
             disabled={isResolving}
             onClick={() => onReject(toolCall)}
             className="h-7 px-2.5 text-xs"
+            data-testid="ai-panel-sql-tool-call-reject-button"
+            data-tool-call-id={toolCall.id}
           >
             <XIcon className="size-3.5" />
             Reject
@@ -237,6 +249,7 @@ export const AIPanel = ({ opened, selectedEntity }: AIPanelProps) => {
         if (message.kind !== "sql-tool-call") {
           return {
             id: message.id,
+            kind: message.kind,
             content: renderMarkdownMessage(message),
           };
         }
@@ -245,12 +258,14 @@ export const AIPanel = ({ opened, selectedEntity }: AIPanelProps) => {
         if (!toolCall) {
           return {
             id: message.id,
+            kind: message.kind,
             content: null,
           };
         }
 
         return {
           id: message.id,
+          kind: message.kind,
           content: (
             <SQLToolCallCard
               toolCall={toolCall}
@@ -403,22 +418,45 @@ export const AIPanel = ({ opened, selectedEntity }: AIPanelProps) => {
   };
 
   return (
-    <div className="flex h-full flex-col border-l border-border/70 bg-[color-mix(in_srgb,var(--sidebar)_90%,var(--background))]">
-      <div ref={scrollAreaRef} className="flex-1 overflow-auto px-3 py-3">
+    <div
+      data-testid="ai-panel"
+      className="flex h-full flex-col border-l border-border/70 bg-[color-mix(in_srgb,var(--sidebar)_90%,var(--background))]"
+    >
+      <div
+        ref={scrollAreaRef}
+        data-testid="ai-panel-scroll"
+        className="flex-1 overflow-auto px-3 py-3"
+      >
         {renderedMessages.length > 0 ? (
-          renderedMessages.map((message) => (
-            <React.Fragment key={message.id}>{message.content}</React.Fragment>
-          ))
+          <div data-testid="ai-panel-message-list">
+            {renderedMessages.map((message) => (
+              <div
+                key={message.id}
+                data-testid="ai-panel-message"
+                data-message-id={message.id}
+                data-message-kind={message.kind}
+              >
+                {message.content}
+              </div>
+            ))}
+          </div>
         ) : (
-          <div className="flex h-full items-center justify-center text-center text-sm text-muted-foreground">
+          <div
+            data-testid="ai-panel-empty-state"
+            className="flex h-full items-center justify-center text-center text-sm text-muted-foreground"
+          >
             Ask the agent to inspect schema, explain data, or execute SQL.
           </div>
         )}
       </div>
 
-      <div className="mt-2 flex-shrink-0 px-3 pb-3">
+      <div
+        data-testid="ai-panel-composer"
+        className="mt-2 flex-shrink-0 px-3 pb-3"
+      >
         <div className="overflow-hidden rounded-md border border-border/70 bg-background text-sm">
           <TextareaAutosize
+            data-testid="ai-panel-input"
             value={inputValue}
             onChange={(event) => setInputValue(event.target.value)}
             placeholder="Ask anything..."
@@ -433,7 +471,10 @@ export const AIPanel = ({ opened, selectedEntity }: AIPanelProps) => {
           />
           <div className="flex items-center justify-between border-t border-border/70 px-2 py-1.5">
             {isLoading ? (
-              <div className="flex items-center gap-1 text-muted-foreground">
+              <div
+                data-testid="ai-panel-run-status"
+                className="flex items-center gap-1 text-muted-foreground"
+              >
                 <LoadingTypewriter className="text-xs">
                   Running
                 </LoadingTypewriter>
@@ -445,6 +486,7 @@ export const AIPanel = ({ opened, selectedEntity }: AIPanelProps) => {
                 onClick={clearAgentSession}
                 aria-label="Clear messages"
                 className="size-6 text-muted-foreground hover:text-foreground"
+                data-testid="ai-panel-clear-button"
               >
                 <EraserIcon className="size-3" />
               </Button>
@@ -458,6 +500,8 @@ export const AIPanel = ({ opened, selectedEntity }: AIPanelProps) => {
               variant="ghost"
               disabled={!isLoading && !inputValue.trim()}
               aria-label="Send message"
+              data-testid="ai-panel-submit-button"
+              data-action={isLoading ? "stop" : "send"}
               onClick={() => {
                 if (isLoading) {
                   void handleStop();
