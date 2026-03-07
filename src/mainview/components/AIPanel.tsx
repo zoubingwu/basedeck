@@ -419,7 +419,7 @@ export const AIPanel = ({ opened, selectedEntity }: AIPanelProps) => {
           <TextareaAutosize
             value={inputValue}
             onChange={(event) => setInputValue(event.target.value)}
-            placeholder="Ask Codex agent..."
+            placeholder="Ask anything..."
             disabled={isLoading}
             className="w-full resize-none px-3 py-2.5 outline-0 placeholder:text-neutral-400"
             autoComplete="off"
