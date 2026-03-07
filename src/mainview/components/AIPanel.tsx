@@ -2,7 +2,6 @@ import {
   CheckIcon,
   EraserIcon,
   ExternalLinkIcon,
-  Loader,
   SendHorizonal,
   StopCircleIcon,
   XIcon,
@@ -27,7 +26,6 @@ import { LoadingTypewriter } from "@/components/ui/loading-typewriter";
 import { cn } from "@/lib/utils";
 import {
   type AgentSQLToolCall,
-  formatSQLToolCallTitle,
   useWorkspaceStore,
   type WorkspaceChatMessage,
 } from "@/stores/workspace-store";
@@ -96,55 +94,54 @@ function SQLToolCallCard({
         {toolCall.sql}
       </pre>
 
-      <div className="px-3 py-2.5">
-        <div
-          className={cn(
-            "force-select-text text-xs whitespace-pre-wrap break-words",
-            toolCall.error
-              ? sqlToolCallStatusTextClasses(toolCall.status)
-              : "text-muted-foreground",
-          )}
-        >
-          {summary}
+      <div className="flex justify-between px-2 py-1">
+        <div className="flex items-center gap-2">
+          <div className={statusBadgeClasses(toolCall.status)}></div>
+          <div
+            className={cn(
+              "force-select-text text-xs whitespace-pre-wrap break-words",
+              toolCall.error
+                ? sqlToolCallStatusTextClasses(toolCall.status)
+                : "text-muted-foreground",
+            )}
+          >
+            {summary}
+          </div>
         </div>
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => onOpenSnapshot(toolCall.id)}
+          className="h-7 px-2.5 text-xs text-muted-foreground hover:text-foreground"
+        >
+          <ExternalLinkIcon className="size-3.5" />
+        </Button>
+      </div>
 
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          {toolCall.status === "awaiting_approval" && toolCall.approvalId ? (
-            <>
-              <Button
-                size="sm"
-                variant="default"
-                disabled={isResolving}
-                onClick={() => onApprove(toolCall)}
-                className="h-7 px-2.5 text-xs"
-              >
-                <CheckIcon className="size-3.5" />
-                Approve
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={isResolving}
-                onClick={() => onReject(toolCall)}
-                className="h-7 px-2.5 text-xs"
-              >
-                <XIcon className="size-3.5" />
-                Reject
-              </Button>
-            </>
-          ) : null}
-
+      {toolCall.status === "awaiting_approval" && toolCall.approvalId ? (
+        <div className="px-3 py-2.5 flex flex-wrap items-center gap-2">
           <Button
             size="sm"
-            variant="ghost"
-            onClick={() => onOpenSnapshot(toolCall.id)}
-            className="h-7 px-2.5 text-xs text-muted-foreground hover:text-foreground"
+            variant="default"
+            disabled={isResolving}
+            onClick={() => onApprove(toolCall)}
+            className="h-7 px-2.5 text-xs"
           >
-            <ExternalLinkIcon className="size-3.5" />
-            Open Snapshot
+            <CheckIcon className="size-3.5" />
+            Approve
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={isResolving}
+            onClick={() => onReject(toolCall)}
+            className="h-7 px-2.5 text-xs"
+          >
+            <XIcon className="size-3.5" />
+            Reject
           </Button>
         </div>
-      </div>
+      ) : null}
     </div>
   );
 }
@@ -165,7 +162,7 @@ function renderMarkdownMessage(message: WorkspaceChatMessage) {
     case "user":
       return (
         <div
-          className={`${baseClasses} bg-muted p-2 select-text! whitespace-pre-wrap text-right`}
+          className={`${baseClasses} p-2 select-text! whitespace-pre-wrap text-right`}
         >
           {message.content}
         </div>
@@ -436,9 +433,8 @@ export const AIPanel = ({ opened, selectedEntity }: AIPanelProps) => {
             {isLoading ? (
               <div className="flex items-center gap-1 text-muted-foreground">
                 <LoadingTypewriter className="text-xs">
-                  Running Codex
+                  Running
                 </LoadingTypewriter>
-                <Loader className="size-3 animate-spin" />
               </div>
             ) : messages.length > 0 ? (
               <Button

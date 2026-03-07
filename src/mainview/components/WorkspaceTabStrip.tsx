@@ -1,4 +1,4 @@
-import { PlusIcon, XIcon } from "lucide-react";
+import { XIcon } from "lucide-react";
 import { sqlToolCallStatusDotClasses } from "@/components/sql-tool-call-status";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
