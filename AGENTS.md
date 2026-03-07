@@ -1,4 +1,4 @@
-# VeloDeck Architecture Mirror
+# VeloDeck Architecture
 
 ## Runtime
 
@@ -51,64 +51,26 @@
 
 - `docs/plans/`: approved design docs and implementation plans for upcoming changes
 - `src/index.ts`: app entrypoint
-- `src/bun/index.ts`: window lifecycle and app bootstrap
-- `src/bun/events.ts`: event forwarding to renderer
-- `src/bun/app-meta.ts`: app metadata constants sourced from package manifest
-- `src/bun/services/config-service.ts`: config and user settings
-- `src/bun/services/connection-credential-service.ts`: connection save/connect/test/delete orchestration with secret extraction, keychain resolution, and legacy plaintext migration
-- `src/bun/services/connector-gateway-service.ts`: connector routing, capability exposure, explorer/data APIs, and SQL execution dispatch for SQL connectors
-- `src/bun/services/connector-types.ts`: connector contracts (`DataConnector`, `SQLConnector`)
-- `src/bun/services/connector-registry.ts`: manifest-driven connector registration and lookup
-- `src/bun/services/secret-store.ts`: secret store abstraction + normalized secret-store error codes
-- `src/bun/services/macos-keychain-secret-store.ts`: macOS Keychain-backed secret store using native module + external biometric auth helper
-- `src/bun/services/plaintext-inline-secret-store.ts`: non-macOS placeholder secret-store implementation
-- `src/bun/connectors/sql-mysql-family-base.ts`: MySQL-family shared implementation
-- `src/bun/connectors/mysql-connector.ts`: MySQL connector
-- `src/bun/connectors/tidb-connector.ts`: TiDB connector
-- `src/bun/connectors/postgres-connector.ts`: PostgreSQL connector
-- `src/bun/connectors/sqlite-connector.ts`: SQLite connector
-- `src/bun/connectors/bigquery-connector.ts`: BigQuery connector
-- `src/bun/connectors/d1-connector.ts`: Cloudflare D1 connector over HTTP API
-- `src/bun/utils/bigquery-support.ts`: BigQuery connector auth/query helper utilities
-- `src/bun/utils/d1-support.ts`: Cloudflare D1 API payload and identifier helper utilities
-- `src/bun/utils/connector-node-id.ts`: explorer node id encode/decode helpers
-- `src/bun/utils/connector-options.ts`: connector option parsing helpers
-- `src/bun/utils/sql-types.ts`: SQL connector internal typed connection/table contracts
-- `src/bun/utils/sql-utils.ts`: shared SQL quoting/normalization helpers
-- `src/bun/services/metadata-service.ts`: metadata extraction + in-memory schema index cache (`entries` + in-flight de-dup + dirty invalidation)
-- `src/bun/services/session-service.ts`: active connection state
-- `src/bun/services/logger-service.ts`: file + stderr logging
-- `src/bun/services/agent-service.ts`: codex exec runner + MCP wiring
-- `src/bun/services/agent-mcp-service.ts`: local MCP bridge exposing connection discovery/data/schema/SQL tools + write approval flow
-- `src/bun/services/agent-mcp-tooling.ts`: MCP tool catalog + SQL classification helper + shared MCP tool payload types
-- `src/bun/services/updater-service.ts`: Electrobun updater orchestration (`check/download/apply`) + updater status event forwarding
+- `src/bun/`: desktop bootstrap, window lifecycle, app metadata, event forwarding, and typed RPC entrypoints
+- `src/bun/index.ts`: main Electrobun bootstrap, window creation, and lifecycle persistence
+- `src/bun/rpc.ts`: Bun-side RPC handlers and service wiring
+- `src/bun/services/`: config, sessions, connectors, metadata, updater, logging, and agent/MCP orchestration
+- `src/bun/connectors/`: manifest-backed connector implementations for supported backends
+- `src/bun/utils/`: shared connector and SQL helper utilities
+- `src/mainview/`: React renderer app shell
 - `src/mainview/main.tsx`: renderer entrypoint
 - `src/mainview/bridge/index.ts`: typed Electrobun RPC client (`api`) + typed event subscription (`onEvent`)
-- `src/mainview/lib/agent-session.ts`: renderer agent event parsing helpers for assistant messages, SQL tool calls, and stderr normalization
-- `src/mainview/components/TitleBar.tsx`: renderer custom window title bar with Electrobun drag region and double-click maximize toggle
-- `src/mainview/components/MainDataView.tsx`: renderer main workspace shell with explorer, VSCode-like tab strip, tab content router, and AI sidebar split layout
-- `src/mainview/components/AIPanel.tsx`: store-backed AI chat panel with inline SQL approval controls and SQL snapshot links
-- `src/mainview/components/WorkspaceTabStrip.tsx`: center-pane tab strip for entity tabs and SQL snapshot tabs
-- `src/mainview/components/WorkspaceEmptyState.tsx`: empty workspace surface shown when no tabs are open
-- `src/mainview/components/SQLSnapshotTabPanel.tsx`: SQL execution snapshot viewer for tool-call tabs
-- `src/mainview/hooks/use-explorer-state.ts`: renderer explorer tree query/state hook for root nodes, children loading, and tree projection
-- `src/mainview/hooks/use-agent-session-bridge.ts`: renderer bridge that normalizes agent run events into workspace-store chat/tool-call state
-- `src/mainview/hooks/use-entity-data-query.ts`: renderer entity data query hook for paginated entity reads and loading state
-- `src/mainview/hooks/use-entity-table-model.tsx`: renderer react-table model hook for entity rows, columns, and pagination wiring
-- `src/mainview/hooks/use-entity-table-state.tsx`: renderer composition hook that joins entity query state with table-model state
-- `src/mainview/hooks/use-updater-state.ts`: renderer updater polling/apply hook for app update status and status-bar messaging
-- `src/mainview/stores/app-shell-store.ts`: renderer app shell zustand store (`currentView` + `connectionProfile`)
-- `src/mainview/stores/workspace-store.ts`: renderer workspace zustand store for persisted layout plus session-scoped tabs, active tab routing, and AI tool-call/chat state
-- `src/shared/rpc-schema.ts`: shared Electrobun RPC contract between Bun and renderer
-- `native/keychain-macos/src/keychain.mm`: Node-API native addon for macOS Keychain reads/writes (Security.framework)
-- `native/keychain-macos/build.sh`: native addon build script (`keychain.node`)
-- `native/auth-prompt-macos/src/main.mm`: standalone macOS biometric auth helper executable (`VeloDeck`)
-- `native/auth-prompt-macos/build.sh`: helper build script for macOS biometric auth prompt executable
-
-## Removed Stack
-
-- Wails runtime and generated `wailsjs` bindings
-- Go backend (`main.go`, `app.go`, `services/*`, `go.mod`, `go.sum`)
+- `src/mainview/components/`: renderer UI surfaces for welcome, workspace, title bar, tabs, tables, settings, and AI panel
+- `src/mainview/components/MainDataView.tsx`: main workspace shell with explorer, center pane, status bar, and AI sidebar split layout
+- `src/mainview/components/AIPanel.tsx`: AI chat panel with SQL approval controls and SQL snapshot links
+- `src/mainview/components/TitleBar.tsx`: custom draggable title bar with double-click maximize toggle
+- `src/mainview/hooks/`: renderer data/query composition hooks for explorer, entity data, table state, updater state, and agent session bridging
+- `src/mainview/stores/`: Zustand stores for app-shell and workspace state
+- `src/mainview/stores/workspace-store.ts`: persisted workspace layout plus session-scoped tabs, active routing, and AI/tool-call/chat state
+- `src/shared/`: shared contracts and RPC schema between Bun and renderer
+- `src/shared/rpc-schema.ts`: source of truth for the Electrobun RPC contract
+- `native/keychain-macos/`: Node-API macOS Keychain addon and build scripts
+- `native/auth-prompt-macos/`: standalone macOS biometric auth helper executable and build scripts
 
 ## Frontend Testing Convention
 
