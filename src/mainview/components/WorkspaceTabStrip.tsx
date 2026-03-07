@@ -1,4 +1,5 @@
 import { XIcon } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { sqlToolCallStatusDotClasses } from "@/components/sql-tool-call-status";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -43,6 +44,14 @@ export function WorkspaceTabStrip({
   onActivateTab,
   onCloseTab,
 }: WorkspaceTabStripProps) {
+  const tabRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+
+  useEffect(() => {
+    if (!activeTabId) return;
+    const el = tabRefs.current.get(activeTabId);
+    el?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [activeTabId]);
+
   return (
     <div className="flex shrink-0 items-end gap-1 bg-[color-mix(in_srgb,var(--sidebar)_88%,var(--background))]">
       <div className="flex min-w-0 flex-1 items-end gap-0 overflow-x-auto pb-px">
@@ -53,6 +62,10 @@ export function WorkspaceTabStrip({
           return (
             <div
               key={tab.id}
+              ref={(el) => {
+                if (el) tabRefs.current.set(tab.id, el);
+                else tabRefs.current.delete(tab.id);
+              }}
               className={cn(
                 "group flex min-w-[112px] max-w-[220px] items-center gap-1 px-2 py-2 transition-colors",
                 active
