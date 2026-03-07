@@ -104,58 +104,72 @@ function DataTable<TData>({ table }: DataTableProps<TData>) {
             ))}
           </TableHeader>
           <TableBody>
-            {virtualizer.getVirtualItems().length > 0 && (
-              <tr>
-                <td
-                  style={{
-                    height: virtualizer.getVirtualItems()[0].start,
-                    padding: 0,
-                    border: "none",
-                  }}
-                />
-              </tr>
-            )}
-            {virtualizer.getVirtualItems().map((virtualRow) => {
-              const row = rows[virtualRow.index];
-              return (
-                <TableRow
-                  key={row.id}
-                  className={`${virtualRow.index % 2 === 0 ? "bg-background" : "bg-muted/[0.18]"}  hover:bg-muted/60`}
-                  style={{ height: virtualRow.size }}
-                >
-                  {row.getVisibleCells().map((cell) => (
-                    <TableCell
-                      key={cell.id}
-                      style={{ width: cell.column.getSize() }}
-                      className="max-w-[250px] truncate overflow-hidden px-4 select-text!"
+            {rows.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={table.getAllColumns().length} />
+              </TableRow>
+            ) : (
+              <>
+                {virtualizer.getVirtualItems().length > 0 && (
+                  <tr>
+                    <td
+                      style={{
+                        height: virtualizer.getVirtualItems()[0].start,
+                        padding: 0,
+                        border: "none",
+                      }}
+                    />
+                  </tr>
+                )}
+                {virtualizer.getVirtualItems().map((virtualRow) => {
+                  const row = rows[virtualRow.index];
+                  return (
+                    <TableRow
+                      key={row.id}
+                      className={`${virtualRow.index % 2 === 0 ? "bg-background" : "bg-muted/[0.18]"}  hover:bg-muted/60`}
+                      style={{ height: virtualRow.size }}
                     >
-                      {flexRender(
-                        cell.column.columnDef.cell,
-                        cell.getContext(),
-                      )}
-                    </TableCell>
-                  ))}
-                </TableRow>
-              );
-            })}
-            {virtualizer.getVirtualItems().length > 0 && (
-              <tr>
-                <td
-                  style={{
-                    height:
-                      virtualizer.getTotalSize() -
-                      virtualizer.getVirtualItems()[
-                        virtualizer.getVirtualItems().length - 1
-                      ].end,
-                    padding: 0,
-                    border: "none",
-                  }}
-                />
-              </tr>
+                      {row.getVisibleCells().map((cell) => (
+                        <TableCell
+                          key={cell.id}
+                          style={{ width: cell.column.getSize() }}
+                          className="max-w-[250px] truncate overflow-hidden px-4 select-text!"
+                        >
+                          {flexRender(
+                            cell.column.columnDef.cell,
+                            cell.getContext(),
+                          )}
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                  );
+                })}
+                {virtualizer.getVirtualItems().length > 0 && (
+                  <tr>
+                    <td
+                      style={{
+                        height:
+                          virtualizer.getTotalSize() -
+                          virtualizer.getVirtualItems()[
+                            virtualizer.getVirtualItems().length - 1
+                          ].end,
+                        padding: 0,
+                        border: "none",
+                      }}
+                    />
+                  </tr>
+                )}
+              </>
             )}
           </TableBody>
         </table>
       </div>
+
+      {rows.length === 0 && (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-muted-foreground">
+          No data
+        </div>
+      )}
 
       {/* Custom vertical scrollbar */}
       {thumbHeight > 0 && (
