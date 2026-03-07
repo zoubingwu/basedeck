@@ -1,5 +1,10 @@
 import { dirname } from "node:path";
-import { ApplicationMenu, BrowserWindow, Updater, Utils } from "electrobun/bun";
+import Electrobun, {
+  ApplicationMenu,
+  BrowserWindow,
+  Updater,
+  Utils,
+} from "electrobun/bun";
 import { APP_EVENTS } from "../shared/contracts";
 import { events } from "./events";
 import {
@@ -29,6 +34,7 @@ type AppMenuAction = (typeof APP_MENU_ACTIONS)[keyof typeof APP_MENU_ACTIONS];
 
 let mainWindow: BrowserWindow<any> | null = null;
 let appMenuListenerAttached = false;
+let beforeQuitListenerAttached = false;
 let updateCheckInProgress = false;
 
 function toErrorMessage(error: unknown): string {
@@ -257,6 +263,21 @@ function normalizeSize(
   return value < min ? fallback : value;
 }
 
+function persistMainWindowSettings() {
+  if (!mainWindow) {
+    return;
+  }
+
+  const frame = mainWindow.getFrame();
+  configService.saveWindowSettings({
+    width: frame.width,
+    height: frame.height,
+    x: frame.x,
+    y: frame.y,
+    isMaximized: mainWindow.isMaximized(),
+  });
+}
+
 async function getMainViewUrl(): Promise<string> {
   const channel = await Updater.localInfo.channel();
   if (channel === "dev") {
@@ -281,7 +302,7 @@ async function createMainWindow(): Promise<void> {
   const windowSettings = configService.getWindowSettings();
   const url = await getMainViewUrl();
 
-  //must put here https://github.com/blackboardsh/electrobun/issues/136
+  // app menu logic must put here https://github.com/blackboardsh/electrobun/issues/136
   installApplicationMenu();
 
   const frameX = normalizeCoordinate(
@@ -366,21 +387,6 @@ async function createMainWindow(): Promise<void> {
     mainWindow.maximize();
   }
 
-  mainWindow.on("close", () => {
-    if (!mainWindow) {
-      return;
-    }
-
-    const frame = mainWindow.getFrame();
-    configService.saveWindowSettings({
-      width: frame.width,
-      height: frame.height,
-      x: frame.x,
-      y: frame.y,
-      isMaximized: mainWindow.isMaximized(),
-    });
-  });
-
   mainWindow.on("closed", () => {
     mainWindow = null;
     Utils.quit();
@@ -390,3 +396,7 @@ async function createMainWindow(): Promise<void> {
 }
 
 await createMainWindow();
+
+Electrobun.events.on("before-quit", () => {
+  persistMainWindowSettings();
+});
