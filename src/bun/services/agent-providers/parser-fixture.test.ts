@@ -7,13 +7,12 @@ import {
   formatClaudeMCPToolName,
   MCP_TOOL_NAMES,
 } from "../../../shared/contracts";
+import { VELODECK_MCP_SERVER_NAME } from "../agent-mcp-service";
 import type { AgentProviderEventParser } from "../agent-provider-adapter";
 
 const testHome = mkdtempSync(join(tmpdir(), "velodeck-agent-parser-"));
 process.env.HOME = testHome;
 process.env.USERPROFILE = testHome;
-
-const claudeMCPServerName = "velodeck_sql";
 
 function parseFixture(
   parser: AgentProviderEventParser,
@@ -62,7 +61,7 @@ describe("agent provider parser fixtures", () => {
     expect(configArgIndex).toBeGreaterThanOrEqual(0);
     expect(JSON.parse(launch.args[configArgIndex + 1] as string)).toEqual({
       mcpServers: {
-        velodeck_sql: {
+        [VELODECK_MCP_SERVER_NAME]: {
           type: "http",
           url: "http://127.0.0.1:54159/mcp",
           headers: {
@@ -77,7 +76,7 @@ describe("agent provider parser fixtures", () => {
     expect(launch.args[allowedToolsIndex + 1]).toBe(
       Object.values(MCP_TOOL_NAMES)
         .map((toolName) =>
-          formatClaudeMCPToolName(claudeMCPServerName, toolName),
+          formatClaudeMCPToolName(VELODECK_MCP_SERVER_NAME, toolName),
         )
         .join(","),
     );
@@ -151,7 +150,7 @@ describe("agent provider parser fixtures", () => {
               type: "tool_use",
               id: "call_tool_1",
               name: formatClaudeMCPToolName(
-                claudeMCPServerName,
+                VELODECK_MCP_SERVER_NAME,
                 MCP_TOOL_NAMES.sqlExecute,
               ),
               input: {
@@ -194,7 +193,7 @@ describe("agent provider parser fixtures", () => {
       {
         kind: "tool.started",
         itemId: "tool_sql_1",
-        toolName: "velodeck_sql_execute",
+        toolName: MCP_TOOL_NAMES.sqlExecute,
         input: {
           query: "SELECT 1",
           namespace: "app",
@@ -203,7 +202,7 @@ describe("agent provider parser fixtures", () => {
       {
         kind: "tool.completed",
         itemId: "tool_sql_1",
-        toolName: "velodeck_sql_execute",
+        toolName: MCP_TOOL_NAMES.sqlExecute,
         status: "completed",
         input: {
           query: "SELECT 1",

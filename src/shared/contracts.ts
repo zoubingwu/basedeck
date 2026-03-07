@@ -51,12 +51,12 @@ export interface SecuritySettings {
 export type AgentProvider = "codex" | "claude";
 
 export const MCP_TOOL_NAMES = {
-  connectionInfo: "velodeck_connection_info",
-  namespaceList: "velodeck_namespace_list",
-  entityList: "velodeck_entity_list",
-  entitySchemaGet: "velodeck_entity_schema_get",
-  entityRead: "velodeck_entity_read",
-  sqlExecute: "velodeck_sql_execute",
+  connectionInfo: "get_connection_info",
+  namespaceList: "list_namespaces",
+  entityList: "list_entities",
+  entitySchemaGet: "get_entity_schema",
+  entityRead: "read_entity_rows",
+  sqlExecute: "execute_sql",
 } as const;
 
 export type MCPToolName = (typeof MCP_TOOL_NAMES)[keyof typeof MCP_TOOL_NAMES];
