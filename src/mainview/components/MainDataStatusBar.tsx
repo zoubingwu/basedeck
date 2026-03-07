@@ -31,6 +31,8 @@ type MainDataStatusBarProps = {
   onDisconnect: () => void;
 };
 
+export const STATUS_BAR_HEIGHT = 28;
+
 function MainDataStatusBar({
   showUpdateInstalling,
   hasUpdatePriority,
@@ -51,7 +53,7 @@ function MainDataStatusBar({
     <TooltipProvider delayDuration={0}>
       <div
         data-testid="main-data-status-bar"
-        style={{ height: 28 }}
+        style={{ height: STATUS_BAR_HEIGHT }}
         className="flex shrink-0 items-center justify-between gap-2 border-t border-border/70 bg-[color-mix(in_srgb,var(--sidebar)_86%,var(--background))] px-2 py-0"
       >
         <div className="flex min-w-0 flex-1 items-center gap-1 text-[11px]">
