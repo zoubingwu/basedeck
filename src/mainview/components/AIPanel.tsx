@@ -52,11 +52,11 @@ function resultSummary(toolCall: AgentSQLToolCall): string {
   }
 
   if (Array.isArray(result.rows)) {
-    return `${result.rows.length} rows returned`;
+    return `${result.rows.length} row${result.rows.length !== 1 ? "s" : ""} returned`;
   }
 
   if (typeof result.rowsAffected === "number") {
-    return `${result.rowsAffected} rows affected`;
+    return `${result.rowsAffected} row${result.rowsAffected !== 1 ? "s" : ""} affected`;
   }
 
   if (typeof result.lastInsertId === "number") {
@@ -216,6 +216,7 @@ export const AIPanel = ({ opened, selectedEntity }: AIPanelProps) => {
   const [resolvingApprovalId, setResolvingApprovalId] = useState<string | null>(
     null,
   );
+  const isComposingRef = useRef(false);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const messages = useWorkspaceStore((state) => state.agentSession.messages);
   const toolCallsById = useWorkspaceStore(
@@ -411,10 +412,20 @@ export const AIPanel = ({ opened, selectedEntity }: AIPanelProps) => {
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === "Enter" && !event.shiftKey) {
-      event.preventDefault();
-      void handleSubmit();
+    if (event.key !== "Enter" || event.shiftKey) {
+      return;
     }
+
+    if (
+      isComposingRef.current ||
+      event.nativeEvent.isComposing ||
+      event.nativeEvent.keyCode === 229
+    ) {
+      return;
+    }
+
+    event.preventDefault();
+    void handleSubmit();
   };
 
   return (
@@ -459,6 +470,12 @@ export const AIPanel = ({ opened, selectedEntity }: AIPanelProps) => {
             data-testid="ai-panel-input"
             value={inputValue}
             onChange={(event) => setInputValue(event.target.value)}
+            onCompositionStart={() => {
+              isComposingRef.current = true;
+            }}
+            onCompositionEnd={() => {
+              isComposingRef.current = false;
+            }}
             placeholder="Ask anything..."
             disabled={isLoading}
             className="w-full resize-none px-3 py-2.5 outline-0 placeholder:text-neutral-400"
