@@ -18,6 +18,7 @@ import { memo } from "react";
 import { useAppShellStore } from "@/stores/app-shell-store";
 import {
   DEFAULT_DB_TREE_WIDTH,
+  DEFAULT_PAGE_SIZE,
   MAX_AI_PANEL_WIDTH,
   MIN_AI_PANEL_WIDTH,
   useActiveEntityTab,
@@ -84,7 +85,7 @@ const MainDataView = () => {
     appendActivityLog,
     isInitializing: isLoadingRootNodes,
     pageIndex: activeEntityTab?.pageIndex ?? 0,
-    pageSize: activeEntityTab?.pageSize ?? 50,
+    pageSize: activeEntityTab?.pageSize ?? DEFAULT_PAGE_SIZE,
     selectedEntity: activeEntityTab?.entity ?? null,
     setPagination: (pageIndex, pageSize) => {
       if (!activeEntityTab) {

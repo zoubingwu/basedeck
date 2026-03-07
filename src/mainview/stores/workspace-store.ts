@@ -151,7 +151,7 @@ type WorkspaceStore = {
   resetRuntime: () => void;
 };
 
-export const DEFAULT_PAGE_SIZE = 50;
+export const DEFAULT_PAGE_SIZE = 100;
 export const DEFAULT_DB_TREE_WIDTH = 240;
 export const MIN_AI_PANEL_WIDTH = 320;
 export const DEFAULT_AI_PANEL_WIDTH = 440;
