@@ -6,7 +6,10 @@ import type {
   AgentRunEventSource,
   AgentToolOutput,
 } from "../../../shared/contracts";
-import { normalizeAgentToolName } from "../../../shared/contracts";
+import {
+  formatClaudeMCPToolName,
+  normalizeAgentToolName,
+} from "../../../shared/contracts";
 import {
   VELODECK_MCP_BEARER_ENV,
   VELODECK_MCP_SERVER_NAME,
@@ -196,8 +199,8 @@ function shouldClearConversation(errorText: string): boolean {
 }
 
 function getAllowedMCPTools(): string[] {
-  return Object.values(MCP_TOOL_NAMES).map(
-    (toolName) => `mcp__${VELODECK_MCP_SERVER_NAME}__${toolName}`,
+  return Object.values(MCP_TOOL_NAMES).map((toolName) =>
+    formatClaudeMCPToolName(VELODECK_MCP_SERVER_NAME, toolName),
   );
 }
 

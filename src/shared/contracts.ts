@@ -63,6 +63,14 @@ export type MCPToolName = (typeof MCP_TOOL_NAMES)[keyof typeof MCP_TOOL_NAMES];
 
 const MCP_TOOL_NAME_SET = new Set<MCPToolName>(Object.values(MCP_TOOL_NAMES));
 
+// https://platform.claude.com/docs/en/agent-sdk/custom-tools#tool-name-format
+export function formatClaudeMCPToolName(
+  serverName: string,
+  toolName: MCPToolName,
+): string {
+  return `mcp__${serverName}__${toolName}`;
+}
+
 export function normalizeAgentToolName(toolName: string): string {
   const trimmed = toolName.trim();
   if (!trimmed) {

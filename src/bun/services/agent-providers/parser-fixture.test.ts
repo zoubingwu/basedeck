@@ -2,12 +2,18 @@ import { describe, expect, it } from "bun:test";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type AgentRunEvent, MCP_TOOL_NAMES } from "../../../shared/contracts";
+import {
+  type AgentRunEvent,
+  formatClaudeMCPToolName,
+  MCP_TOOL_NAMES,
+} from "../../../shared/contracts";
 import type { AgentProviderEventParser } from "../agent-provider-adapter";
 
 const testHome = mkdtempSync(join(tmpdir(), "velodeck-agent-parser-"));
 process.env.HOME = testHome;
 process.env.USERPROFILE = testHome;
+
+const claudeMCPServerName = "velodeck_sql";
 
 function parseFixture(
   parser: AgentProviderEventParser,
@@ -69,14 +75,11 @@ describe("agent provider parser fixtures", () => {
     const allowedToolsIndex = launch.args.indexOf("--allowedTools");
     expect(allowedToolsIndex).toBeGreaterThanOrEqual(0);
     expect(launch.args[allowedToolsIndex + 1]).toBe(
-      [
-        "mcp__velodeck_sql__velodeck_connection_info",
-        "mcp__velodeck_sql__velodeck_namespace_list",
-        "mcp__velodeck_sql__velodeck_entity_list",
-        "mcp__velodeck_sql__velodeck_entity_schema_get",
-        "mcp__velodeck_sql__velodeck_entity_read",
-        "mcp__velodeck_sql__velodeck_sql_execute",
-      ].join(","),
+      Object.values(MCP_TOOL_NAMES)
+        .map((toolName) =>
+          formatClaudeMCPToolName(claudeMCPServerName, toolName),
+        )
+        .join(","),
     );
   });
 
@@ -147,7 +150,10 @@ describe("agent provider parser fixtures", () => {
             {
               type: "tool_use",
               id: "call_tool_1",
-              name: "mcp__velodeck_sql__velodeck_sql_execute",
+              name: formatClaudeMCPToolName(
+                claudeMCPServerName,
+                MCP_TOOL_NAMES.sqlExecute,
+              ),
               input: {
                 query: "SELECT 1",
               },
