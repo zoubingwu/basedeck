@@ -3,7 +3,7 @@
 ## Runtime
 
 - Desktop shell: Electrobun (`src/bun/index.ts`)
-- Backend services: Bun + TypeScript with manifest-driven connector gateway (`src/bun/services`)
+- Backend services: Bun + TypeScript with manifest-driven connector gateway and agent provider adapters (`src/bun/services`)
 - Frontend: React + Vite (`src/mainview`)
 - Frontend UI state: Zustand app-shell/workspace stores (`src/mainview/stores`)
 - Shared contracts: `src/shared/contracts.ts`
@@ -12,10 +12,12 @@
 ## Data Model and Persistence
 
 - Config file (non-sensitive settings and connection fields): `~/.velodeck/config.json`
+- Global agent provider preference (`codex` or `claude`) is stored in `~/.velodeck/config.json`
 - macOS Keychain service for sensitive connection fields: `com.zoubingwu.velodeck`
 - Metadata schema index cache: in-memory per process (rebuilt after reconnect/restart)
 - Log file: `~/.velodeck/velodeck.log`
-- Agent project MCP config: `~/.velodeck/.codex/config.toml`
+- Codex managed project MCP config: `~/.velodeck/.codex/config.toml`
+- Claude MCP config is injected at launch with `--mcp-config`
 
 ## Release Topology
 
@@ -30,6 +32,7 @@
 - Bun RPC handlers: `src/bun/rpc.ts` (typed by `AppRPCSchema`)
 - Renderer bridge: `src/mainview/bridge/index.ts` (`api` request facade + `onEvent` listener)
 - Event forwarding: `src/bun/events.ts` via `webview.rpc.send[...]`
+- `agent:run:event` carries provider-normalized events, not raw CLI JSON lines
 - Event names:
   - `connection:established`
   - `connection:disconnected`
@@ -43,6 +46,8 @@
 ## MCP Tool Surface
 
 - MCP transport endpoint: `src/bun/services/agent-mcp-service.ts` (`/mcp`)
+- Provider adapters may see provider-specific MCP names such as `mcp__<server>__<tool>`, but every normalized agent event outside `src/bun/services/agent-providers/` must use canonical VeloDeck tool names from `src/shared/contracts.ts` (`MCP_TOOL_NAMES`).
+- Renderer/store/tests outside provider adapter coverage must never hardcode provider-specific MCP tool prefixes; use canonical names and shared helpers only.
 - Tools:
   - `velodeck_connection_info`: active connection identity + capabilities + version
   - `velodeck_namespace_list`: list namespace/database/schema nodes from connector explorer root
@@ -62,7 +67,9 @@
 - `src/bun/`: desktop bootstrap, window lifecycle, app metadata, event forwarding, and typed RPC entrypoints
 - `src/bun/index.ts`: main Electrobun bootstrap, window creation, and lifecycle persistence
 - `src/bun/rpc.ts`: Bun-side RPC handlers and service wiring
-- `src/bun/services/`: config, sessions, connectors, metadata, updater, logging, and agent/MCP orchestration
+- `src/bun/services/`: config, sessions, connectors, metadata, updater, logging, provider adapters, and agent/MCP orchestration
+- `src/bun/services/agent-provider-adapter.ts`: Bun-side provider adapter contract for local CLI agents
+- `src/bun/services/agent-providers/`: Codex and Claude CLI launch/parsing adapters that normalize provider event streams
 - `src/bun/connectors/`: manifest-backed connector implementations for supported backends
 - `src/bun/utils/`: shared connector and SQL helper utilities
 - `src/mainview/`: React renderer app shell
