@@ -4,7 +4,9 @@ import { Allotment as ReactSplitView } from "allotment";
 import { api } from "@/bridge";
 import { AIPanel } from "@/components/AIPanel";
 import { DatabaseTree } from "@/components/DatabaseTree";
-import MainDataStatusBar from "@/components/MainDataStatusBar";
+import MainDataStatusBar, {
+  STATUS_BAR_HEIGHT,
+} from "@/components/MainDataStatusBar";
 import { SQLSnapshotTabPanel } from "@/components/SQLSnapshotTabPanel";
 import TablePlaceholder from "@/components/TablePlaceHolder";
 import { WorkspaceEmptyState } from "@/components/WorkspaceEmptyState";
@@ -14,7 +16,7 @@ import { useEntityTableState } from "@/hooks/use-entity-table-state";
 import { useExplorerState } from "@/hooks/use-explorer-state";
 import { useUpdaterState } from "@/hooks/use-updater-state";
 import "allotment/dist/style.css";
-import { memo } from "react";
+import { memo, useLayoutEffect, useRef, useState } from "react";
 import { useAppShellStore } from "@/stores/app-shell-store";
 import {
   DEFAULT_DB_TREE_WIDTH,
@@ -29,6 +31,8 @@ import DataTable from "./DataTable";
 
 const MainDataView = () => {
   useAgentSessionBridge();
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const [rootHeight, setRootHeight] = useState<number | null>(null);
 
   const connectionProfile = useAppShellStore(
     (state) => state.connectionProfile,
@@ -117,11 +121,47 @@ const MainDataView = () => {
       ? toolCallsById[activeTab.toolCallId] || null
       : null;
 
+  useLayoutEffect(() => {
+    const element = rootRef.current;
+
+    if (!element) {
+      return;
+    }
+
+    const updateHeight = () => {
+      const nextHeight = element.getBoundingClientRect().height;
+      setRootHeight((currentHeight) =>
+        currentHeight === nextHeight ? currentHeight : nextHeight,
+      );
+    };
+
+    updateHeight();
+
+    const observer = new ResizeObserver(() => {
+      updateHeight();
+    });
+
+    observer.observe(element);
+
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+
   return (
-    <div data-testid="main-data-view" className="flex min-h-0 flex-col h-full">
+    <div
+      ref={rootRef}
+      data-testid="main-data-view"
+      className="flex min-h-0 h-full flex-col"
+    >
       <div
         data-testid="main-data-view-layout"
-        style={{ height: "calc(100vh - 28px)" }}
+        style={{
+          height:
+            rootHeight === null
+              ? undefined
+              : Math.max(rootHeight - STATUS_BAR_HEIGHT, 0),
+        }}
       >
         <ReactSplitView
           key="outer-split"
