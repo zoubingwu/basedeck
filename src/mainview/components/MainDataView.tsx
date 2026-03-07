@@ -81,7 +81,13 @@ const MainDataView = () => {
     setUpdateStatus,
     updateStatus,
   });
-  const { table, tableViewState, totalRowCount } = useEntityTableState({
+  const {
+    isRefreshingCurrentPage,
+    refetchCurrentPage,
+    table,
+    tableViewState,
+    totalRowCount,
+  } = useEntityTableState({
     appendActivityLog,
     isInitializing: isLoadingRootNodes,
     pageIndex: activeEntityTab?.pageIndex ?? 0,
@@ -212,8 +218,14 @@ const MainDataView = () => {
         table={activeTab?.kind === "entity" ? table : null}
         totalRowCount={activeTab?.kind === "entity" ? totalRowCount : undefined}
         showPagination={activeTab?.kind === "entity"}
+        isRefreshingCurrentPage={
+          activeTab?.kind === "entity" ? isRefreshingCurrentPage : false
+        }
         onApplyUpdate={() => {
           void applyDownloadedUpdate();
+        }}
+        onRefreshCurrentPage={() => {
+          void refetchCurrentPage();
         }}
         onToggleAIPanel={toggleAIPanel}
         onDisconnect={triggerDisconnect}

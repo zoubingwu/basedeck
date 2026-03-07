@@ -23,11 +23,19 @@ export function useEntityTableState({
   selectedEntity,
   setPagination,
 }: UseEntityTableStateInput): {
+  isRefreshingCurrentPage: boolean;
+  refetchCurrentPage: () => Promise<unknown>;
   table: ReactTable<Record<string, any>>;
   tableViewState: TableViewState;
   totalRowCount: number | undefined;
 } {
-  const { entityData, tableViewState, totalRowCount } = useEntityDataQuery({
+  const {
+    entityData,
+    isRefreshingCurrentPage,
+    refetchCurrentPage,
+    tableViewState,
+    totalRowCount,
+  } = useEntityDataQuery({
     appendActivityLog,
     isInitializing,
     pageIndex,
@@ -43,6 +51,8 @@ export function useEntityTableState({
   });
 
   return {
+    isRefreshingCurrentPage,
+    refetchCurrentPage,
     table,
     tableViewState,
     totalRowCount,

@@ -24,7 +24,9 @@ type MainDataStatusBarProps = {
   table?: ReactTable<TableRowData> | null;
   totalRowCount: number | undefined;
   showPagination?: boolean;
+  isRefreshingCurrentPage?: boolean;
   onApplyUpdate: () => void;
+  onRefreshCurrentPage?: () => void;
   onToggleAIPanel: () => void;
   onDisconnect: () => void;
 };
@@ -39,7 +41,9 @@ function MainDataStatusBar({
   table,
   totalRowCount,
   showPagination,
+  isRefreshingCurrentPage,
   onApplyUpdate,
+  onRefreshCurrentPage,
   onToggleAIPanel,
   onDisconnect,
 }: MainDataStatusBarProps) {
@@ -53,9 +57,10 @@ function MainDataStatusBar({
           {showUpdateInstalling && (
             <Loader className="size-3 animate-spin mr-1" />
           )}
-          {!hasUpdatePriority && tableViewState === "loading" && (
-            <Loader className="size-3 animate-spin mr-1" />
-          )}
+          {!hasUpdatePriority &&
+            (tableViewState === "loading" || isRefreshingCurrentPage) && (
+              <Loader className="size-3 animate-spin mr-1" />
+            )}
           {hasUpdatePriority ? (
             <button
               type="button"
@@ -106,6 +111,8 @@ function MainDataStatusBar({
               totalRowCount={totalRowCount}
               disabled={tableViewState !== "data"}
               loading={tableViewState === "loading"}
+              onRefresh={onRefreshCurrentPage}
+              refreshing={isRefreshingCurrentPage}
             />
           ) : null}
 

@@ -4,6 +4,7 @@ import {
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
+  RefreshCwIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -13,6 +14,8 @@ interface DataTablePaginationProps<TData> {
   totalRowCount?: number | null; // Pass total rows if available
   disabled?: boolean;
   loading?: boolean;
+  onRefresh?: () => void;
+  refreshing?: boolean;
 }
 
 export function DataTablePagination<TData>({
@@ -20,6 +23,8 @@ export function DataTablePagination<TData>({
   totalRowCount,
   disabled,
   loading,
+  onRefresh,
+  refreshing,
 }: DataTablePaginationProps<TData>) {
   const { pageIndex, pageSize } = table.getState().pagination;
 
@@ -93,6 +98,18 @@ export function DataTablePagination<TData>({
         >
           <span className="sr-only">Go to last page</span>
           <ChevronsRight className="size-3.5" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={onRefresh}
+          disabled={!onRefresh || disabled || refreshing}
+          title="Refresh current page"
+        >
+          <span className="sr-only">Refresh current page</span>
+          <RefreshCwIcon
+            className={`size-3.5 ${refreshing ? "animate-spin" : ""}`}
+          />
         </Button>
       </div>
     </div>

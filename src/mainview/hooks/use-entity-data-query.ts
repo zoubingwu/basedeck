@@ -33,10 +33,11 @@ export function useEntityDataQuery({
   pageSize,
   selectedEntity,
 }: UseEntityDataQueryInput) {
-  const { data: entityData, isFetching: isFetchingEntityData } = useQuery<
-    EntityDataPage,
-    Error
-  >({
+  const {
+    data: entityData,
+    isFetching: isFetchingEntityData,
+    refetch: refetchEntityData,
+  } = useQuery<EntityDataPage, Error>({
     enabled: Boolean(selectedEntity),
     queryKey: ["entityData", selectedEntity, pageSize, pageIndex],
     queryFn: async () => {
@@ -71,16 +72,23 @@ export function useEntityDataQuery({
     placeholderData: keepPreviousData,
   });
 
+  const hasSelectedEntityData =
+    Boolean(selectedEntity) &&
+    entityData?.entity.connectorKind === selectedEntity?.connectorKind &&
+    entityData?.entity.entityType === selectedEntity?.entityType &&
+    entityData?.entity.namespace === selectedEntity?.namespace &&
+    entityData?.entity.name === selectedEntity?.name;
+
   const tableViewState: TableViewState = (() => {
     if (isInitializing) {
       return "init";
     }
 
-    if (isFetchingEntityData) {
+    if (isFetchingEntityData && !hasSelectedEntityData) {
       return "loading";
     }
 
-    if (selectedEntity && entityData?.fields?.length) {
+    if (hasSelectedEntityData && entityData?.fields?.length) {
       return "data";
     }
 
@@ -89,6 +97,8 @@ export function useEntityDataQuery({
 
   return {
     entityData,
+    isRefreshingCurrentPage: isFetchingEntityData && hasSelectedEntityData,
+    refetchCurrentPage: refetchEntityData,
     tableViewState,
     totalRowCount: entityData?.totalRows,
   };
