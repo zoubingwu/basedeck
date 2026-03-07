@@ -47,7 +47,7 @@ function resultSummary(toolCall: AgentSQLToolCall): string {
   const result = toolCall.result;
   if (!result) {
     if (toolCall.status === "awaiting_approval") {
-      return "Awaiting your approval before execution.";
+      return "Awaiting your approval.";
     }
 
     if (toolCall.status === "running" || toolCall.status === "approved") {
