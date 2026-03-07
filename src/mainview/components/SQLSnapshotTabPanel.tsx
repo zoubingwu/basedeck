@@ -122,7 +122,7 @@ export function SQLSnapshotTabPanel({ toolCall }: SQLSnapshotTabPanelProps) {
         ) : columns.length > 0 && rows.length > 0 ? (
           <DataTable table={table} />
         ) : (
-          <div className="rounded-md border border-border/70 bg-muted/[0.16] px-4 py-3 text-sm text-muted-foreground">
+          <div className="rounded-md bg-muted/[0.16] px-4 py-3 text-sm text-muted-foreground">
             {resultSummary(toolCall.result)}
           </div>
         )}
