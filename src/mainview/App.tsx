@@ -1,12 +1,18 @@
 import { useEffect } from "react";
 import { onEvent } from "@/bridge";
 import MainDataView from "@/components/MainDataView";
+import TitleBar from "@/components/TitleBar";
 import WelcomeScreen from "@/components/WelcomeScreen";
 import { useAppShellStore } from "@/stores/app-shell-store";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 
+const APP_TITLE = "VeloDeck";
+
 function App() {
   const currentView = useAppShellStore((state) => state.currentView);
+  const connectionProfile = useAppShellStore(
+    (state) => state.connectionProfile,
+  );
   const resetToWelcome = useAppShellStore((state) => state.resetToWelcome);
   const resetRuntime = useWorkspaceStore((state) => state.resetRuntime);
 
@@ -20,6 +26,9 @@ function App() {
       cleanupDisconnected();
     };
   }, [resetRuntime, resetToWelcome]);
+
+  const connectionName = connectionProfile?.name?.trim() ?? "";
+  const title = connectionName ? `${APP_TITLE} - ${connectionName}` : APP_TITLE;
 
   const renderView = () => {
     switch (currentView) {
@@ -36,9 +45,15 @@ function App() {
     <div
       id="App"
       data-testid="app-shell"
-      className="h-screen w-screen overflow-hidden"
+      className="flex h-screen w-screen flex-col overflow-hidden"
     >
-      {renderView()}
+      <TitleBar title={title} />
+      <div
+        data-testid="app-shell-content"
+        className="flex-1 min-h-0 overflow-auto"
+      >
+        {renderView()}
+      </div>
     </div>
   );
 }

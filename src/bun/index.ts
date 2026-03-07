@@ -353,21 +353,7 @@ async function createMainWindow(): Promise<void> {
   mainWindow = new BrowserWindow({
     title: APP_TITLE,
     url,
-    titleBarStyle: "default",
-    styleMask: {
-      Borderless: false,
-      Titled: true,
-      Closable: true,
-      Miniaturizable: true,
-      Resizable: true,
-      UnifiedTitleAndToolbar: false,
-      FullScreen: false,
-      FullSizeContentView: false,
-      UtilityWindow: false,
-      DocModalWindow: false,
-      NonactivatingPanel: false,
-      HUDWindow: false,
-    },
+    titleBarStyle: "hiddenInset",
     frame: {
       x: frameX,
       y: frameY,
@@ -378,7 +364,7 @@ async function createMainWindow(): Promise<void> {
   });
 
   logger.info(
-    `[window-debug] style=default frame=(${frameX},${frameY},${frameWidth},${frameHeight})`,
+    `[window-debug] frame=(${frameX},${frameY},${frameWidth},${frameHeight})`,
   );
 
   events.attachWindow(mainWindow);
