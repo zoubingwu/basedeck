@@ -4,7 +4,7 @@ VeloDeck is a modern lightweight TiDB/MySQL client with an external Codex CLI ag
 
 ## Download
 
-You can download the latest release from the [GitHub Releases page](https://github.com/zoubingwu/velodeck/releases).
+You can download the latest release from the [public releases repository](https://github.com/zoubingwu/velodeck-releases/releases).
 
 ## Tech Stack
 
@@ -65,9 +65,19 @@ bun run build:mac
 ### Build macOS stable release artifacts (for auto-update)
 
 ```bash
-VELODECK_RELEASE_BASE_URL="https://github.com/zoubingwu/velodeck/releases/latest/download" \
+VELODECK_RELEASE_BASE_URL="https://github.com/zoubingwu/velodeck-releases/releases/latest/download" \
 bun run build:mac:stable
 ```
+
+`electrobun.config.ts` uses `VELODECK_RELEASE_BASE_URL` when present, so stable builds can target a separate public release repository.
+
+## Release Automation
+
+- Source of truth stays in `zoubingwu/velodeck`.
+- Public binaries and updater metadata are published from `zoubingwu/velodeck-releases`.
+- Tagging `v*` in the source repo triggers `.github/workflows/publish.yml`, which dispatches the public repo build by commit SHA.
+- Required source repo secret: `VELODECK_PUBLIC_RELEASE_REPO_TOKEN` with permission to call `repository_dispatch` on the public repo.
+- Optional source repo variable: `VELODECK_PUBLIC_RELEASE_REPOSITORY` if the public repo name changes.
 
 ### Generic build
 

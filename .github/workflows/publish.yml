@@ -1,4 +1,4 @@
-name: Release
+name: Dispatch Release
 
 on:
   push:
@@ -7,114 +7,82 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag to build (e.g., v0.1.0)"
+        description: "Tag to publish (e.g., v0.1.0)"
         required: true
 
+env:
+  PUBLIC_RELEASE_REPOSITORY: ${{ vars.VELODECK_PUBLIC_RELEASE_REPOSITORY || 'zoubingwu/velodeck-releases' }}
+
 jobs:
-  release:
-    name: Release macOS
-    runs-on: macos-latest
+  dispatch:
+    name: Dispatch public release build
+    runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
 
     steps:
-      - name: Checkout Repo
+      - name: Checkout source repo
         uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: "1.3.10"
-
-      - name: Setup Node
-        uses: actions/setup-node@v6
-        with:
-          node-version: "24"
-
-      - name: Print toolchain versions
-        run: |
-          echo "Runner: $RUNNER_OS / $RUNNER_ARCH"
-          sw_vers
-          xcodebuild -version
-          clang --version | head -n 1
-          node -v
-          bun --version
-
-      - name: Install root dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Get Version and Commit
-        id: vars
+      - name: Resolve release metadata
+        id: release
         run: |
           TAG=${{ github.event.inputs.tag || github.ref_name }}
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            git checkout "${TAG}"
+
+          if ! git rev-parse "${TAG}^{commit}" >/dev/null 2>&1; then
+            echo "tag ${TAG} was not found"
+            exit 1
           fi
+
           VERSION=${TAG#v}
-          COMMIT_HASH=$(git rev-parse --short HEAD)
+          COMMIT_SHA=$(git rev-list -n 1 "${TAG}")
+          TARGET_REPOSITORY="${{ env.PUBLIC_RELEASE_REPOSITORY }}"
+
+          if [ -z "${TARGET_REPOSITORY}" ]; then
+            echo "VELODECK_PUBLIC_RELEASE_REPOSITORY is empty"
+            exit 1
+          fi
+
+          echo "target_repository=${TARGET_REPOSITORY}" >> $GITHUB_OUTPUT
+          echo "ref=${COMMIT_SHA}" >> $GITHUB_OUTPUT
           echo "tag=${TAG}" >> $GITHUB_OUTPUT
           echo "version=${VERSION}" >> $GITHUB_OUTPUT
-          echo "commit_hash=${COMMIT_HASH}" >> $GITHUB_OUTPUT
+          echo "commit_sha=${COMMIT_SHA}" >> $GITHUB_OUTPUT
+          echo "source_repository=${GITHUB_REPOSITORY}" >> $GITHUB_OUTPUT
         shell: bash
 
-      - name: Get Previous Tag
-        id: prev_tag
-        run: |
-          PREVIOUS_TAG=$(git describe --tags --abbrev=0 HEAD^^ 2>/dev/null || echo "")
-          if [ -z "$PREVIOUS_TAG" ]; then
-            PREVIOUS_TAG=$(git rev-list --max-parents=0 HEAD)
-          fi
-          echo "previous_tag=${PREVIOUS_TAG}" >> $GITHUB_OUTPUT
-        shell: bash
-
-      - name: Build Electrobun app for macOS (stable)
+      - name: Dispatch public release workflow
         env:
-          VELODECK_RELEASE_BASE_URL: https://github.com/${{ github.repository }}/releases/latest/download
+          GH_TOKEN: ${{ secrets.VELODECK_PUBLIC_RELEASE_REPO_TOKEN }}
         run: |
-          echo "Building version ${{ steps.vars.outputs.version }} (${{ steps.vars.outputs.commit_hash }})"
-          bun run build:mac:stable
-
-      - name: Verify generated artifacts
-        run: |
-          if [ ! -d artifacts ]; then
-            echo "artifacts directory is missing"
+          if [ -z "${GH_TOKEN}" ]; then
+            echo "VELODECK_PUBLIC_RELEASE_REPO_TOKEN is not configured"
             exit 1
           fi
 
-          if [ -z "$(find artifacts -maxdepth 1 -type f)" ]; then
-            echo "no release artifacts found in artifacts/"
-            exit 1
-          fi
+          DISPATCH_FILE="$(mktemp)"
+          jq -n \
+            --arg event_type "velodeck-release" \
+            --arg ref "${{ steps.release.outputs.ref }}" \
+            --arg tag "${{ steps.release.outputs.tag }}" \
+            --arg version "${{ steps.release.outputs.version }}" \
+            --arg commit_sha "${{ steps.release.outputs.commit_sha }}" \
+            --arg source_repository "${{ steps.release.outputs.source_repository }}" \
+            '{
+              event_type: $event_type,
+              client_payload: {
+                ref: $ref,
+                tag: $tag,
+                version: $version,
+                commit_sha: $commit_sha,
+                source_repository: $source_repository
+              }
+            }' > "${DISPATCH_FILE}"
 
-          echo "Generated artifacts:"
-          ls -la artifacts
-
-      - name: Ensure GitHub Release Exists
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          TAG="${{ steps.vars.outputs.tag }}"
-
-          if gh release view "${TAG}" >/dev/null 2>&1; then
-            exit 0
-          fi
-
-          BODY_FILE="$(mktemp)"
-          cat <<EOF > "${BODY_FILE}"
-          **Full Changelog**: https://github.com/${{ github.repository }}/compare/${{ steps.prev_tag.outputs.previous_tag }}...${TAG}
-
-          **Commit SHA:** ${{ steps.vars.outputs.commit_hash }}
-          EOF
-
-          gh release create "${TAG}" \
-            --title "Release ${TAG}" \
-            --notes-file "${BODY_FILE}"
+          gh api \
+            --method POST \
+            "/repos/${{ steps.release.outputs.target_repository }}/dispatches" \
+            --input "${DISPATCH_FILE}"
         shell: bash
-
-      - name: Upload Electrobun artifacts to Release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh release upload "${{ steps.vars.outputs.tag }}" artifacts/* --clobber

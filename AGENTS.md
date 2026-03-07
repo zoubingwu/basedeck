@@ -17,6 +17,14 @@
 - Log file: `~/.velodeck/velodeck.log`
 - Agent project MCP config: `~/.velodeck/.codex/config.toml`
 
+## Release Topology
+
+- Source repository: `zoubingwu/velodeck` (intended private source of truth)
+- Public artifact repository: `zoubingwu/velodeck-releases`
+- Source release trigger: `.github/workflows/publish.yml` dispatches the public repo on `v*` tags by commit SHA
+- Public release build: companion repo workflow `.github/workflows/release.yml` checks out the source repo and publishes GitHub Releases
+- Stable updater URL: `VELODECK_RELEASE_BASE_URL` should resolve to the public repo `releases/latest/download` endpoint
+
 ## RPC and Events
 
 - Bun RPC handlers: `src/bun/rpc.ts` (typed by `AppRPCSchema`)
