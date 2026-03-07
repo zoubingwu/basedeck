@@ -85,6 +85,7 @@
 - `src/mainview/main.tsx`: renderer entrypoint
 - `src/mainview/bridge/index.ts`: typed Electrobun RPC client (`api`) + typed event subscription (`onEvent`)
 - `src/mainview/lib/agent-session.ts`: renderer agent event parsing helpers for assistant messages, SQL tool calls, and stderr normalization
+- `src/mainview/components/TitleBar.tsx`: renderer custom window title bar with Electrobun drag region and double-click maximize toggle
 - `src/mainview/components/MainDataView.tsx`: renderer main workspace shell with explorer, VSCode-like tab strip, tab content router, and AI sidebar split layout
 - `src/mainview/components/AIPanel.tsx`: store-backed AI chat panel with inline SQL approval controls and SQL snapshot links
 - `src/mainview/components/WorkspaceTabStrip.tsx`: center-pane tab strip for entity tabs and SQL snapshot tabs
