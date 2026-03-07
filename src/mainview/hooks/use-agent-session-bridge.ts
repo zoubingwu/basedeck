@@ -2,9 +2,9 @@ import { useEffect } from "react";
 import { onEvent } from "@/bridge";
 import {
   extractAssistantMessage,
+  extractConversationHandle,
   extractSQLToolCallUpdate,
-  extractThreadId,
-  extractUserFacingError,
+  extractUserFacingLog,
 } from "@/lib/agent-session";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 
@@ -19,7 +19,9 @@ export function useAgentSessionBridge(): void {
   const resolveSQLToolCallApproval = useWorkspaceStore(
     (state) => state.resolveSQLToolCallApproval,
   );
-  const setAgentThreadId = useWorkspaceStore((state) => state.setAgentThreadId);
+  const setAgentConversation = useWorkspaceStore(
+    (state) => state.setAgentConversation,
+  );
   const upsertSQLToolCallCompleted = useWorkspaceStore(
     (state) => state.upsertSQLToolCallCompleted,
   );
@@ -29,12 +31,12 @@ export function useAgentSessionBridge(): void {
 
   useEffect(() => {
     const cleanupEvent = onEvent("agent:run:event", (eventPayload) => {
-      const threadId = extractThreadId(eventPayload.parsed);
-      if (threadId) {
-        setAgentThreadId(threadId);
+      const conversation = extractConversationHandle(eventPayload.event);
+      if (conversation) {
+        setAgentConversation(conversation);
       }
 
-      const assistantMessage = extractAssistantMessage(eventPayload.parsed);
+      const assistantMessage = extractAssistantMessage(eventPayload.event);
       if (assistantMessage) {
         appendChatMessage({
           id: `assistant:${eventPayload.runId}:${assistantMessage.itemId}`,
@@ -45,7 +47,7 @@ export function useAgentSessionBridge(): void {
         return;
       }
 
-      const sqlToolCall = extractSQLToolCallUpdate(eventPayload.parsed);
+      const sqlToolCall = extractSQLToolCallUpdate(eventPayload.event);
       if (sqlToolCall) {
         if (sqlToolCall.status === "running") {
           upsertSQLToolCallStarted({
@@ -71,17 +73,10 @@ export function useAgentSessionBridge(): void {
         return;
       }
 
-      if (eventPayload.source === "stderr") {
-        const message = extractUserFacingError(
-          eventPayload.raw,
-          eventPayload.parsed,
-        );
-        if (!message) {
-          return;
-        }
-
+      const message = extractUserFacingLog(eventPayload.event);
+      if (message) {
         appendChatMessage({
-          id: `stderr:${eventPayload.runId}:${eventPayload.raw}`,
+          id: `log:${eventPayload.runId}:${message}`,
           kind: "error",
           content: message,
           runId: eventPayload.runId,
@@ -92,11 +87,8 @@ export function useAgentSessionBridge(): void {
     const cleanupStatus = onEvent("agent:run:status", (statusPayload) => {
       if (statusPayload.status === "failed") {
         const error = statusPayload.error || "";
-        if (
-          /resume|session|thread/i.test(error) &&
-          /not found|unknown|invalid|no such/i.test(error)
-        ) {
-          setAgentThreadId("");
+        if (statusPayload.clearConversation) {
+          setAgentConversation(null);
         }
 
         appendChatMessage({
@@ -143,7 +135,7 @@ export function useAgentSessionBridge(): void {
     attachApprovalToSQLToolCall,
     finishAgentRun,
     resolveSQLToolCallApproval,
-    setAgentThreadId,
+    setAgentConversation,
     upsertSQLToolCallCompleted,
     upsertSQLToolCallStarted,
   ]);

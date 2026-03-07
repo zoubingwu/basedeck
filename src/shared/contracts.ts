@@ -12,6 +12,7 @@ export const DEFAULT_WINDOW_HEIGHT = 768;
 export const DEFAULT_WINDOW_X = -1;
 export const DEFAULT_WINDOW_Y = -1;
 export const DEFAULT_REQUIRE_AUTH_ON_CONNECT = true;
+export const DEFAULT_AGENT_PROVIDER = "codex";
 
 export type ConnectorKind = string;
 export type ConnectorCategory = "sql" | "analytics" | "nosql" | "file";
@@ -45,6 +46,46 @@ export interface WindowSettings {
 
 export interface SecuritySettings {
   requireAuthOnConnect: boolean;
+}
+
+export type AgentProvider = "codex" | "claude";
+
+export const MCP_TOOL_NAMES = {
+  connectionInfo: "velodeck_connection_info",
+  namespaceList: "velodeck_namespace_list",
+  entityList: "velodeck_entity_list",
+  entitySchemaGet: "velodeck_entity_schema_get",
+  entityRead: "velodeck_entity_read",
+  sqlExecute: "velodeck_sql_execute",
+} as const;
+
+export type MCPToolName = (typeof MCP_TOOL_NAMES)[keyof typeof MCP_TOOL_NAMES];
+
+const MCP_TOOL_NAME_SET = new Set<MCPToolName>(Object.values(MCP_TOOL_NAMES));
+
+export function normalizeAgentToolName(toolName: string): string {
+  const trimmed = toolName.trim();
+  if (!trimmed) {
+    return "";
+  }
+
+  if (!trimmed.startsWith("mcp__")) {
+    return trimmed;
+  }
+
+  const parts = trimmed.split("__");
+  return parts.at(-1)?.trim() || trimmed;
+}
+
+export function normalizeMCPToolName(toolName: string): MCPToolName | "" {
+  const normalized = normalizeAgentToolName(toolName);
+  return MCP_TOOL_NAME_SET.has(normalized as MCPToolName)
+    ? (normalized as MCPToolName)
+    : "";
+}
+
+export interface AgentSettings {
+  provider: AgentProvider;
 }
 
 export interface ConnectorFormFieldOption {
@@ -209,6 +250,7 @@ export interface ConfigData {
   appearance?: ThemeSettings;
   window?: WindowSettings;
   security?: SecuritySettings;
+  agent?: AgentSettings;
 }
 
 export interface DescriptionTarget {
@@ -237,7 +279,7 @@ export interface AppRpcError {
 export interface StartAgentRunInput {
   prompt: string;
   activeEntity?: DataEntityRef;
-  threadId?: string;
+  conversation?: AgentConversationHandle;
 }
 
 export interface StartAgentRunOutput {
@@ -251,6 +293,49 @@ export interface CancelAgentRunInput {
 export type AgentSQLClassification = "read" | "write";
 
 export type AgentSQLApprovalDecision = "approved" | "rejected";
+
+export interface AgentConversationHandle {
+  provider: AgentProvider;
+  sessionId: string;
+}
+
+export interface AgentToolOutput {
+  structuredContent?: Record<string, unknown>;
+  contentText?: string;
+}
+
+export type AgentRunEvent =
+  | {
+      kind: "conversation.started";
+      conversation: AgentConversationHandle;
+    }
+  | {
+      kind: "message.completed";
+      itemId: string;
+      role: "assistant";
+      text: string;
+    }
+  | {
+      kind: "tool.started";
+      itemId: string;
+      toolName: string;
+      input?: Record<string, unknown>;
+    }
+  | {
+      kind: "tool.completed";
+      itemId: string;
+      toolName: string;
+      status: "completed" | "failed";
+      input?: Record<string, unknown>;
+      output?: AgentToolOutput;
+      error?: string;
+    }
+  | {
+      kind: "log";
+      level: "info" | "warn" | "error";
+      text: string;
+      userFacing: boolean;
+    };
 
 export function makeAgentSQLToolCallId(
   runId: string,
@@ -286,9 +371,8 @@ export type AgentRunEventSource = "stdout" | "stderr";
 
 export interface AgentRunEventPayload {
   runId: string;
-  source: AgentRunEventSource;
-  raw: string;
-  parsed?: unknown;
+  provider: AgentProvider;
+  event: AgentRunEvent;
 }
 
 export type AgentRunStatus = "started" | "completed" | "failed" | "cancelled";
@@ -299,6 +383,7 @@ export interface AgentRunStatusPayload {
   exitCode?: number | null;
   signalCode?: number | null;
   error?: string;
+  clearConversation?: boolean;
 }
 
 export interface AppUpdateInfo {
@@ -364,6 +449,12 @@ export const securitySettingsSchema = z.object({
   requireAuthOnConnect: z.boolean(),
 });
 
+export const agentProviderSchema = z.enum(["codex", "claude"]);
+
+export const agentSettingsSchema = z.object({
+  provider: agentProviderSchema.default(DEFAULT_AGENT_PROVIDER),
+});
+
 const baseConnectionSchema = z.object({
   id: z.string().optional(),
   name: z.string().optional(),
@@ -426,7 +517,12 @@ export const extractMetadataSchema = z.object({
 export const startAgentRunSchema = z.object({
   prompt: z.string().min(1),
   activeEntity: dataEntityRefSchema.optional(),
-  threadId: z.string().min(1).optional(),
+  conversation: z
+    .object({
+      provider: agentProviderSchema,
+      sessionId: z.string().min(1),
+    })
+    .optional(),
 });
 
 export const cancelAgentRunSchema = z.object({

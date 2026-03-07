@@ -1,5 +1,4 @@
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   type AgentSQLApprovalDecision,
@@ -41,10 +40,6 @@ export const VELODECK_MCP_BEARER_ENV = "VELODECK_MCP_BEARER";
 
 const MCP_PATH = "/mcp";
 const MCP_PROTOCOL_VERSION = "2025-06-18";
-const MANAGED_BLOCK_START = "# VELODECK_MANAGED_MCP_START";
-const MANAGED_BLOCK_END = "# VELODECK_MANAGED_MCP_END";
-const MANAGED_BLOCK_RE =
-  /\n?# VELODECK_MANAGED_MCP_START[\s\S]*?# VELODECK_MANAGED_MCP_END\n?/g;
 const MCP_CACHE_TTL_MS = 30_000;
 const ENTITY_READ_DEFAULT_LIMIT = 100;
 const ENTITY_READ_MAX_LIMIT = 500;
@@ -201,40 +196,6 @@ export class AgentMCPService {
       decision: input.decision,
       reason,
     });
-  }
-
-  upsertManagedProjectConfig(projectDir: string): void {
-    const codexDir = join(projectDir, ".codex");
-    mkdirSync(codexDir, { recursive: true, mode: 0o750 });
-
-    const configPath = join(codexDir, "config.toml");
-    const current = existsSync(configPath)
-      ? readFileSync(configPath, "utf8")
-      : "";
-
-    const withoutManaged = current.replace(MANAGED_BLOCK_RE, "").trimEnd();
-    const managedBlock = this.buildManagedConfigBlock();
-    const next = withoutManaged
-      ? `${withoutManaged}\n\n${managedBlock}\n`
-      : `${managedBlock}\n`;
-
-    if (next === current) {
-      return;
-    }
-
-    writeFileSync(configPath, next, { mode: 0o600 });
-  }
-
-  private buildManagedConfigBlock(): string {
-    return [
-      MANAGED_BLOCK_START,
-      `[mcp_servers.${VELODECK_MCP_SERVER_NAME}]`,
-      `url = "${this.getMCPURL()}"`,
-      `bearer_token_env_var = "${VELODECK_MCP_BEARER_ENV}"`,
-      "required = true",
-      "enabled = true",
-      MANAGED_BLOCK_END,
-    ].join("\n");
   }
 
   private ensureServer(): void {

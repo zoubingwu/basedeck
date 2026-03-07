@@ -1,4 +1,11 @@
-import type { AgentSQLClassification, SQLResult } from "@shared/contracts";
+import type {
+  AgentConversationHandle,
+  AgentRunEvent,
+  AgentSQLClassification,
+  AgentToolOutput,
+  SQLResult,
+} from "@shared/contracts";
+import { MCP_TOOL_NAMES, normalizeMCPToolName } from "@shared/contracts";
 
 type RecordValue = Record<string, unknown>;
 
@@ -24,35 +31,12 @@ function asString(input: unknown): string {
   return typeof input === "string" ? input.trim() : "";
 }
 
-function readContentText(result: RecordValue | null): string {
-  if (!result) {
-    return "";
-  }
-
-  const content = result.content;
-  if (!Array.isArray(content)) {
-    return "";
-  }
-
-  const parts = content
-    .map((entry) => asRecord(entry))
-    .filter((entry): entry is RecordValue => Boolean(entry))
-    .map((entry) => asString(entry.text))
-    .filter(Boolean);
-
-  return parts.join("\n").trim();
-}
-
-function extractStructuredResult(result: RecordValue | null): {
+function extractStructuredResult(output?: AgentToolOutput): {
   classification?: AgentSQLClassification;
   result?: SQLResult;
   error?: string;
 } {
-  if (!result) {
-    return {};
-  }
-
-  const structured = asRecord(result.structured_content);
+  const structured = asRecord(output?.structuredContent);
   if (structured) {
     const classification = asString(structured.classification);
     const sqlResult = asRecord(structured.result);
@@ -65,7 +49,7 @@ function extractStructuredResult(result: RecordValue | null): {
     };
   }
 
-  const text = readContentText(result);
+  const text = output?.contentText?.trim() || "";
   if (!text) {
     return {};
   }
@@ -75,6 +59,7 @@ function extractStructuredResult(result: RecordValue | null): {
       classification?: AgentSQLClassification;
       result?: SQLResult;
     };
+
     return {
       classification: parsed.classification,
       result: parsed.result,
@@ -86,7 +71,9 @@ function extractStructuredResult(result: RecordValue | null): {
   }
 }
 
-function findScope(argumentsRecord: RecordValue | null): string | undefined {
+function findScope(
+  argumentsRecord?: Record<string, unknown>,
+): string | undefined {
   if (!argumentsRecord) {
     return undefined;
   }
@@ -102,78 +89,40 @@ function findScope(argumentsRecord: RecordValue | null): string | undefined {
   return undefined;
 }
 
-export function stripAnsi(input: string): string {
-  return input.replace(/\u001b\[[0-9;]*m/g, "").replace(/\r/g, "");
-}
-
-export function extractThreadId(parsed: unknown): string {
-  const payload = asRecord(parsed);
-  if (!payload || payload.type !== "thread.started") {
-    return "";
+export function extractConversationHandle(
+  event: AgentRunEvent,
+): AgentConversationHandle | null {
+  if (event.kind !== "conversation.started") {
+    return null;
   }
 
-  return asString(payload.thread_id);
+  return event.conversation;
 }
 
-export function extractAssistantMessage(parsed: unknown): {
+export function extractAssistantMessage(event: AgentRunEvent): {
   itemId: string;
   content: string;
 } | null {
-  const payload = asRecord(parsed);
-  if (!payload || payload.type !== "item.completed") {
+  if (event.kind !== "message.completed" || event.role !== "assistant") {
     return null;
   }
 
-  const item = asRecord(payload.item);
-  if (!item || item.type !== "agent_message") {
-    return null;
-  }
-
-  const content = asString(item.text);
-  const itemId = asString(item.id);
-
-  if (!content || !itemId) {
+  if (!event.itemId || !event.text.trim()) {
     return null;
   }
 
   return {
-    itemId,
-    content,
+    itemId: event.itemId,
+    content: event.text,
   };
 }
 
-export function extractUserFacingError(raw: string, parsed: unknown): string {
-  const payload = asRecord(parsed);
-  const errorNode = payload ? asRecord(payload.error) : null;
-  if (errorNode) {
-    const message = asString(errorNode.message);
-    if (message) {
-      return stripAnsi(message);
-    }
-  }
-
-  const directMessage = payload ? asString(payload.message) : "";
-  if (directMessage) {
-    return stripAnsi(directMessage);
-  }
-
-  const clean = stripAnsi(raw).trim();
-  if (!clean) {
+export function extractUserFacingLog(event: AgentRunEvent): string {
+  if (event.kind !== "log" || !event.userFacing) {
     return "";
   }
 
-  if (
-    /^Usage:/i.test(clean) ||
-    /^For more information/i.test(clean) ||
-    /^tip:/i.test(clean)
-  ) {
-    return "";
-  }
-
-  return clean
-    .replace(/^\[[^\]]+\]\s*/g, "")
-    .replace(/\b(ERROR|WARN|INFO)\b[: ]*/gi, "")
-    .trim();
+  return event.text.trim();
 }
 
 export function inferSQLClassification(sql: string): AgentSQLClassification {
@@ -195,60 +144,44 @@ export function inferSQLClassification(sql: string): AgentSQLClassification {
 }
 
 export function extractSQLToolCallUpdate(
-  parsed: unknown,
+  event: AgentRunEvent,
 ): SQLToolCallUpdate | null {
-  const payload = asRecord(parsed);
-  if (!payload) {
+  const toolName = normalizeMCPToolName(
+    event.kind === "tool.started" || event.kind === "tool.completed"
+      ? event.toolName
+      : "",
+  );
+  if (
+    (event.kind !== "tool.started" && event.kind !== "tool.completed") ||
+    toolName !== MCP_TOOL_NAMES.sqlExecute
+  ) {
     return null;
   }
 
-  const payloadType = asString(payload.type);
-  if (payloadType !== "item.started" && payloadType !== "item.completed") {
+  const sql = asString(event.input?.query);
+  if (!event.itemId || !sql) {
     return null;
   }
 
-  const item = asRecord(payload.item);
-  if (!item || item.type !== "mcp_tool_call") {
-    return null;
-  }
-
-  if (asString(item.tool) !== "velodeck_sql_execute") {
-    return null;
-  }
-
-  const itemId = asString(item.id);
-  const args = asRecord(item.arguments);
-  const sql = asString(args?.query);
-  if (!itemId || !sql) {
-    return null;
-  }
-
-  if (payloadType === "item.started") {
+  if (event.kind === "tool.started") {
     return {
-      itemId,
+      itemId: event.itemId,
       sql,
-      scope: findScope(args),
+      scope: findScope(event.input),
       classification: inferSQLClassification(sql),
       status: "running",
     };
   }
 
-  const resultNode = asRecord(item.result);
-  const outcome = extractStructuredResult(resultNode);
-  const itemError = asRecord(item.error);
-  const errorMessage =
-    asString(itemError?.message) ||
-    outcome.error ||
-    readContentText(resultNode);
-  const itemStatus = asString(item.status);
+  const outcome = extractStructuredResult(event.output);
 
   return {
-    itemId,
+    itemId: event.itemId,
     sql,
-    scope: findScope(args),
+    scope: findScope(event.input),
     classification: outcome.classification || inferSQLClassification(sql),
-    status: itemStatus === "completed" ? "completed" : "failed",
+    status: event.status,
     result: outcome.result,
-    error: itemStatus === "completed" ? undefined : errorMessage,
+    error: event.error || outcome.error,
   };
 }

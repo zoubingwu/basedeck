@@ -222,7 +222,9 @@ export const AIPanel = ({ opened, selectedEntity }: AIPanelProps) => {
   const toolCallsById = useWorkspaceStore(
     (state) => state.agentSession.toolCallsById,
   );
-  const threadId = useWorkspaceStore((state) => state.agentSession.threadId);
+  const conversation = useWorkspaceStore(
+    (state) => state.agentSession.conversation,
+  );
   const currentRunId = useWorkspaceStore(
     (state) => state.agentSession.currentRunId,
   );
@@ -376,7 +378,7 @@ export const AIPanel = ({ opened, selectedEntity }: AIPanelProps) => {
       const { runId } = await api.agent.startRun({
         prompt,
         activeEntity: selectedEntity || undefined,
-        threadId: threadId || undefined,
+        conversation: conversation || undefined,
       });
       setAgentCurrentRun(runId);
     } catch (error) {

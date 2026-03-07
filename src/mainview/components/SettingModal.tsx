@@ -1,3 +1,4 @@
+import type { AgentProvider } from "@shared/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { memo, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -29,6 +30,7 @@ import {
 } from "@/components/ui/select";
 import { TooltipTrigger } from "@/components/ui/tooltip";
 import { capitalize } from "@/lib/utils";
+import { useWorkspaceStore } from "@/stores/workspace-store";
 
 interface SettingsModalProps {
   children: React.ReactNode;
@@ -37,8 +39,22 @@ interface SettingsModalProps {
 function SettingsModal({ children }: SettingsModalProps) {
   const { baseTheme, mode, setBaseTheme, setMode } = useTheme();
   const [open, setOpen] = useState(false);
+  const [agentProvider, setAgentProvider] = useState<AgentProvider>("codex");
   const [requireAuthOnConnect, setRequireAuthOnConnect] = useState(true);
+  const [isSavingAgent, setIsSavingAgent] = useState(false);
   const [isSavingSecurity, setIsSavingSecurity] = useState(false);
+  const clearAgentSession = useWorkspaceStore(
+    (state) => state.clearAgentSession,
+  );
+  const isAgentRunning = useWorkspaceStore(
+    (state) => state.agentSession.isRunning,
+  );
+
+  const { data: agentSettings } = useQuery({
+    queryKey: ["agentSettings"],
+    queryFn: () => api.settings.getAgentSettings(),
+    refetchOnWindowFocus: false,
+  });
 
   const { data: securitySettings } = useQuery({
     queryKey: ["securitySettings"],
@@ -59,12 +75,43 @@ function SettingsModal({ children }: SettingsModalProps) {
     setRequireAuthOnConnect(securitySettings.requireAuthOnConnect);
   }, [securitySettings]);
 
+  useEffect(() => {
+    if (!agentSettings) {
+      return;
+    }
+    setAgentProvider(agentSettings.provider);
+  }, [agentSettings]);
+
   const handleBaseThemeChange = (newBaseTheme: string) => {
     setBaseTheme(newBaseTheme);
   };
 
   const handleModeChange = (newMode: ThemeMode) => {
     setMode(newMode);
+  };
+
+  const handleAgentProviderChange = async (nextValue: AgentProvider) => {
+    if (nextValue === agentProvider) {
+      return;
+    }
+
+    const previousValue = agentProvider;
+    setAgentProvider(nextValue);
+    setIsSavingAgent(true);
+    try {
+      await api.settings.saveAgentSettings({
+        settings: { provider: nextValue },
+      });
+      clearAgentSession();
+    } catch (error) {
+      setAgentProvider(previousValue);
+      toast.error("Failed to save agent settings", {
+        description:
+          error instanceof Error ? error.message : "Please try again.",
+      });
+    } finally {
+      setIsSavingAgent(false);
+    }
   };
 
   const handleRequireAuthOnConnectChange = async (nextValue: boolean) => {
@@ -160,6 +207,40 @@ function SettingsModal({ children }: SettingsModalProps) {
               ))}
             </SelectContent>
           </Select>
+        </fieldset>
+
+        <fieldset
+          data-testid="settings-modal-agent-field"
+          className="grid grid-cols-4 items-start gap-4"
+        >
+          <Label htmlFor="agent-provider" className="text-right pt-2">
+            Agent
+          </Label>
+          <div className="col-span-3 space-y-2">
+            <Select
+              value={agentProvider}
+              onValueChange={(value) =>
+                void handleAgentProviderChange(value as AgentProvider)
+              }
+              disabled={isSavingAgent || isAgentRunning}
+            >
+              <SelectTrigger
+                data-testid="settings-modal-agent-select"
+                className="shadow-none font-medium"
+                id="agent-provider"
+              >
+                <SelectValue placeholder="Select an agent provider" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="codex">Codex CLI</SelectItem>
+                <SelectItem value="claude">Claude Code</SelectItem>
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              Changing the provider starts a fresh AI conversation.
+              {isAgentRunning ? " Stop the current run before switching." : ""}
+            </p>
+          </div>
         </fieldset>
 
         <fieldset

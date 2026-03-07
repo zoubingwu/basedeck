@@ -1,0 +1,226 @@
+import { describe, expect, it } from "bun:test";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { type AgentRunEvent, MCP_TOOL_NAMES } from "../../../shared/contracts";
+import type { AgentProviderEventParser } from "../agent-provider-adapter";
+
+const testHome = mkdtempSync(join(tmpdir(), "velodeck-agent-parser-"));
+process.env.HOME = testHome;
+process.env.USERPROFILE = testHome;
+
+function parseFixture(
+  parser: AgentProviderEventParser,
+  fixturePath: string,
+): AgentRunEvent[] {
+  const content = readFileSync(new URL(fixturePath, import.meta.url), "utf8");
+  const events: AgentRunEvent[] = [];
+
+  for (const rawLine of content.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) {
+      continue;
+    }
+
+    events.push(...parser.parseLine("stdout", line));
+  }
+
+  events.push(...parser.flush());
+  return events;
+}
+
+async function loadAdapters(): Promise<{
+  ClaudeProviderAdapter: typeof import("./claude-provider-adapter").ClaudeProviderAdapter;
+  CodexProviderAdapter: typeof import("./codex-provider-adapter").CodexProviderAdapter;
+}> {
+  const claudeModule = await import("./claude-provider-adapter");
+  const codexModule = await import("./codex-provider-adapter");
+
+  return {
+    ClaudeProviderAdapter: claudeModule.ClaudeProviderAdapter,
+    CodexProviderAdapter: codexModule.CodexProviderAdapter,
+  };
+}
+
+describe("agent provider parser fixtures", () => {
+  it("builds Claude mcp config with the expected wrapper object", async () => {
+    const { ClaudeProviderAdapter } = await loadAdapters();
+    const launch = new ClaudeProviderAdapter().prepareRun({
+      prompt: "say hi",
+      conversation: null,
+      configDir: testHome,
+      mcpURL: "http://127.0.0.1:54159/mcp",
+    });
+    const configArgIndex = launch.args.indexOf("--mcp-config");
+
+    expect(configArgIndex).toBeGreaterThanOrEqual(0);
+    expect(JSON.parse(launch.args[configArgIndex + 1] as string)).toEqual({
+      mcpServers: {
+        velodeck_sql: {
+          type: "http",
+          url: "http://127.0.0.1:54159/mcp",
+          headers: {
+            Authorization: "Bearer ${VELODECK_MCP_BEARER}",
+          },
+        },
+      },
+    });
+
+    const allowedToolsIndex = launch.args.indexOf("--allowedTools");
+    expect(allowedToolsIndex).toBeGreaterThanOrEqual(0);
+    expect(launch.args[allowedToolsIndex + 1]).toBe(
+      [
+        "mcp__velodeck_sql__velodeck_connection_info",
+        "mcp__velodeck_sql__velodeck_namespace_list",
+        "mcp__velodeck_sql__velodeck_entity_list",
+        "mcp__velodeck_sql__velodeck_entity_schema_get",
+        "mcp__velodeck_sql__velodeck_entity_read",
+        "mcp__velodeck_sql__velodeck_sql_execute",
+      ].join(","),
+    );
+  });
+
+  it("normalizes the Claude stream-json fixture", async () => {
+    const { ClaudeProviderAdapter } = await loadAdapters();
+    const events = parseFixture(
+      new ClaudeProviderAdapter().createEventParser(),
+      "./claude-provider-adapter.fixture.jsonl",
+    );
+
+    expect(events).toHaveLength(4);
+    expect(events).toEqual([
+      {
+        kind: "conversation.started",
+        conversation: {
+          provider: "claude",
+          sessionId: "a84dcc99-4360-443d-9adf-5afdc71a2a6e",
+        },
+      },
+      {
+        kind: "tool.started",
+        itemId: "call_WydkZifFVU6LopOhQj8TXlQ0",
+        toolName: "Bash",
+        input: {
+          command: 'wc -l "/Users/zou/workspace/velodeck/README.md"',
+          description: "Count lines in project README",
+          timeout: 120000,
+        },
+      },
+      {
+        kind: "tool.completed",
+        itemId: "call_WydkZifFVU6LopOhQj8TXlQ0",
+        toolName: "Bash",
+        status: "completed",
+        input: {
+          command: 'wc -l "/Users/zou/workspace/velodeck/README.md"',
+          description: "Count lines in project README",
+          timeout: 120000,
+        },
+        output: {
+          structuredContent: undefined,
+          contentText: "93 /Users/zou/workspace/velodeck/README.md",
+        },
+        error: undefined,
+      },
+      {
+        kind: "message.completed",
+        itemId: "msg_474cc6ca04d4489889105a9c",
+        role: "assistant",
+        text: "哥，`README.md` 共 **93 行**。",
+      },
+    ]);
+  });
+
+  it("canonicalizes Claude MCP tool names before emitting events", async () => {
+    const { ClaudeProviderAdapter } = await loadAdapters();
+    const parser = new ClaudeProviderAdapter().createEventParser();
+    const events = parser.parseLine(
+      "stdout",
+      JSON.stringify({
+        type: "assistant",
+        session_id: "session_test_1",
+        message: {
+          id: "msg_tool_1",
+          type: "message",
+          role: "assistant",
+          content: [
+            {
+              type: "tool_use",
+              id: "call_tool_1",
+              name: "mcp__velodeck_sql__velodeck_sql_execute",
+              input: {
+                query: "SELECT 1",
+              },
+            },
+          ],
+        },
+      }),
+    );
+
+    expect(events).toEqual([
+      {
+        kind: "tool.started",
+        itemId: "call_tool_1",
+        toolName: MCP_TOOL_NAMES.sqlExecute,
+        input: {
+          query: "SELECT 1",
+        },
+      },
+    ]);
+  });
+
+  it("normalizes the Codex json fixture", async () => {
+    const { CodexProviderAdapter } = await loadAdapters();
+    const events = parseFixture(
+      new CodexProviderAdapter().createEventParser(),
+      "./codex-provider-adapter.fixture.jsonl",
+    );
+
+    expect(events).toHaveLength(4);
+    expect(events).toEqual([
+      {
+        kind: "conversation.started",
+        conversation: {
+          provider: "codex",
+          sessionId: "thread_test_123",
+        },
+      },
+      {
+        kind: "tool.started",
+        itemId: "tool_sql_1",
+        toolName: "velodeck_sql_execute",
+        input: {
+          query: "SELECT 1",
+          namespace: "app",
+        },
+      },
+      {
+        kind: "tool.completed",
+        itemId: "tool_sql_1",
+        toolName: "velodeck_sql_execute",
+        status: "completed",
+        input: {
+          query: "SELECT 1",
+          namespace: "app",
+        },
+        output: {
+          structuredContent: {
+            classification: "read",
+            result: {
+              columns: ["value"],
+              rows: [{ value: 1 }],
+            },
+          },
+          contentText: "SELECT 1 returned one row.",
+        },
+        error: undefined,
+      },
+      {
+        kind: "message.completed",
+        itemId: "msg_test_1",
+        role: "assistant",
+        text: "SELECT 1 returned one row.",
+      },
+    ]);
+  });
+});

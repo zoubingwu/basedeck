@@ -3,9 +3,11 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import {
+  type AgentSettings,
   CONFIG_DIR_NAME,
   CONFIG_FILE_NAME,
   type ConfigData,
+  DEFAULT_AGENT_PROVIDER,
   DEFAULT_BASE_THEME,
   DEFAULT_REQUIRE_AUTH_ON_CONNECT,
   DEFAULT_THEME_MODE,
@@ -40,6 +42,9 @@ function getDefaultConfig(): ConfigData {
     },
     security: {
       requireAuthOnConnect: DEFAULT_REQUIRE_AUTH_ON_CONNECT,
+    },
+    agent: {
+      provider: DEFAULT_AGENT_PROVIDER,
     },
   };
 }
@@ -111,6 +116,16 @@ export class ConfigService {
     ) {
       this.config.security = {
         requireAuthOnConnect: loaded.security.requireAuthOnConnect,
+      };
+    }
+
+    if (
+      loaded.agent &&
+      typeof loaded.agent === "object" &&
+      (loaded.agent.provider === "codex" || loaded.agent.provider === "claude")
+    ) {
+      this.config.agent = {
+        provider: loaded.agent.provider,
       };
     }
   }
@@ -230,6 +245,17 @@ export class ConfigService {
 
   saveSecuritySettings(settings: SecuritySettings): void {
     this.config.security = settings;
+    this.save();
+  }
+
+  getAgentSettings(): AgentSettings {
+    return {
+      provider: this.config.agent?.provider || DEFAULT_AGENT_PROVIDER,
+    };
+  }
+
+  saveAgentSettings(settings: AgentSettings): void {
+    this.config.agent = settings;
     this.save();
   }
 }

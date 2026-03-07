@@ -2,6 +2,7 @@ import { BrowserView } from "electrobun/bun";
 import {
   APP_EVENTS,
   type AppRpcError,
+  agentSettingsSchema,
   type ConnectionProfile,
   cancelAgentRunSchema,
   connectionProfileSchema,
@@ -51,6 +52,7 @@ export const agentService = new AgentService(
   agentMCPService,
   sessionService,
   connectorService,
+  configService,
 );
 export const updaterService = new UpdaterService(events);
 updaterService.initializeStatusForwarding();
@@ -395,6 +397,20 @@ export function createBunRPC(windowController: WindowController) {
           }
         },
 
+        async getAgentSettings(_payload: unknown) {
+          return configService.getAgentSettings();
+        },
+
+        async saveAgentSettings(payload: unknown): Promise<void> {
+          try {
+            const input = asRecord(payload);
+            const settings = agentSettingsSchema.parse(input.settings);
+            configService.saveAgentSettings(settings);
+          } catch (error) {
+            throw toRpcError(error, "SAVE_AGENT_SETTINGS_FAILED");
+          }
+        },
+
         async getAppUpdateLocalInfo(_payload: unknown) {
           try {
             return await updaterService.getLocalInfo();
@@ -485,7 +501,7 @@ export function createBunRPC(windowController: WindowController) {
             const runId = await agentService.startRun(
               input.prompt,
               input.activeEntity,
-              input.threadId,
+              input.conversation,
             );
             return { runId };
           } catch (error) {

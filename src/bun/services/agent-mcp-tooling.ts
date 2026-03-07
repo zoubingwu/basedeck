@@ -1,13 +1,9 @@
-import type { AgentSQLClassification } from "../../shared/contracts";
+import {
+  type AgentSQLClassification,
+  MCP_TOOL_NAMES,
+} from "../../shared/contracts";
 
-export const MCP_TOOL_NAMES = {
-  connectionInfo: "velodeck_connection_info",
-  namespaceList: "velodeck_namespace_list",
-  entityList: "velodeck_entity_list",
-  entitySchemaGet: "velodeck_entity_schema_get",
-  entityRead: "velodeck_entity_read",
-  sqlExecute: "velodeck_sql_execute",
-} as const;
+export { MCP_TOOL_NAMES } from "../../shared/contracts";
 
 type TerminologyTerm = {
   singular: string;
@@ -230,8 +226,8 @@ function buildObjectArgProperties(
   return Object.fromEntries(entries);
 }
 
-function buildRequiredAnyOf(keys: string[]): Array<{ required: string[] }> {
-  return keys.map((key) => ({ required: [key] }));
+function buildPrimaryRequired(primaryKey: string): string[] {
+  return [primaryKey];
 }
 
 function renderScopeHint(terminology: MCPConnectionTerminology): string {
@@ -288,7 +284,7 @@ export function getMCPToolDefinitions(
             terminology,
           )}`,
         ),
-        anyOf: buildRequiredAnyOf(scopeKeys),
+        required: buildPrimaryRequired(terminology.scope.primaryParam),
       },
     },
     {
@@ -305,7 +301,7 @@ export function getMCPToolDefinitions(
             terminology.item.singular,
           )} reference object with connectorKind/entityType/name and optional namespace/nodeId.`,
         ),
-        anyOf: buildRequiredAnyOf(itemKeys),
+        required: buildPrimaryRequired(terminology.item.primaryParam),
       },
     },
     {
@@ -337,7 +333,7 @@ export function getMCPToolDefinitions(
             type: "string",
           },
         },
-        anyOf: buildRequiredAnyOf(itemKeys),
+        required: buildPrimaryRequired(terminology.item.primaryParam),
       },
     },
     {

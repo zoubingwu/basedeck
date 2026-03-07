@@ -1,4 +1,5 @@
 import {
+  type AgentSettings,
   type AgentSQLApprovalResolveInput,
   APP_EVENTS,
   type AppEventName,
@@ -268,6 +269,12 @@ export const api = {
     saveSecuritySettings: (input: { settings: SecuritySettings }) =>
       callRPC("saveSecuritySettings", () =>
         getRPC().request.saveSecuritySettings(input),
+      ),
+    getAgentSettings: () =>
+      callRPC("getAgentSettings", () => getRPC().request.getAgentSettings({})),
+    saveAgentSettings: (input: { settings: AgentSettings }) =>
+      callRPC("saveAgentSettings", () =>
+        getRPC().request.saveAgentSettings(input),
       ),
   },
   updater: {

@@ -1,6 +1,6 @@
 ## About
 
-VeloDeck is a modern lightweight TiDB/MySQL client with an external Codex CLI agent.
+VeloDeck is a modern lightweight TiDB/MySQL client with an external local CLI agent. It currently supports Codex CLI and Claude Code, with the active provider selected in Preferences.
 
 ## Download
 
@@ -89,5 +89,7 @@ bun run build
 
 - Window size/position are persisted on close.
 - Connection/session, metadata extraction, and app events are bridged through Electrobun RPC.
-- Agent runs are executed via local `codex exec --json`.
+- Agent runs are executed through a Bun-side provider adapter layer.
+- Codex uses local `codex exec --json`.
+- Claude Code uses local `claude -p --output-format stream-json`.
 - Agent SQL workflows rely on VeloDeck MCP tools directly (no generated `db-index` skill).

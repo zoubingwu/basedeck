@@ -1,8 +1,10 @@
 import {
+  type AgentConversationHandle,
   type AgentSQLApprovalRequestPayload,
   type AgentSQLApprovalResolvedPayload,
   type AgentSQLClassification,
   type DataEntityRef,
+  MCP_TOOL_NAMES,
   makeAgentSQLToolCallId,
   type SQLResult,
 } from "@shared/contracts";
@@ -39,7 +41,7 @@ export type AgentSQLToolCall = {
   id: string;
   itemId: string;
   runId: string;
-  toolName: string;
+  toolName: typeof MCP_TOOL_NAMES.sqlExecute;
   sql: string;
   scope?: string;
   classification?: AgentSQLClassification;
@@ -72,7 +74,7 @@ type AgentSessionState = {
   messages: WorkspaceChatMessage[];
   toolCallsById: Record<string, AgentSQLToolCall>;
   currentRunId: string | null;
-  threadId: string;
+  conversation: AgentConversationHandle | null;
   isRunning: boolean;
   pendingApprovalIds: string[];
 };
@@ -124,7 +126,7 @@ type WorkspaceStore = {
   setAgentCurrentRun: (runId: string) => void;
   setAgentIdle: () => void;
   finishAgentRun: (runId: string) => void;
-  setAgentThreadId: (threadId: string) => void;
+  setAgentConversation: (conversation: AgentConversationHandle | null) => void;
   upsertSQLToolCallStarted: (input: {
     runId: string;
     itemId: string;
@@ -213,7 +215,7 @@ function initialAgentSession(): AgentSessionState {
     messages: [],
     toolCallsById: {},
     currentRunId: null,
-    threadId: "",
+    conversation: null,
     isRunning: false,
     pendingApprovalIds: [],
   };
@@ -571,11 +573,11 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
             },
           };
         }),
-      setAgentThreadId: (threadId) =>
+      setAgentConversation: (conversation) =>
         set((state) => ({
           agentSession: {
             ...state.agentSession,
-            threadId,
+            conversation,
           },
         })),
       upsertSQLToolCallStarted: (input) =>
@@ -595,7 +597,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
             id: toolCallId,
             itemId: input.itemId,
             runId: input.runId,
-            toolName: "velodeck_sql_execute",
+            toolName: MCP_TOOL_NAMES.sqlExecute,
             sql: input.sql,
             scope: input.scope,
             classification: input.classification || previous?.classification,
@@ -652,7 +654,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
             id: toolCallId,
             itemId: input.itemId,
             runId: input.runId,
-            toolName: "velodeck_sql_execute",
+            toolName: MCP_TOOL_NAMES.sqlExecute,
             sql: input.sql,
             scope: input.scope || previous?.scope,
             classification: input.classification || previous?.classification,
@@ -688,7 +690,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
             id: approval.toolCallId,
             itemId: toolCall?.itemId || "",
             runId: approval.runId,
-            toolName: "velodeck_sql_execute",
+            toolName: MCP_TOOL_NAMES.sqlExecute,
             sql: toolCall?.sql || approval.query,
             scope: toolCall?.scope,
             classification: approval.classification,

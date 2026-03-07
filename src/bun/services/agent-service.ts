@@ -1,14 +1,17 @@
 import { randomBytes } from "node:crypto";
-import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import {
+  type AgentConversationHandle,
+  type AgentProvider,
+  type AgentRunEvent,
   type AgentRunEventSource,
   type AgentSQLApprovalResolveInput,
   APP_EVENTS,
   CONFIG_DIR_NAME,
   type ConnectionProfile,
   type DataEntityRef,
+  MCP_TOOL_NAMES,
 } from "../../shared/contracts";
 import type { EventService } from "../events";
 import {
@@ -18,50 +21,62 @@ import {
 import {
   type AgentMCPService,
   VELODECK_MCP_BEARER_ENV,
-  VELODECK_MCP_SERVER_NAME,
 } from "./agent-mcp-service";
 import {
   getScopeArgKeys,
   resolveMCPConnectionTerminology,
 } from "./agent-mcp-tooling";
+import type {
+  AgentProviderAdapter,
+  AgentProviderEventParser,
+} from "./agent-provider-adapter";
+import { ClaudeProviderAdapter } from "./agent-providers/claude-provider-adapter";
+import { CodexProviderAdapter } from "./agent-providers/codex-provider-adapter";
+import type { ConfigService } from "./config-service";
 import type { ConnectorGatewayService } from "./connector-gateway-service";
 import { logger } from "./logger-service";
 import type { SessionService } from "./session-service";
 
 type AgentRun = {
   runId: string;
+  provider: AgentProvider;
+  adapter: AgentProviderAdapter;
+  parser: AgentProviderEventParser;
   process: Bun.Subprocess<"ignore", "pipe", "pipe">;
   cancelled: boolean;
-  resumedThreadId?: string;
+  resumedConversation: AgentConversationHandle | null;
+  stderrSummary: string[];
+  stdoutLineCount: number;
+  stderrLineCount: number;
+  emittedEventCount: number;
 };
 
-const CODEX_BASE_ARGS = [
-  "exec",
-  "--json",
-  "--color",
-  "never",
-  "--skip-git-repo-check",
-  "-s",
-  "workspace-write",
-] as const;
+const STDERR_SUMMARY_LIMIT = 8;
+const LOG_CLIP_LIMIT = 240;
 
 export class AgentService {
   private readonly runs = new Map<string, AgentRun>();
   private readonly configDir: string;
+  private readonly adapters: Record<AgentProvider, AgentProviderAdapter>;
 
   constructor(
     private readonly events: EventService,
     private readonly mcpService: AgentMCPService,
     private readonly sessionService: SessionService,
     private readonly connectorService: ConnectorGatewayService,
+    private readonly configService: ConfigService,
   ) {
     this.configDir = join(homedir(), CONFIG_DIR_NAME);
+    this.adapters = {
+      codex: new CodexProviderAdapter(),
+      claude: new ClaudeProviderAdapter(),
+    };
   }
 
   async startRun(
     prompt: string,
     activeEntity?: DataEntityRef,
-    threadId?: string,
+    conversation?: AgentConversationHandle,
   ): Promise<string> {
     const cleaned = prompt.trim();
     if (!cleaned) {
@@ -69,6 +84,8 @@ export class AgentService {
     }
 
     const runId = randomBytes(8).toString("hex");
+    const provider = this.configService.getAgentSettings().provider;
+    const adapter = this.adapters[provider];
     const activeConnection = this.sessionService.getActiveConnection();
     const activeConnectionId = this.sessionService.getActiveConnectionId();
     const mcpToken = this.mcpService.registerRun(
@@ -81,29 +98,52 @@ export class AgentService {
       activeConnection,
       activeEntity,
     );
+    const resumedConversation =
+      conversation && conversation.provider === provider ? conversation : null;
 
     try {
-      this.mcpService.upsertManagedProjectConfig(this.configDir);
-      const mcpURL = this.mcpService.getMCPURL();
-      const codexExecutable = this.resolveCodexExecutable();
-      const resumedThreadId = threadId?.trim() || undefined;
-      const codexArgs = resumedThreadId
-        ? this.buildResumeArgs(mcpURL, resumedThreadId, promptWithContext)
-        : this.buildExecArgs(mcpURL, promptWithContext);
-
-      const child = Bun.spawn([codexExecutable, ...codexArgs], {
+      const launch = adapter.prepareRun({
+        prompt: promptWithContext,
+        conversation: resumedConversation,
+        configDir: this.configDir,
+        mcpURL: this.mcpService.getMCPURL(),
+      });
+      logger.info(
+        `[agent:${runId}:${provider}] start requested connection=${activeConnectionId || "none"} entity=${this.describeActiveEntity(
+          activeEntity,
+        )} resume=${resumedConversation?.sessionId || "none"} promptChars=${cleaned.length}`,
+      );
+      logger.info(
+        `[agent:${runId}:${provider}] launch executable=${launch.executable} cwd=${launch.cwd} args=${this.summarizeLaunchArgs(
+          launch.args,
+        )}`,
+      );
+      const child = Bun.spawn([launch.executable, ...launch.args], {
         stdin: "ignore",
         stdout: "pipe",
         stderr: "pipe",
-        cwd: this.configDir,
-        env: this.buildRunEnv(mcpToken, activeConnection),
+        cwd: launch.cwd,
+        env: {
+          ...this.buildRunEnv(mcpToken, activeConnection),
+          ...(launch.env || {}),
+        },
       });
+      logger.info(
+        `[agent:${runId}:${provider}] spawned pid=${child.pid ?? "unknown"}`,
+      );
 
       this.runs.set(runId, {
         runId,
+        provider,
+        adapter,
+        parser: adapter.createEventParser(),
         process: child,
         cancelled: false,
-        resumedThreadId,
+        resumedConversation,
+        stderrSummary: [],
+        stdoutLineCount: 0,
+        stderrLineCount: 0,
+        emittedEventCount: 0,
       });
 
       await this.events.emit(APP_EVENTS.agentRunStatus, {
@@ -112,10 +152,15 @@ export class AgentService {
       });
 
       void this.watchRun(runId);
-
       return runId;
     } catch (error) {
       this.mcpService.revokeRun(runId);
+      logger.error(
+        `[agent:${runId}:${provider}] failed before spawn: ${this.clipForLog(
+          error instanceof Error ? error.message : String(error),
+          800,
+        )}`,
+      );
       throw error;
     }
   }
@@ -140,25 +185,6 @@ export class AgentService {
 
   async resolveSQLApproval(input: AgentSQLApprovalResolveInput): Promise<void> {
     await this.mcpService.resolveApproval(input);
-  }
-
-  private resolveCodexExecutable(): string {
-    const overridePath = process.env.VELODECK_CODEX_PATH?.trim();
-    if (overridePath) {
-      return overridePath;
-    }
-
-    const detected = Bun.which("codex");
-    if (detected) {
-      return detected;
-    }
-
-    const fallback = join(homedir(), ".bun", "bin", "codex");
-    if (existsSync(fallback)) {
-      return fallback;
-    }
-
-    return "codex";
   }
 
   private async buildPromptWithContext(
@@ -190,8 +216,8 @@ export class AgentService {
       `- Focused entity in UI: ${activeEntitySummary}`,
       "",
       "Execution rules:",
-      `- Discover ${terminology.scope.plural} first: \`velodeck_namespace_list\` -> \`velodeck_entity_list\` (use \`${scopePrimary}\`${scopeAliasText}) -> \`velodeck_entity_schema_get\`.`,
-      `- Use \`velodeck_entity_read\` for sample ${terminology.item.singular} rows, then run \`velodeck_sql_execute\`.`,
+      `- Discover ${terminology.scope.plural} first: \`${MCP_TOOL_NAMES.namespaceList}\` -> \`${MCP_TOOL_NAMES.entityList}\` (use \`${scopePrimary}\`${scopeAliasText}) -> \`${MCP_TOOL_NAMES.entitySchemaGet}\`.`,
+      `- Use \`${MCP_TOOL_NAMES.entityRead}\` for sample ${terminology.item.singular} rows, then run \`${MCP_TOOL_NAMES.sqlExecute}\`.`,
       ...(scopeHint ? [scopeHint] : []),
       "- Return end-user output as concise Markdown.",
       "- Do not output raw JSON event objects.",
@@ -261,47 +287,6 @@ export class AgentService {
     return `${entity.entityType} ${qualified}`;
   }
 
-  private buildMCPConfigArgs(mcpURL: string): string[] {
-    return [
-      "-c",
-      `mcp_servers.${VELODECK_MCP_SERVER_NAME}.url=\"${mcpURL}\"`,
-      "-c",
-      `mcp_servers.${VELODECK_MCP_SERVER_NAME}.bearer_token_env_var=\"${VELODECK_MCP_BEARER_ENV}\"`,
-      "-c",
-      `mcp_servers.${VELODECK_MCP_SERVER_NAME}.required=true`,
-      "-c",
-      `mcp_servers.${VELODECK_MCP_SERVER_NAME}.enabled=true`,
-    ];
-  }
-
-  private buildExecArgs(mcpURL: string, promptWithContext: string): string[] {
-    return [
-      ...CODEX_BASE_ARGS,
-      ...this.buildMCPConfigArgs(mcpURL),
-      "--",
-      promptWithContext,
-    ];
-  }
-
-  private buildResumeArgs(
-    mcpURL: string,
-    threadId: string,
-    promptWithContext: string,
-  ): string[] {
-    return [
-      "exec",
-      promptWithContext,
-      "--json",
-      "--color",
-      "never",
-      "--skip-git-repo-check",
-      "--full-auto",
-      ...this.buildMCPConfigArgs(mcpURL),
-      "resume",
-      threadId,
-    ];
-  }
-
   private buildRunEnv(
     mcpToken: string,
     activeConnection: ConnectionProfile | null,
@@ -356,29 +341,32 @@ export class AgentService {
     let errorMessage = "";
 
     try {
-      const stdoutTask = this.consumeStream(
-        runId,
-        "stdout",
-        run.process.stdout,
-      );
-      const stderrTask = this.consumeStream(
-        runId,
-        "stderr",
-        run.process.stderr,
-      );
+      logger.info(`[agent:${runId}:${run.provider}] watch started`);
+      const stdoutTask = this.consumeStream(run, "stdout", run.process.stdout);
+      const stderrTask = this.consumeStream(run, "stderr", run.process.stderr);
       const waitExit = run.process.exited;
 
       const results = await Promise.all([stdoutTask, stderrTask, waitExit]);
       exitCode = results[2];
+
+      await this.emitRunEvents(run, run.parser.flush(), "flush");
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : String(error);
-      logger.error(`agent run failed (${runId}): ${errorMessage}`);
+      logger.error(
+        `[agent:${runId}:${run.provider}] watch failed: ${this.clipForLog(
+          errorMessage,
+          800,
+        )}`,
+      );
     } finally {
       this.mcpService.revokeRun(runId);
       this.runs.delete(runId);
     }
 
     if (run.cancelled) {
+      logger.info(
+        `[agent:${runId}:${run.provider}] cancelled exitCode=${exitCode} stdoutLines=${run.stdoutLineCount} stderrLines=${run.stderrLineCount} events=${run.emittedEventCount}`,
+      );
       await this.events.emit(APP_EVENTS.agentRunStatus, {
         runId,
         status: "cancelled",
@@ -388,21 +376,35 @@ export class AgentService {
     }
 
     if (errorMessage || exitCode !== 0) {
-      const errorText = errorMessage || `codex exited with code ${exitCode}`;
-      if (run.resumedThreadId) {
-        logger.warn(
-          `agent run failed while resuming thread ${run.resumedThreadId}: ${errorText}`,
-        );
-      }
+      const errorText =
+        errorMessage ||
+        run.adapter.formatExitError(exitCode, run.stderrSummary.at(-1) || "");
+      logger.error(
+        `[agent:${runId}:${run.provider}] failed exitCode=${exitCode} stdoutLines=${run.stdoutLineCount} stderrLines=${run.stderrLineCount} events=${run.emittedEventCount} error=${this.clipForLog(
+          errorText,
+          800,
+        )}`,
+      );
       await this.events.emit(APP_EVENTS.agentRunStatus, {
         runId,
         status: "failed",
         exitCode,
         error: errorText,
+        clearConversation:
+          Boolean(run.resumedConversation) &&
+          run.adapter.shouldClearConversation(errorText),
       });
       return;
     }
 
+    if (run.emittedEventCount === 0) {
+      logger.warn(
+        `[agent:${runId}:${run.provider}] completed with no normalized events stdoutLines=${run.stdoutLineCount} stderrLines=${run.stderrLineCount}`,
+      );
+    }
+    logger.info(
+      `[agent:${runId}:${run.provider}] completed exitCode=${exitCode} stdoutLines=${run.stdoutLineCount} stderrLines=${run.stderrLineCount} events=${run.emittedEventCount}`,
+    );
     await this.events.emit(APP_EVENTS.agentRunStatus, {
       runId,
       status: "completed",
@@ -411,7 +413,7 @@ export class AgentService {
   }
 
   private async consumeStream(
-    runId: string,
+    run: AgentRun,
     source: AgentRunEventSource,
     stream: ReadableStream<Uint8Array>,
   ): Promise<void> {
@@ -427,12 +429,13 @@ export class AgentService {
         }
 
         buffer += decoder.decode(value, { stream: true });
-        buffer = await this.flushLines(runId, source, buffer);
+        buffer = await this.flushLines(run, source, buffer);
       }
 
       buffer += decoder.decode();
-      if (buffer.trim().length > 0) {
-        await this.emitRunEvent(runId, source, buffer.trim());
+      const trimmed = buffer.trim();
+      if (trimmed.length > 0) {
+        await this.handleLine(run, source, trimmed);
       }
     } finally {
       reader.releaseLock();
@@ -440,7 +443,7 @@ export class AgentService {
   }
 
   private async flushLines(
-    runId: string,
+    run: AgentRun,
     source: AgentRunEventSource,
     content: string,
   ): Promise<string> {
@@ -452,37 +455,132 @@ export class AgentService {
       if (!trimmed) {
         continue;
       }
-      await this.emitRunEvent(runId, source, trimmed);
+      await this.handleLine(run, source, trimmed);
     }
 
     return tail;
   }
 
-  private async emitRunEvent(
-    runId: string,
+  private async handleLine(
+    run: AgentRun,
     source: AgentRunEventSource,
-    raw: string,
+    line: string,
   ): Promise<void> {
-    const clipped =
-      raw.length > 4000 ? `${raw.slice(0, 4000)}...<truncated>` : raw;
     if (source === "stderr") {
-      logger.warn(`[agent:${runId}] ${source}: ${clipped}`);
+      run.stderrLineCount += 1;
     } else {
-      logger.info(`[agent:${runId}] ${source}: ${clipped}`);
+      run.stdoutLineCount += 1;
     }
 
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(raw);
-    } catch {
-      parsed = undefined;
+    const clipped =
+      line.length > 4000 ? `${line.slice(0, 4000)}...<truncated>` : line;
+    if (source === "stderr") {
+      this.pushStderrSummary(run, line);
+      logger.warn(`[agent:${run.runId}:${run.provider}] ${source}: ${clipped}`);
+    } else {
+      logger.info(`[agent:${run.runId}:${run.provider}] ${source}: ${clipped}`);
     }
 
-    await this.events.emit(APP_EVENTS.agentRunEvent, {
-      runId,
-      source,
-      raw,
-      parsed,
-    });
+    await this.emitRunEvents(run, run.parser.parseLine(source, line), source);
+  }
+
+  private pushStderrSummary(run: AgentRun, line: string): void {
+    if (!line.trim()) {
+      return;
+    }
+
+    run.stderrSummary.push(line.trim());
+    if (run.stderrSummary.length > STDERR_SUMMARY_LIMIT) {
+      run.stderrSummary.shift();
+    }
+  }
+
+  private async emitRunEvents(
+    run: AgentRun,
+    events: AgentRunEvent[],
+    source: AgentRunEventSource | "flush",
+  ): Promise<void> {
+    if (events.length === 0) {
+      return;
+    }
+
+    for (const event of events) {
+      run.emittedEventCount += 1;
+      logger.info(
+        `[agent:${run.runId}:${run.provider}] normalized(${source}): ${this.describeRunEvent(
+          event,
+        )}`,
+      );
+      await this.events.emit(APP_EVENTS.agentRunEvent, {
+        runId: run.runId,
+        provider: run.provider,
+        event,
+      });
+    }
+  }
+
+  private describeRunEvent(event: AgentRunEvent): string {
+    if (event.kind === "conversation.started") {
+      return `conversation.started session=${event.conversation.sessionId}`;
+    }
+
+    if (event.kind === "message.completed") {
+      return `message.completed item=${event.itemId} textChars=${event.text.length}`;
+    }
+
+    if (event.kind === "tool.started") {
+      const inputKeys = event.input ? Object.keys(event.input).join(",") : "";
+      return `tool.started item=${event.itemId} tool=${event.toolName} inputKeys=${inputKeys || "none"}`;
+    }
+
+    if (event.kind === "tool.completed") {
+      return `tool.completed item=${event.itemId} tool=${event.toolName} status=${event.status} outputChars=${event.output?.contentText?.length || 0}`;
+    }
+
+    return `log level=${event.level} userFacing=${event.userFacing ? "yes" : "no"} text=${this.clipForLog(
+      event.text,
+      LOG_CLIP_LIMIT,
+    )}`;
+  }
+
+  private summarizeLaunchArgs(args: string[]): string {
+    const preview = args
+      .slice(0, 16)
+      .map((arg) => this.sanitizeLaunchArg(arg))
+      .join(" ");
+
+    if (args.length <= 16) {
+      return preview;
+    }
+
+    return `${preview} ...(${args.length - 16} more)`;
+  }
+
+  private sanitizeLaunchArg(arg: string): string {
+    if (!arg) {
+      return '""';
+    }
+
+    if (arg.includes("\n")) {
+      return `<multiline:${arg.length} chars>`;
+    }
+
+    if (arg.startsWith("{") && arg.includes(VELODECK_MCP_BEARER_ENV)) {
+      return "<mcp-config>";
+    }
+
+    if (arg.length > 160) {
+      return `<arg:${arg.length} chars>`;
+    }
+
+    return arg;
+  }
+
+  private clipForLog(input: string, limit = LOG_CLIP_LIMIT): string {
+    if (input.length <= limit) {
+      return input;
+    }
+
+    return `${input.slice(0, limit)}...<truncated>`;
   }
 }

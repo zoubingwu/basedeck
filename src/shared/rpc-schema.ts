@@ -1,4 +1,5 @@
 import type {
+  AgentSettings,
   AgentSQLApprovalResolveInput,
   AppEventPayloadMap,
   AppUpdateInfo,
@@ -112,6 +113,14 @@ type BunRequests = {
   };
   saveSecuritySettings: {
     params: { settings: SecuritySettings };
+    response: void;
+  };
+  getAgentSettings: {
+    params: EmptyParams;
+    response: AgentSettings;
+  };
+  saveAgentSettings: {
+    params: { settings: AgentSettings };
     response: void;
   };
   getAppUpdateLocalInfo: {

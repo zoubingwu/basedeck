@@ -18,8 +18,18 @@ export class LoggerService {
 
   constructor() {
     const logPath = join(homedir(), CONFIG_DIR_NAME, LOG_FILE_NAME);
-    mkdirSync(dirname(logPath), { recursive: true, mode: 0o750 });
-    this.fd = openSync(logPath, "a", 0o666);
+    try {
+      mkdirSync(dirname(logPath), { recursive: true, mode: 0o750 });
+      this.fd = openSync(logPath, "a", 0o666);
+    } catch (error) {
+      this.fd = null;
+      process.stderr.write(
+        formatLine(
+          "WARN",
+          `Failed to open log file at ${logPath}: ${String(error)}`,
+        ),
+      );
+    }
   }
 
   private write(level: string, message: string): void {
