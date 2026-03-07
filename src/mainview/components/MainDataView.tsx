@@ -118,7 +118,10 @@ const MainDataView = () => {
       : null;
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div
+      className="flex min-h-0 flex-col"
+      style={{ height: "calc(100vh - 28px)" }}
+    >
       <div className="flex-1 min-h-0 overflow-hidden">
         <ReactSplitView
           key="outer-split"
