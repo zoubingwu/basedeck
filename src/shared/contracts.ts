@@ -252,8 +252,16 @@ export type AgentSQLClassification = "read" | "write";
 
 export type AgentSQLApprovalDecision = "approved" | "rejected";
 
+export function makeAgentSQLToolCallId(
+  runId: string,
+  sequence: number,
+): string {
+  return `${runId}:sql:${sequence}`;
+}
+
 export interface AgentSQLApprovalRequestPayload {
   runId: string;
+  toolCallId: string;
   approvalId: string;
   query: string;
   classification: AgentSQLClassification;
@@ -261,6 +269,7 @@ export interface AgentSQLApprovalRequestPayload {
 
 export interface AgentSQLApprovalResolvedPayload {
   runId: string;
+  toolCallId: string;
   approvalId: string;
   decision: AgentSQLApprovalDecision;
   reason?: string;

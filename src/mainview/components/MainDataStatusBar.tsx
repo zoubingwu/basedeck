@@ -21,8 +21,9 @@ type MainDataStatusBarProps = {
   statusBarMessage: string;
   activityLog: string[];
   tableViewState: "init" | "loading" | "data" | "empty";
-  table: ReactTable<TableRowData>;
+  table?: ReactTable<TableRowData> | null;
   totalRowCount: number | undefined;
+  showPagination?: boolean;
   onApplyUpdate: () => void;
   onToggleAIPanel: () => void;
   onDisconnect: () => void;
@@ -37,6 +38,7 @@ function MainDataStatusBar({
   tableViewState,
   table,
   totalRowCount,
+  showPagination,
   onApplyUpdate,
   onToggleAIPanel,
   onDisconnect,
@@ -45,9 +47,9 @@ function MainDataStatusBar({
     <TooltipProvider delayDuration={0}>
       <div
         data-testid="bottom-status-bar"
-        className="flex shrink-0 items-center justify-between px-2 py-0 bg-[var(--card)] gap-2 border-t border-[var(--muted)]/10"
+        className="flex shrink-0 items-center justify-between gap-2 border-t border-border/70 bg-[color-mix(in_srgb,var(--sidebar)_86%,var(--background))] px-2 py-0"
       >
-        <div className="flex text-xs gap-1 items-center flex-1 min-w-0">
+        <div className="flex min-w-0 flex-1 items-center gap-1 text-[11px]">
           {showUpdateInstalling && (
             <Loader className="size-3 animate-spin mr-1" />
           )}
@@ -97,18 +99,25 @@ function MainDataStatusBar({
           )}
         </div>
 
-        <div className="flex flex-nowrap items-center gap-2">
-          <DataTablePagination
-            table={table}
-            totalRowCount={totalRowCount}
-            disabled={tableViewState !== "data"}
-            loading={tableViewState === "loading"}
-          />
+        <div className="flex flex-nowrap items-center gap-1.5">
+          {showPagination && table ? (
+            <DataTablePagination
+              table={table}
+              totalRowCount={totalRowCount}
+              disabled={tableViewState !== "data"}
+              loading={tableViewState === "loading"}
+            />
+          ) : null}
 
-          <div className="flex gap-2">
+          <div className="flex gap-1">
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" onClick={onToggleAIPanel}>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-7 rounded-sm text-muted-foreground hover:text-foreground"
+                  onClick={onToggleAIPanel}
+                >
                   <SparkleIcon className="size-3.5" />
                   <span className="sr-only">Ask AI</span>
                 </Button>
@@ -120,7 +129,12 @@ function MainDataStatusBar({
 
             <Tooltip>
               <SettingsModal>
-                <Button title="Preferences" variant="ghost" size="icon">
+                <Button
+                  title="Preferences"
+                  variant="ghost"
+                  size="icon"
+                  className="size-7 rounded-sm text-muted-foreground hover:text-foreground"
+                >
                   <SettingsIcon className="size-3.5" />
                   <span className="sr-only">Preferences</span>
                 </Button>
@@ -135,6 +149,7 @@ function MainDataStatusBar({
                 <Button
                   variant="ghost"
                   size="icon"
+                  className="size-7 rounded-sm text-muted-foreground hover:text-foreground"
                   onClick={onDisconnect}
                   title="Disconnect"
                 >

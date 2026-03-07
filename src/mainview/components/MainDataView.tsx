@@ -4,6 +4,12 @@ import { Allotment as ReactSplitView } from "allotment";
 import { api } from "@/bridge";
 import { AIPanel } from "@/components/AIPanel";
 import { DatabaseTree } from "@/components/DatabaseTree";
+import MainDataStatusBar from "@/components/MainDataStatusBar";
+import { SQLSnapshotTabPanel } from "@/components/SQLSnapshotTabPanel";
+import TablePlaceholder from "@/components/TablePlaceHolder";
+import { WorkspaceEmptyState } from "@/components/WorkspaceEmptyState";
+import { WorkspaceTabStrip } from "@/components/WorkspaceTabStrip";
+import { useAgentSessionBridge } from "@/hooks/use-agent-session-bridge";
 import { useEntityTableState } from "@/hooks/use-entity-table-state";
 import { useExplorerState } from "@/hooks/use-explorer-state";
 import { useUpdaterState } from "@/hooks/use-updater-state";
@@ -11,22 +17,31 @@ import "allotment/dist/style.css";
 import { memo } from "react";
 import { useAppShellStore } from "@/stores/app-shell-store";
 import {
-  DEFAULT_AI_PANEL_WIDTH,
   DEFAULT_DB_TREE_WIDTH,
+  MAX_AI_PANEL_WIDTH,
+  MIN_AI_PANEL_WIDTH,
+  useActiveEntityTab,
+  useActiveWorkspaceTab,
   useWorkspaceStore,
 } from "@/stores/workspace-store";
 import DataTable from "./DataTable";
-import MainDataStatusBar from "./MainDataStatusBar";
-import TablePlaceholder from "./TablePlaceHolder";
 
 const MainDataView = () => {
+  useAgentSessionBridge();
+
   const connectionProfile = useAppShellStore(
     (state) => state.connectionProfile,
   );
+  const activeTab = useActiveWorkspaceTab();
+  const activeEntityTab = useActiveEntityTab();
+  const tabs = useWorkspaceStore((state) => state.tabs);
+  const toolCallsById = useWorkspaceStore(
+    (state) => state.agentSession.toolCallsById,
+  );
   const activityLog = useWorkspaceStore((state) => state.activityLog);
-  const currentPageSize = useWorkspaceStore((state) => state.pageSize);
-  const currentPageIndex = useWorkspaceStore((state) => state.pageIndex);
-  const selectedEntity = useWorkspaceStore((state) => state.selectedEntity);
+  const lastSelectedEntity = useWorkspaceStore(
+    (state) => state.lastSelectedEntity,
+  );
   const selectedEntityNodeId = useWorkspaceStore(
     (state) => state.selectedEntityNodeId,
   );
@@ -37,12 +52,17 @@ const MainDataView = () => {
   const appendActivityLog = useWorkspaceStore(
     (state) => state.appendActivityLog,
   );
-  const selectEntity = useWorkspaceStore((state) => state.selectEntity);
-  const setPagination = useWorkspaceStore((state) => state.setPagination);
+  const openEntityTab = useWorkspaceStore((state) => state.openEntityTab);
+  const activateTab = useWorkspaceStore((state) => state.activateTab);
+  const closeTab = useWorkspaceStore((state) => state.closeTab);
+  const updateEntityTabPagination = useWorkspaceStore(
+    (state) => state.updateEntityTabPagination,
+  );
   const setDbTreeWidth = useWorkspaceStore((state) => state.setDbTreeWidth);
   const setAiPanelWidth = useWorkspaceStore((state) => state.setAiPanelWidth);
   const toggleAIPanel = useWorkspaceStore((state) => state.toggleAIPanel);
   const setUpdateStatus = useWorkspaceStore((state) => state.setUpdateStatus);
+
   const { expandNode, isLoadingRootNodes, loadError, rootTreeNodes } =
     useExplorerState({
       appendActivityLog,
@@ -63,19 +83,32 @@ const MainDataView = () => {
   const { table, tableViewState, totalRowCount } = useEntityTableState({
     appendActivityLog,
     isInitializing: isLoadingRootNodes,
-    pageIndex: currentPageIndex,
-    pageSize: currentPageSize,
-    selectedEntity,
-    setPagination,
+    pageIndex: activeEntityTab?.pageIndex ?? 0,
+    pageSize: activeEntityTab?.pageSize ?? 50,
+    selectedEntity: activeEntityTab?.entity ?? null,
+    setPagination: (pageIndex, pageSize) => {
+      if (!activeEntityTab) {
+        return;
+      }
+
+      updateEntityTabPagination(activeEntityTab.id, pageIndex, pageSize);
+    },
   });
 
-  const handleSelectEntity = useMemoizedFn((entity: DataEntityRef) => {
-    selectEntity(entity);
-  });
+  const handleSelectEntity = useMemoizedFn(
+    (entity: DataEntityRef, nodeId: string) => {
+      openEntityTab(entity, nodeId);
+    },
+  );
 
   const triggerDisconnect = useMemoizedFn(() => {
     void api.connection.disconnect();
   });
+
+  const activeSQLToolCall =
+    activeTab?.kind === "sql-snapshot"
+      ? toolCallsById[activeTab.toolCallId] || null
+      : null;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -114,25 +147,54 @@ const MainDataView = () => {
               separator={false}
               onChange={(sizes: number[]) => {
                 if (showAIPanel && sizes.length === 2 && sizes[1] > 50) {
-                  setAiPanelWidth(sizes[1]);
+                  setAiPanelWidth(Math.min(sizes[1], MAX_AI_PANEL_WIDTH));
                 }
               }}
             >
-              <ReactSplitView.Pane minSize={200} className="min-h-0">
-                {tableViewState === "data" ? (
-                  <DataTable table={table} />
-                ) : (
-                  <TablePlaceholder animate={tableViewState === "loading"} />
-                )}
+              <ReactSplitView.Pane minSize={240} className="min-h-0">
+                <div className="flex h-full min-h-0 flex-col overflow-hidden bg-background">
+                  <WorkspaceTabStrip
+                    tabs={tabs}
+                    activeTabId={activeTab?.id || null}
+                    toolCallsById={toolCallsById}
+                    onActivateTab={activateTab}
+                    onCloseTab={closeTab}
+                  />
+
+                  <div className="flex-1 min-h-0 overflow-hidden">
+                    {activeTab?.kind === "entity" ? (
+                      <div className="flex h-full min-h-0 flex-col overflow-hidden">
+                        <div className="relative flex-1 min-h-0">
+                          {tableViewState === "data" ? (
+                            <DataTable table={table} />
+                          ) : activeEntityTab ? (
+                            <TablePlaceholder
+                              animate={tableViewState === "loading"}
+                            />
+                          ) : (
+                            <WorkspaceEmptyState />
+                          )}
+                        </div>
+                      </div>
+                    ) : activeTab?.kind === "sql-snapshot" ? (
+                      <SQLSnapshotTabPanel toolCall={activeSQLToolCall} />
+                    ) : (
+                      <WorkspaceEmptyState />
+                    )}
+                  </div>
+                </div>
               </ReactSplitView.Pane>
 
               <ReactSplitView.Pane
                 visible={showAIPanel}
-                minSize={DEFAULT_AI_PANEL_WIDTH / 2}
+                minSize={MIN_AI_PANEL_WIDTH}
                 preferredSize={aiPanelWidth}
-                maxSize={DEFAULT_AI_PANEL_WIDTH * 2}
+                maxSize={MAX_AI_PANEL_WIDTH}
               >
-                <AIPanel opened={showAIPanel} selectedEntity={selectedEntity} />
+                <AIPanel
+                  opened={showAIPanel}
+                  selectedEntity={lastSelectedEntity}
+                />
               </ReactSplitView.Pane>
             </ReactSplitView>
           </ReactSplitView.Pane>
@@ -145,9 +207,10 @@ const MainDataView = () => {
         showUpdateReady={showUpdateReady}
         statusBarMessage={statusBarMessage}
         activityLog={activityLog}
-        tableViewState={tableViewState}
-        table={table}
-        totalRowCount={totalRowCount}
+        tableViewState={activeTab?.kind === "entity" ? tableViewState : "empty"}
+        table={activeTab?.kind === "entity" ? table : null}
+        totalRowCount={activeTab?.kind === "entity" ? totalRowCount : undefined}
+        showPagination={activeTab?.kind === "entity"}
         onApplyUpdate={() => {
           void applyDownloadedUpdate();
         }}

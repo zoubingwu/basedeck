@@ -1,435 +1,341 @@
-import { useMemoizedFn } from "ahooks";
 import {
+  CheckIcon,
   EraserIcon,
+  ExternalLinkIcon,
   Loader,
   SendHorizonal,
   StopCircleIcon,
+  XIcon,
 } from "lucide-react";
 import React, {
   KeyboardEvent,
   useEffect,
-  useId,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import ReactMarkdown from "react-markdown";
 import TextareaAutosize from "react-textarea-autosize";
 import remarkGfm from "remark-gfm";
+import { api, type DataEntityRef } from "@/bridge";
 import {
-  type AgentSQLApprovalRequestPayload,
-  api,
-  type DataEntityRef,
-  onEvent,
-} from "@/bridge";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+  sqlToolCallStatusBadgeClasses,
+  sqlToolCallStatusTextClasses,
+} from "@/components/sql-tool-call-status";
 import { Button } from "@/components/ui/button";
 import { LoadingTypewriter } from "@/components/ui/loading-typewriter";
+import { cn } from "@/lib/utils";
+import {
+  type AgentSQLToolCall,
+  formatSQLToolCallTitle,
+  useWorkspaceStore,
+  type WorkspaceChatMessage,
+} from "@/stores/workspace-store";
 
-type DisplayBlock = {
-  id: string;
-  type: "user" | "assistant" | "status" | "error" | "system";
-  content: string;
-};
-
-function asRecord(input: unknown): Record<string, unknown> | null {
-  if (!input || typeof input !== "object") {
-    return null;
-  }
-  return input as Record<string, unknown>;
-}
-
-function stripAnsi(input: string): string {
-  return input.replace(/\u001b\[[0-9;]*m/g, "").replace(/\r/g, "");
-}
-
-function extractTextFromPart(part: unknown): string[] {
-  const record = asRecord(part);
-  if (!record) {
-    return [];
-  }
-
-  const results: string[] = [];
-  if (typeof record.text === "string" && record.text.trim()) {
-    results.push(record.text.trim());
-  }
-  if (typeof record.markdown === "string" && record.markdown.trim()) {
-    results.push(record.markdown.trim());
-  }
-
-  const content = record.content;
-  if (Array.isArray(content)) {
-    for (const entry of content) {
-      results.push(...extractTextFromPart(entry));
-    }
-  }
-
-  const message = record.message;
-  if (message) {
-    results.push(...extractTextFromPart(message));
-  }
-
-  return results;
-}
-
-function extractAssistantMarkdown(parsed: unknown): string {
-  const payload = asRecord(parsed);
-  if (!payload) {
-    return "";
-  }
-
-  const type = typeof payload.type === "string" ? payload.type : "";
-
-  if (type === "item.completed") {
-    const item = asRecord(payload.item);
-    if (!item) {
-      return "";
-    }
-
-    if (item.type === "reasoning") {
-      return "";
-    }
-
-    return Array.from(new Set(extractTextFromPart(item)))
-      .join("\n\n")
-      .trim();
-  }
-
-  if (type === "response.completed") {
-    const response = asRecord(payload.response);
-    if (!response || !Array.isArray(response.output)) {
-      return "";
-    }
-
-    const chunks: string[] = [];
-    for (const outputItem of response.output) {
-      const item = asRecord(outputItem);
-      if (item?.type === "reasoning") {
-        continue;
-      }
-      chunks.push(...extractTextFromPart(item));
-    }
-    return Array.from(new Set(chunks)).join("\n\n").trim();
-  }
-
-  return "";
-}
-
-function extractUserFacingError(raw: string, parsed: unknown): string {
-  const payload = asRecord(parsed);
-
-  const errorNode = payload ? asRecord(payload.error) : null;
-  if (errorNode && typeof errorNode.message === "string") {
-    return stripAnsi(errorNode.message).trim();
-  }
-
-  if (payload && typeof payload.message === "string") {
-    return stripAnsi(payload.message).trim();
-  }
-
-  const clean = stripAnsi(raw).trim();
-  if (!clean) {
-    return "";
-  }
-
-  if (
-    /^Usage:/i.test(clean) ||
-    /^For more information/i.test(clean) ||
-    /^tip:/i.test(clean)
-  ) {
-    return "";
-  }
-
-  return clean
-    .replace(/^\[[^\]]+\]\s*/g, "")
-    .replace(/\b(ERROR|WARN|INFO)\b[: ]*/gi, "")
-    .trim();
-}
-
-function extractThreadId(parsed: unknown): string {
-  const payload = asRecord(parsed);
-  if (!payload || payload.type !== "thread.started") {
-    return "";
-  }
-
-  const threadId = payload.thread_id;
-  if (typeof threadId !== "string") {
-    return "";
-  }
-
-  return threadId.trim();
-}
-
-interface AIPanelProps {
+type AIPanelProps = {
   opened?: boolean;
   selectedEntity?: DataEntityRef | null;
+};
+
+function statusBadgeClasses(status: AgentSQLToolCall["status"]): string {
+  return sqlToolCallStatusBadgeClasses(status);
+}
+
+function resultSummary(toolCall: AgentSQLToolCall): string {
+  if (toolCall.error) {
+    return toolCall.error;
+  }
+
+  const result = toolCall.result;
+  if (!result) {
+    if (toolCall.status === "awaiting_approval") {
+      return "Awaiting your approval before execution.";
+    }
+
+    if (toolCall.status === "running" || toolCall.status === "approved") {
+      return "Execution in progress.";
+    }
+
+    return "No structured result captured.";
+  }
+
+  if (Array.isArray(result.rows)) {
+    return `${result.rows.length} rows returned`;
+  }
+
+  if (typeof result.rowsAffected === "number") {
+    return `${result.rowsAffected} rows affected`;
+  }
+
+  if (typeof result.lastInsertId === "number") {
+    return `Last insert id ${result.lastInsertId}`;
+  }
+
+  return result.message || "Completed";
+}
+
+function SQLToolCallCard({
+  toolCall,
+  resolvingApprovalId,
+  onApprove,
+  onReject,
+  onOpenSnapshot,
+}: {
+  toolCall: AgentSQLToolCall;
+  resolvingApprovalId: string | null;
+  onApprove: (toolCall: AgentSQLToolCall) => void;
+  onReject: (toolCall: AgentSQLToolCall) => void;
+  onOpenSnapshot: (toolCallId: string) => void;
+}) {
+  const isResolving = resolvingApprovalId === toolCall.approvalId;
+  const summary = resultSummary(toolCall);
+
+  return (
+    <div className="overflow-hidden rounded-md border border-border/70 bg-background">
+      <pre className="force-select-text overflow-auto bg-muted/[0.2] px-3 py-3 font-mono text-[12px] leading-5 whitespace-pre-wrap break-words text-foreground">
+        {toolCall.sql}
+      </pre>
+
+      <div className="px-3 py-2.5">
+        <div
+          className={cn(
+            "force-select-text text-xs whitespace-pre-wrap break-words",
+            toolCall.error
+              ? sqlToolCallStatusTextClasses(toolCall.status)
+              : "text-muted-foreground",
+          )}
+        >
+          {summary}
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          {toolCall.status === "awaiting_approval" && toolCall.approvalId ? (
+            <>
+              <Button
+                size="sm"
+                variant="default"
+                disabled={isResolving}
+                onClick={() => onApprove(toolCall)}
+                className="h-7 px-2.5 text-xs"
+              >
+                <CheckIcon className="size-3.5" />
+                Approve
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={isResolving}
+                onClick={() => onReject(toolCall)}
+                className="h-7 px-2.5 text-xs"
+              >
+                <XIcon className="size-3.5" />
+                Reject
+              </Button>
+            </>
+          ) : null}
+
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => onOpenSnapshot(toolCall.id)}
+            className="h-7 px-2.5 text-xs text-muted-foreground hover:text-foreground"
+          >
+            <ExternalLinkIcon className="size-3.5" />
+            Open Snapshot
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function renderMarkdownMessage(message: WorkspaceChatMessage) {
+  if (
+    message.kind !== "assistant" &&
+    message.kind !== "user" &&
+    message.kind !== "system" &&
+    message.kind !== "error"
+  ) {
+    return null;
+  }
+
+  let baseClasses = "rounded-md break-words text-sm w-full";
+
+  switch (message.kind) {
+    case "user":
+      return (
+        <div
+          className={`${baseClasses} bg-muted p-2 select-text! whitespace-pre-wrap text-right`}
+        >
+          {message.content}
+        </div>
+      );
+    case "assistant":
+      return (
+        <div
+          className={`${baseClasses} markdown-body rounded p-3 text-sm select-text`}
+        >
+          <ReactMarkdown remarkPlugins={[remarkGfm]}>
+            {message.content}
+          </ReactMarkdown>
+        </div>
+      );
+    case "system":
+      return (
+        <div
+          className={`${baseClasses} text-center text-xs text-muted-foreground`}
+        >
+          {message.content}
+        </div>
+      );
+    case "error":
+      return (
+        <div className={`${baseClasses} whitespace-pre-wrap text-destructive`}>
+          {message.content}
+        </div>
+      );
+    default:
+      return null;
+  }
 }
 
 export const AIPanel = ({ opened, selectedEntity }: AIPanelProps) => {
   const [inputValue, setInputValue] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
   const [maxRows, setMaxRows] = useState(2);
-  const [displayBlocks, setDisplayBlocks] = useState<DisplayBlock[]>([]);
-  const [pendingApprovals, setPendingApprovals] = useState<
-    AgentSQLApprovalRequestPayload[]
-  >([]);
-  const [isResolvingApproval, setIsResolvingApproval] = useState(false);
-  const currentRunIdRef = useRef<string>("");
-  const currentThreadIdRef = useRef<string>("");
-  const lastAssistantMessageRef = useRef<string>("");
-  const pendingStartRef = useRef(false);
+  const [resolvingApprovalId, setResolvingApprovalId] = useState<string | null>(
+    null,
+  );
   const scrollAreaRef = useRef<HTMLDivElement>(null);
-  const uniqueId = useId();
+  const messages = useWorkspaceStore((state) => state.agentSession.messages);
+  const toolCallsById = useWorkspaceStore(
+    (state) => state.agentSession.toolCallsById,
+  );
+  const threadId = useWorkspaceStore((state) => state.agentSession.threadId);
+  const currentRunId = useWorkspaceStore(
+    (state) => state.agentSession.currentRunId,
+  );
+  const isLoading = useWorkspaceStore((state) => state.agentSession.isRunning);
+  const appendChatMessage = useWorkspaceStore(
+    (state) => state.appendChatMessage,
+  );
+  const clearAgentSession = useWorkspaceStore(
+    (state) => state.clearAgentSession,
+  );
+  const openSQLSnapshotTab = useWorkspaceStore(
+    (state) => state.openSQLSnapshotTab,
+  );
+  const setAgentRunStarting = useWorkspaceStore(
+    (state) => state.setAgentRunStarting,
+  );
+  const setAgentCurrentRun = useWorkspaceStore(
+    (state) => state.setAgentCurrentRun,
+  );
+  const setAgentIdle = useWorkspaceStore((state) => state.setAgentIdle);
 
-  const appendDisplayBlock = useMemoizedFn((block: DisplayBlock) => {
-    setDisplayBlocks((prev) => [...prev, block]);
-  });
+  const renderedMessages = useMemo(
+    () =>
+      messages.map((message) => {
+        if (message.kind !== "sql-tool-call") {
+          return {
+            id: message.id,
+            content: renderMarkdownMessage(message),
+          };
+        }
 
-  const clearMessages = useMemoizedFn(() => {
-    currentThreadIdRef.current = "";
-    currentRunIdRef.current = "";
-    pendingStartRef.current = false;
-    lastAssistantMessageRef.current = "";
-    setPendingApprovals([]);
-    setDisplayBlocks([
-      {
-        id: `${uniqueId}-${Date.now()}-session`,
-        type: "system",
-        content: "--- Started a new session ---",
-      },
-    ]);
-  });
+        const toolCall = toolCallsById[message.toolCallId];
+        if (!toolCall) {
+          return {
+            id: message.id,
+            content: null,
+          };
+        }
 
-  const handleSubmit = useMemoizedFn(async () => {
-    if (!inputValue.trim() || isLoading) {
-      return;
-    }
+        return {
+          id: message.id,
+          content: (
+            <SQLToolCallCard
+              toolCall={toolCall}
+              resolvingApprovalId={resolvingApprovalId}
+              onApprove={(entry) => {
+                void (async () => {
+                  if (!entry.approvalId) {
+                    return;
+                  }
 
-    const prompt = inputValue.trim();
-    setInputValue("");
-    lastAssistantMessageRef.current = "";
+                  setResolvingApprovalId(entry.approvalId);
+                  try {
+                    await api.agent.resolveSqlApproval({
+                      runId: entry.runId,
+                      approvalId: entry.approvalId,
+                      decision: "approved",
+                      reason: "approved by user",
+                    });
+                  } catch (error) {
+                    appendChatMessage({
+                      id: `approval-error:${Date.now()}`,
+                      kind: "error",
+                      content:
+                        error instanceof Error
+                          ? error.message
+                          : String(error ?? "failed to resolve approval"),
+                    });
+                  } finally {
+                    setResolvingApprovalId(null);
+                  }
+                })();
+              }}
+              onReject={(entry) => {
+                void (async () => {
+                  if (!entry.approvalId) {
+                    return;
+                  }
 
-    appendDisplayBlock({
-      id: `${uniqueId}-${Date.now()}-user`,
-      type: "user",
-      content: prompt,
-    });
-
-    try {
-      pendingStartRef.current = true;
-      setIsLoading(true);
-      const { runId } = await api.agent.startRun({
-        prompt,
-        activeEntity: selectedEntity || undefined,
-        threadId: currentThreadIdRef.current || undefined,
-      });
-      currentRunIdRef.current = runId;
-      pendingStartRef.current = false;
-    } catch (error) {
-      pendingStartRef.current = false;
-      setIsLoading(false);
-      appendDisplayBlock({
-        id: `${uniqueId}-${Date.now()}-error`,
-        type: "error",
-        content:
-          error instanceof Error
-            ? error.message
-            : String(error ?? "unknown error"),
-      });
-    }
-  });
-
-  const handleStop = useMemoizedFn(async () => {
-    const runId = currentRunIdRef.current;
-    if (!runId) {
-      return;
-    }
-
-    try {
-      await api.agent.cancelRun({ runId });
-    } catch (error) {
-      appendDisplayBlock({
-        id: `${uniqueId}-${Date.now()}-cancel-error`,
-        type: "error",
-        content:
-          error instanceof Error
-            ? error.message
-            : String(error ?? "unknown error"),
-      });
-      setIsLoading(false);
-    }
-  });
-
-  const activeApproval = pendingApprovals[0] || null;
-
-  const resolveActiveApproval = useMemoizedFn(
-    async (decision: "approved" | "rejected") => {
-      const approval = pendingApprovals[0];
-      if (!approval || isResolvingApproval) {
-        return;
-      }
-
-      setIsResolvingApproval(true);
-      try {
-        await api.agent.resolveSqlApproval({
-          runId: approval.runId,
-          approvalId: approval.approvalId,
-          decision,
-          reason:
-            decision === "rejected" ? "rejected by user" : "approved by user",
-        });
-      } catch (error) {
-        appendDisplayBlock({
-          id: `${uniqueId}-${Date.now()}-approval-error`,
-          type: "error",
-          content:
-            error instanceof Error
-              ? error.message
-              : String(error ?? "failed to resolve SQL approval"),
-        });
-      } finally {
-        setIsResolvingApproval(false);
-      }
-    },
+                  setResolvingApprovalId(entry.approvalId);
+                  try {
+                    await api.agent.resolveSqlApproval({
+                      runId: entry.runId,
+                      approvalId: entry.approvalId,
+                      decision: "rejected",
+                      reason: "rejected by user",
+                    });
+                  } catch (error) {
+                    appendChatMessage({
+                      id: `approval-error:${Date.now()}`,
+                      kind: "error",
+                      content:
+                        error instanceof Error
+                          ? error.message
+                          : String(error ?? "failed to resolve approval"),
+                    });
+                  } finally {
+                    setResolvingApprovalId(null);
+                  }
+                })();
+              }}
+              onOpenSnapshot={openSQLSnapshotTab}
+            />
+          ),
+        };
+      }),
+    [
+      appendChatMessage,
+      messages,
+      openSQLSnapshotTab,
+      resolvingApprovalId,
+      toolCallsById,
+    ],
   );
 
   useEffect(() => {
-    const cleanupEvent = onEvent("agent:run:event", (eventPayload) => {
-      if (!currentRunIdRef.current && pendingStartRef.current) {
-        currentRunIdRef.current = eventPayload.runId;
-      }
-
-      if (eventPayload.runId !== currentRunIdRef.current) {
-        return;
-      }
-
-      const threadId = extractThreadId(eventPayload.parsed);
-      if (threadId) {
-        currentThreadIdRef.current = threadId;
-      }
-
-      const assistantMarkdown = extractAssistantMarkdown(eventPayload.parsed);
-      if (assistantMarkdown) {
-        if (assistantMarkdown === lastAssistantMessageRef.current) {
-          return;
-        }
-        lastAssistantMessageRef.current = assistantMarkdown;
-        appendDisplayBlock({
-          id: `${uniqueId}-${Date.now()}-assistant`,
-          type: "assistant",
-          content: assistantMarkdown,
-        });
-        return;
-      }
-
-      if (eventPayload.source === "stderr") {
-        const message = extractUserFacingError(
-          eventPayload.raw,
-          eventPayload.parsed,
-        );
-        if (message) {
-          appendDisplayBlock({
-            id: `${uniqueId}-${Date.now()}-stderr`,
-            type: "error",
-            content: message,
-          });
-        }
-      }
-    });
-
-    const cleanupStatus = onEvent("agent:run:status", (statusPayload) => {
-      if (!currentRunIdRef.current && pendingStartRef.current) {
-        currentRunIdRef.current = statusPayload.runId;
-      }
-
-      if (statusPayload.runId !== currentRunIdRef.current) {
-        return;
-      }
-
-      if (statusPayload.status === "failed") {
-        const error = statusPayload.error || "";
-        if (
-          /resume|session|thread/i.test(error) &&
-          /not found|unknown|invalid|no such/i.test(error)
-        ) {
-          currentThreadIdRef.current = "";
-        }
-        appendDisplayBlock({
-          id: `${uniqueId}-${Date.now()}-status-failed`,
-          type: "error",
-          content:
-            error ||
-            `Agent run failed (exit code ${statusPayload.exitCode ?? "unknown"})`,
-        });
-      }
-
-      if (
-        statusPayload.status === "completed" ||
-        statusPayload.status === "failed" ||
-        statusPayload.status === "cancelled"
-      ) {
-        pendingStartRef.current = false;
-        setIsLoading(false);
-        setPendingApprovals((prev) =>
-          prev.filter((item) => item.runId !== statusPayload.runId),
-        );
-        lastAssistantMessageRef.current = "";
-        currentRunIdRef.current = "";
-      }
-    });
-
-    const cleanupApprovalRequested = onEvent(
-      "agent:sql:approval:requested",
-      (approvalPayload) => {
-        if (!currentRunIdRef.current && pendingStartRef.current) {
-          currentRunIdRef.current = approvalPayload.runId;
-        }
-
-        if (approvalPayload.runId !== currentRunIdRef.current) {
-          return;
-        }
-
-        setPendingApprovals((prev) => [...prev, approvalPayload]);
-      },
-    );
-
-    const cleanupApprovalResolved = onEvent(
-      "agent:sql:approval:resolved",
-      (resolvedPayload) => {
-        setPendingApprovals((prev) =>
-          prev.filter((item) => item.approvalId !== resolvedPayload.approvalId),
-        );
-
-        if (resolvedPayload.runId !== currentRunIdRef.current) {
-          return;
-        }
-      },
-    );
-
-    return () => {
-      cleanupEvent();
-      cleanupStatus();
-      cleanupApprovalRequested();
-      cleanupApprovalResolved();
-    };
-  }, [appendDisplayBlock, uniqueId]);
-
-  useEffect(() => {
-    if (scrollAreaRef.current) {
-      const container = scrollAreaRef.current;
-      requestAnimationFrame(() => {
-        container.scrollTop = container.scrollHeight;
-      });
+    if (!scrollAreaRef.current) {
+      return;
     }
-  }, [displayBlocks]);
+
+    const container = scrollAreaRef.current;
+    requestAnimationFrame(() => {
+      container.scrollTop = container.scrollHeight;
+    });
+  }, [renderedMessages]);
 
   useEffect(() => {
     requestAnimationFrame(() => {
@@ -437,89 +343,88 @@ export const AIPanel = ({ opened, selectedEntity }: AIPanelProps) => {
     });
   }, [opened]);
 
-  const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
+  const handleSubmit = async () => {
+    if (!inputValue.trim() || isLoading) {
+      return;
+    }
+
+    const prompt = inputValue.trim();
+    setInputValue("");
+    appendChatMessage({
+      id: `user:${Date.now()}`,
+      kind: "user",
+      content: prompt,
+    });
+    setAgentRunStarting();
+
+    try {
+      const { runId } = await api.agent.startRun({
+        prompt,
+        activeEntity: selectedEntity || undefined,
+        threadId: threadId || undefined,
+      });
+      setAgentCurrentRun(runId);
+    } catch (error) {
+      setAgentIdle();
+      appendChatMessage({
+        id: `start-error:${Date.now()}`,
+        kind: "error",
+        content:
+          error instanceof Error
+            ? error.message
+            : String(error ?? "unknown error"),
+      });
+    }
+  };
+
+  const handleStop = async () => {
+    if (!currentRunId) {
+      return;
+    }
+
+    try {
+      await api.agent.cancelRun({ runId: currentRunId });
+    } catch (error) {
+      appendChatMessage({
+        id: `cancel-error:${Date.now()}`,
+        kind: "error",
+        content:
+          error instanceof Error
+            ? error.message
+            : String(error ?? "unknown error"),
+      });
+    }
+  };
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
       void handleSubmit();
     }
   };
 
-  const renderMessage = (message: DisplayBlock, index: number) => {
-    let baseClasses = "rounded-md break-words text-sm w-full";
-    if (index > 0) {
-      baseClasses += " my-2";
-    } else {
-      baseClasses += " mb-2";
-    }
-
-    switch (message.type) {
-      case "user":
-        return (
-          <div
-            className={`user ${baseClasses} bg-muted mb-2 p-2 select-text! whitespace-pre-wrap`}
-          >
-            {message.content}
-          </div>
-        );
-      case "assistant":
-        return (
-          <div
-            className={`assistant ${baseClasses} bg-background border border-muted rounded p-3 markdown-body text-sm select-text`}
-          >
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>
-              {message.content}
-            </ReactMarkdown>
-          </div>
-        );
-      case "status":
-        return (
-          <div
-            className={`status ${baseClasses} text-xs text-muted-foreground whitespace-pre-wrap`}
-          >
-            {message.content}
-          </div>
-        );
-      case "error":
-        return (
-          <div
-            className={`error ${baseClasses} text-destructive whitespace-pre-wrap`}
-          >
-            {message.content}
-          </div>
-        );
-      case "system":
-        return (
-          <div className={`system ${baseClasses} my-4 text-muted text-xs`}>
-            <div className="text-center">{message.content}</div>
-          </div>
-        );
-      default:
-        return null;
-    }
-  };
-
   return (
-    <div className="h-full flex flex-col bg-muted/50">
-      <div ref={scrollAreaRef} className="flex-1 overflow-auto px-4 py-2">
-        {displayBlocks.length > 0 && (
-          <div>
-            {displayBlocks.map((message, index) => (
-              <React.Fragment key={message.id}>
-                {renderMessage(message, index)}
-              </React.Fragment>
-            ))}
+    <div className="flex h-full flex-col border-l border-border/70 bg-[color-mix(in_srgb,var(--sidebar)_90%,var(--background))]">
+      <div ref={scrollAreaRef} className="flex-1 overflow-auto px-3 py-3">
+        {renderedMessages.length > 0 ? (
+          renderedMessages.map((message) => (
+            <React.Fragment key={message.id}>{message.content}</React.Fragment>
+          ))
+        ) : (
+          <div className="flex h-full items-center justify-center text-center text-sm text-muted-foreground">
+            Ask the agent to inspect schema, explain data, or execute SQL.
           </div>
         )}
       </div>
 
-      <div className="px-4 pb-2 flex-shrink-0 mt-2">
-        <div className="bg-background rounded-md overflow-hidden text-sm">
+      <div className="mt-2 flex-shrink-0 px-3 pb-3">
+        <div className="overflow-hidden rounded-md border border-border/70 bg-background text-sm">
           <TextareaAutosize
             value={inputValue}
-            onChange={(e) => setInputValue(e.target.value)}
+            onChange={(event) => setInputValue(event.target.value)}
             placeholder="Ask Codex agent..."
             disabled={isLoading}
-            className="w-full resize-none p-2 outline-0 placeholder:text-neutral-400"
+            className="w-full resize-none px-3 py-2.5 outline-0 placeholder:text-neutral-400"
             autoComplete="off"
             autoCorrect="off"
             minRows={2}
@@ -527,7 +432,7 @@ export const AIPanel = ({ opened, selectedEntity }: AIPanelProps) => {
             onKeyDown={handleKeyDown}
             autoFocus
           />
-          <div className="flex justify-between border-t border-muted p-2">
+          <div className="flex items-center justify-between border-t border-border/70 px-2 py-1.5">
             {isLoading ? (
               <div className="flex items-center gap-1 text-muted-foreground">
                 <LoadingTypewriter className="text-xs">
@@ -535,20 +440,18 @@ export const AIPanel = ({ opened, selectedEntity }: AIPanelProps) => {
                 </LoadingTypewriter>
                 <Loader className="size-3 animate-spin" />
               </div>
+            ) : messages.length > 0 ? (
+              <Button
+                size="icon"
+                variant="ghost"
+                onClick={clearAgentSession}
+                aria-label="Clear messages"
+                className="size-6 text-muted-foreground hover:text-foreground"
+              >
+                <EraserIcon className="size-3" />
+              </Button>
             ) : (
-              <div className="flex items-center gap-1">
-                {displayBlocks.length > 0 && (
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    onClick={clearMessages}
-                    aria-label="Clear messages"
-                    className="size-6 text-muted-foreground hover:text-foreground"
-                  >
-                    <EraserIcon className="size-3" />
-                  </Button>
-                )}
-              </div>
+              <div />
             )}
 
             <Button
@@ -560,60 +463,21 @@ export const AIPanel = ({ opened, selectedEntity }: AIPanelProps) => {
               onClick={() => {
                 if (isLoading) {
                   void handleStop();
-                } else {
-                  void handleSubmit();
+                  return;
                 }
+
+                void handleSubmit();
               }}
             >
               {isLoading ? (
-                <StopCircleIcon className="size-3" />
+                <StopCircleIcon className="size-3.5" />
               ) : (
-                <SendHorizonal className="size-3" />
+                <SendHorizonal className="size-3.5" />
               )}
             </Button>
           </div>
         </div>
       </div>
-
-      <AlertDialog
-        open={Boolean(activeApproval)}
-        onOpenChange={() => {
-          /* approval dialog is controlled by backend state */
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Approve write SQL?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This statement was classified as write SQL and requires your
-              confirmation.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <pre className="max-h-64 overflow-auto rounded border p-2 text-xs whitespace-pre-wrap break-words">
-            {activeApproval?.query || ""}
-          </pre>
-          <AlertDialogFooter>
-            <AlertDialogCancel
-              disabled={isResolvingApproval}
-              onClick={(event) => {
-                event.preventDefault();
-                void resolveActiveApproval("rejected");
-              }}
-            >
-              Reject
-            </AlertDialogCancel>
-            <AlertDialogAction
-              disabled={isResolvingApproval}
-              onClick={(event) => {
-                event.preventDefault();
-                void resolveActiveApproval("approved");
-              }}
-            >
-              Approve
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </div>
   );
 };

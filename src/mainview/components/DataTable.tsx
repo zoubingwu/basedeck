@@ -27,11 +27,11 @@ function DataTable<TData>({ table }: DataTableProps<TData>) {
   return (
     <div
       ref={parentRef}
-      className="data-table-scroll h-full min-h-0 overflow-auto tabular-nums"
+      className="data-table-scroll h-full min-h-0 overflow-auto bg-background tabular-nums"
     >
       <div style={{ height: `${virtualizer.getTotalSize()}px` }}>
         <table className="min-w-full text-sm after:inline-block after:h-(--table-height)">
-          <TableHeader className="sticky z-50 top-0 bg-background">
+          <TableHeader className="sticky top-0 z-50 border-b border-border/70 bg-[color-mix(in_srgb,var(--background)_94%,var(--muted))]">
             {table.getHeaderGroups().map((headerGroup) => (
               <TableRow key={headerGroup.id}>
                 {headerGroup.headers.map((header) => (
@@ -43,7 +43,7 @@ function DataTable<TData>({ table }: DataTableProps<TData>) {
                           ? "auto"
                           : header.getSize(),
                     }}
-                    className="px-4 select-text!"
+                    className="border-r border-border/40 px-4 py-2 text-[12px] font-medium tracking-[0.01em] text-muted-foreground last:border-r-0 select-text!"
                   >
                     {flexRender(
                       header.column.columnDef.header,
@@ -72,7 +72,7 @@ function DataTable<TData>({ table }: DataTableProps<TData>) {
               return (
                 <TableRow
                   key={row.id}
-                  className={`${virtualRow.index % 2 === 0 ? "bg-muted/25" : "bg-background"}`}
+                  className={`${virtualRow.index % 2 === 0 ? "bg-background" : "bg-muted/[0.18]"} border-b border-border/40 hover:bg-muted/30`}
                   style={{
                     height: `${virtualRow.size}px`,
                     transform: `translateY(${

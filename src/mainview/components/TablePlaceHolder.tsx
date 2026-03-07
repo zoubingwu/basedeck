@@ -40,7 +40,7 @@ const TablePlaceholder = ({
     <div
       ref={containerRef}
       id="table-placeholder"
-      className={`h-full w-full overflow-hidden flex-grow absolute z-0`}
+      className={`absolute z-0 h-full w-full flex-grow overflow-hidden bg-background`}
       aria-hidden="true"
     >
       <div className="flex h-full w-full flex-col">
@@ -51,7 +51,7 @@ const TablePlaceholder = ({
               animate ? "animate-pulse" : ""
             } ${
               (index + (striped === "odd" ? 0 : 1)) % 2 !== 0
-                ? "bg-muted/25"
+                ? "bg-muted/[0.18]"
                 : ""
             }`}
             style={{ height: `${ROW_HEIGHT_PX}px` }}

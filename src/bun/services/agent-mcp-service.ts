@@ -8,6 +8,7 @@ import {
   APP_EVENTS,
   type ConnectionProfile,
   dataEntityRefSchema,
+  makeAgentSQLToolCallId,
   readEntitySchema,
   type SQLResult,
 } from "../../shared/contracts";
@@ -73,6 +74,7 @@ type RunContext = {
   token: string;
   connectionId: string | null;
   connection: ConnectionProfile | null;
+  sqlToolCallCount: number;
   pendingApprovalIds: Set<string>;
   namespaceListCache: CacheEntry<NamespaceToolItem[]> | null;
   entityListCacheByNamespace: Map<string, CacheEntry<EntityToolItem[]>>;
@@ -86,6 +88,7 @@ type ApprovalResolution = {
 type PendingApproval = {
   runId: string;
   approvalId: string;
+  toolCallId: string;
   query: string;
   resolve: (resolution: ApprovalResolution) => void;
 };
@@ -144,6 +147,7 @@ export class AgentMCPService {
       token,
       connectionId,
       connection: cloneConnection(connection),
+      sqlToolCallCount: 0,
       pendingApprovalIds: new Set<string>(),
       namespaceListCache: null,
       entityListCacheByNamespace: new Map(),
@@ -192,6 +196,7 @@ export class AgentMCPService {
 
     await this.events.emit(APP_EVENTS.agentSQLApprovalResolved, {
       runId: input.runId,
+      toolCallId: pending.toolCallId,
       approvalId: input.approvalId,
       decision: input.decision,
       reason,
@@ -485,10 +490,12 @@ export class AgentMCPService {
           return formatToolResult(page);
         }
         case MCP_TOOL_NAMES.sqlExecute: {
+          const toolCallId = this.reserveSQLToolCallId(context);
           const query = this.readRequiredArg(args, "query");
           const namespace = this.readScopeArg(context, args, false);
           const execution = await this.executeSQLForRun(
             context,
+            toolCallId,
             query,
             namespace,
           );
@@ -508,6 +515,7 @@ export class AgentMCPService {
 
   private async executeSQLForRun(
     context: RunContext,
+    toolCallId: string,
     query: string,
     namespace?: string,
   ): Promise<{ classification: AgentSQLClassification; result: SQLResult }> {
@@ -516,7 +524,11 @@ export class AgentMCPService {
     const { classification } = classifySingleSQL(query);
 
     if (classification === "write") {
-      const decision = await this.waitForWriteApproval(context, query);
+      const decision = await this.waitForWriteApproval(
+        context,
+        toolCallId,
+        query,
+      );
       if (decision.decision !== "approved") {
         throw new Error(decision.reason || "write SQL rejected by user");
       }
@@ -555,6 +567,11 @@ export class AgentMCPService {
       throw new Error(`${key} is required`);
     }
     return value;
+  }
+
+  private reserveSQLToolCallId(context: RunContext): string {
+    context.sqlToolCallCount += 1;
+    return makeAgentSQLToolCallId(context.runId, context.sqlToolCallCount);
   }
 
   private readOptionalArgByKeys(
@@ -789,6 +806,7 @@ export class AgentMCPService {
 
   private async waitForWriteApproval(
     context: RunContext,
+    toolCallId: string,
     query: string,
   ): Promise<ApprovalResolution> {
     const approvalId = randomBytes(8).toString("hex");
@@ -797,6 +815,7 @@ export class AgentMCPService {
       this.pendingApprovals.set(approvalId, {
         runId: context.runId,
         approvalId,
+        toolCallId,
         query,
         resolve,
       });
@@ -805,6 +824,7 @@ export class AgentMCPService {
 
     await this.events.emit(APP_EVENTS.agentSQLApprovalRequested, {
       runId: context.runId,
+      toolCallId,
       approvalId,
       query,
       classification: "write",
@@ -835,6 +855,7 @@ export class AgentMCPService {
 
       void this.events.emit(APP_EVENTS.agentSQLApprovalResolved, {
         runId,
+        toolCallId: pending.toolCallId,
         approvalId,
         decision: "rejected",
         reason,

@@ -36,10 +36,10 @@ export function DataTablePagination<TData>({
     : table.getPageCount(); // Fallback to table's potentially estimated page count
 
   return (
-    <div className="flex items-center space-x-2">
+    <div className="flex items-center space-x-1.5">
       {/* Row range display */}
       {!loading && (
-        <div className="flex items-center justify-center text-xs font-medium whitespace-nowrap select-text!">
+        <div className="flex items-center justify-center text-[11px] font-medium whitespace-nowrap select-text! text-muted-foreground">
           {totalRowCount != null && totalRowCount > 0 // Check if totalRowCount is known and > 0
             ? `${firstRowIndex} - ${lastRowIndex} of ${totalRowCount}`
             : `${table.getRowCount()} rows`}
@@ -47,7 +47,7 @@ export function DataTablePagination<TData>({
       )}
 
       {/* Navigation buttons */}
-      <div className="flex items-center space-x-2">
+      <div className="flex items-center space-x-1">
         <Button
           variant="ghost"
           className="hidden lg:flex"

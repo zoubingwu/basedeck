@@ -19,14 +19,14 @@ type DatabaseTreeProps = {
   isLoading: boolean;
   loadError: Error | null;
   onExpandNode: (nodeId: string) => void;
-  onSelectEntity: (entity: DataEntityRef) => void;
+  onSelectEntity: (entity: DataEntityRef, nodeId: string) => void;
   selectedEntityNodeId: string;
 };
 
 function renderNode(
   node: ExplorerTreeNode,
   onExpandNode: (nodeId: string) => void,
-  onSelectEntity: (entity: DataEntityRef) => void,
+  onSelectEntity: (entity: DataEntityRef, nodeId: string) => void,
   selectedEntityNodeId: string,
 ) {
   if (!node.expandable) {
@@ -38,7 +38,7 @@ function renderNode(
         onClick={(event) => {
           event.stopPropagation();
           if (node.entityRef) {
-            onSelectEntity(node.entityRef);
+            onSelectEntity(node.entityRef, node.nodeId);
           }
         }}
         fileIcon={<Table2Icon className="size-4" />}
@@ -92,16 +92,16 @@ export const DatabaseTree = memo(
     const defaultExpandedItems = rootNodes.map((node) => node.nodeId);
 
     return (
-      <ScrollArea className="h-full bg-muted/50">
+      <ScrollArea className="h-full border-r border-border/70 bg-[color-mix(in_srgb,var(--sidebar)_92%,var(--background))]">
         {isLoading ? (
-          <div className="p-2 space-y-2">
-            <Skeleton className="h-4 rounded-2xl" />
-            <Skeleton className="h-4 rounded-2xl" />
-            <Skeleton className="h-4 rounded-2xl" />
-            <Skeleton className="h-4 rounded-2xl w-3/5" />
+          <div className="space-y-2 p-3">
+            <Skeleton className="h-4 rounded-md" />
+            <Skeleton className="h-4 rounded-md" />
+            <Skeleton className="h-4 rounded-md" />
+            <Skeleton className="h-4 w-3/5 rounded-md" />
           </div>
         ) : loadError ? (
-          <div className="p-2 text-center text-destructive">
+          <div className="p-3 text-sm text-destructive">
             Error loading explorer: {loadError.message}
           </div>
         ) : (

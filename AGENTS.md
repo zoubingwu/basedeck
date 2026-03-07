@@ -84,13 +84,20 @@
 - `src/bun/services/updater-service.ts`: Electrobun updater orchestration (`check/download/apply`) + updater status event forwarding
 - `src/mainview/main.tsx`: renderer entrypoint
 - `src/mainview/bridge/index.ts`: typed Electrobun RPC client (`api`) + typed event subscription (`onEvent`)
+- `src/mainview/lib/agent-session.ts`: renderer agent event parsing helpers for assistant messages, SQL tool calls, and stderr normalization
+- `src/mainview/components/MainDataView.tsx`: renderer main workspace shell with explorer, VSCode-like tab strip, tab content router, and AI sidebar split layout
+- `src/mainview/components/AIPanel.tsx`: store-backed AI chat panel with inline SQL approval controls and SQL snapshot links
+- `src/mainview/components/WorkspaceTabStrip.tsx`: center-pane tab strip for entity tabs and SQL snapshot tabs
+- `src/mainview/components/WorkspaceEmptyState.tsx`: empty workspace surface shown when no tabs are open
+- `src/mainview/components/SQLSnapshotTabPanel.tsx`: SQL execution snapshot viewer for tool-call tabs
 - `src/mainview/hooks/use-explorer-state.ts`: renderer explorer tree query/state hook for root nodes, children loading, and tree projection
+- `src/mainview/hooks/use-agent-session-bridge.ts`: renderer bridge that normalizes agent run events into workspace-store chat/tool-call state
 - `src/mainview/hooks/use-entity-data-query.ts`: renderer entity data query hook for paginated entity reads and loading state
 - `src/mainview/hooks/use-entity-table-model.tsx`: renderer react-table model hook for entity rows, columns, and pagination wiring
 - `src/mainview/hooks/use-entity-table-state.tsx`: renderer composition hook that joins entity query state with table-model state
 - `src/mainview/hooks/use-updater-state.ts`: renderer updater polling/apply hook for app update status and status-bar messaging
 - `src/mainview/stores/app-shell-store.ts`: renderer app shell zustand store (`currentView` + `connectionProfile`)
-- `src/mainview/stores/workspace-store.ts`: renderer workspace zustand store with persisted layout state and in-memory runtime state
+- `src/mainview/stores/workspace-store.ts`: renderer workspace zustand store for persisted layout plus session-scoped tabs, active tab routing, and AI tool-call/chat state
 - `src/shared/rpc-schema.ts`: shared Electrobun RPC contract between Bun and renderer
 - `native/keychain-macos/src/keychain.mm`: Node-API native addon for macOS Keychain reads/writes (Security.framework)
 - `native/keychain-macos/build.sh`: native addon build script (`keychain.node`)

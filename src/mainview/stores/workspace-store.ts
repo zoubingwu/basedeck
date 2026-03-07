@@ -1,43 +1,335 @@
-import type { DataEntityRef } from "@shared/contracts";
+import {
+  type AgentSQLApprovalRequestPayload,
+  type AgentSQLApprovalResolvedPayload,
+  type AgentSQLClassification,
+  type DataEntityRef,
+  makeAgentSQLToolCallId,
+  type SQLResult,
+} from "@shared/contracts";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
 export type UpdateStatusState = "idle" | "installing" | "ready";
 
-export const DEFAULT_PAGE_SIZE = 50;
-export const DEFAULT_DB_TREE_WIDTH = 240;
-export const DEFAULT_AI_PANEL_WIDTH = 300;
+export type WorkspaceChatMessage =
+  | {
+      id: string;
+      kind: "user" | "assistant" | "system" | "error";
+      content: string;
+      createdAt: number;
+      runId?: string;
+    }
+  | {
+      id: string;
+      kind: "sql-tool-call";
+      toolCallId: string;
+      createdAt: number;
+      runId: string;
+    };
 
-const LAYOUT_STORAGE_KEY = "velodeck:workspace-layout";
+export type AgentToolCallStatus =
+  | "running"
+  | "awaiting_approval"
+  | "approved"
+  | "rejected"
+  | "completed"
+  | "failed";
+
+export type AgentSQLToolCall = {
+  id: string;
+  itemId: string;
+  runId: string;
+  toolName: string;
+  sql: string;
+  scope?: string;
+  classification?: AgentSQLClassification;
+  status: AgentToolCallStatus;
+  startedAt: number;
+  completedAt?: number;
+  approvalId?: string;
+  result?: SQLResult;
+  error?: string;
+};
+
+export type WorkspaceEntityTab = {
+  id: string;
+  kind: "entity";
+  entity: DataEntityRef;
+  nodeId: string;
+  pageIndex: number;
+  pageSize: number;
+};
+
+export type WorkspaceSQLSnapshotTab = {
+  id: string;
+  kind: "sql-snapshot";
+  toolCallId: string;
+};
+
+export type WorkspaceTab = WorkspaceEntityTab | WorkspaceSQLSnapshotTab;
+
+type AgentSessionState = {
+  messages: WorkspaceChatMessage[];
+  toolCallsById: Record<string, AgentSQLToolCall>;
+  currentRunId: string | null;
+  threadId: string;
+  isRunning: boolean;
+  pendingApprovalIds: string[];
+};
 
 type WorkspaceStore = {
-  selectedEntity: DataEntityRef | null;
+  tabs: WorkspaceTab[];
+  activeTabId: string | null;
   selectedEntityNodeId: string;
-  pageSize: number;
-  pageIndex: number;
+  lastSelectedEntity: DataEntityRef | null;
   activityLog: string[];
   dbTreeWidth: number;
   aiPanelWidth: number;
   showAIPanel: boolean;
   updateStatus: UpdateStatusState;
-  selectEntity: (entity: DataEntityRef) => void;
-  setPagination: (pageIndex: number, pageSize: number) => void;
+  agentSession: AgentSessionState;
+  openEntityTab: (entity: DataEntityRef, nodeId?: string) => void;
+  openSQLSnapshotTab: (toolCallId: string) => void;
+  activateTab: (tabId: string) => void;
+  closeTab: (tabId: string) => void;
+  updateEntityTabPagination: (
+    tabId: string,
+    pageIndex: number,
+    pageSize: number,
+  ) => void;
   appendActivityLog: (log: string) => void;
   setDbTreeWidth: (width: number) => void;
   setAiPanelWidth: (width: number) => void;
   toggleAIPanel: () => void;
   setUpdateStatus: (status: UpdateStatusState) => void;
+  appendChatMessage: (
+    message:
+      | {
+          id: string;
+          kind: "user" | "assistant" | "system" | "error";
+          content: string;
+          runId?: string;
+          createdAt?: number;
+        }
+      | {
+          id: string;
+          kind: "sql-tool-call";
+          toolCallId: string;
+          runId: string;
+          createdAt?: number;
+        },
+  ) => void;
+  clearAgentSession: () => void;
+  setAgentRunStarting: () => void;
+  setAgentCurrentRun: (runId: string) => void;
+  setAgentIdle: () => void;
+  finishAgentRun: (runId: string) => void;
+  setAgentThreadId: (threadId: string) => void;
+  upsertSQLToolCallStarted: (input: {
+    runId: string;
+    itemId: string;
+    sql: string;
+    scope?: string;
+    classification?: AgentSQLClassification;
+  }) => void;
+  upsertSQLToolCallCompleted: (input: {
+    runId: string;
+    itemId: string;
+    sql: string;
+    scope?: string;
+    classification?: AgentSQLClassification;
+    status: "completed" | "failed";
+    result?: SQLResult;
+    error?: string;
+  }) => void;
+  attachApprovalToSQLToolCall: (
+    approval: AgentSQLApprovalRequestPayload,
+  ) => void;
+  resolveSQLToolCallApproval: (
+    resolved: AgentSQLApprovalResolvedPayload,
+  ) => void;
   resetRuntime: () => void;
 };
 
+export const DEFAULT_PAGE_SIZE = 50;
+export const DEFAULT_DB_TREE_WIDTH = 240;
+export const MIN_AI_PANEL_WIDTH = 320;
+export const DEFAULT_AI_PANEL_WIDTH = 440;
+export const MAX_AI_PANEL_WIDTH = 880;
+
+const LAYOUT_STORAGE_KEY = "velodeck:workspace-layout";
+
+export function makeEntityTabId(entity: DataEntityRef): string {
+  return [
+    "entity",
+    entity.connectorKind,
+    entity.namespace || "",
+    entity.entityType,
+    entity.name,
+  ].join(":");
+}
+
+export function makeSQLSnapshotTabId(toolCallId: string): string {
+  return `sql:${toolCallId}`;
+}
+
+export function formatEntityTabTitle(entity: DataEntityRef): string {
+  return entity.name;
+}
+
+export function formatEntityTabSubtitle(entity: DataEntityRef): string {
+  return entity.namespaceDisplayName || entity.namespace || entity.entityType;
+}
+
+function sqlLeadingKeyword(sql: string): string {
+  const match = sql.trim().match(/^([a-z]+)/i);
+  return match ? match[1].toUpperCase() : "SQL";
+}
+
+export function formatSQLToolCallTitle(toolCall: AgentSQLToolCall): string {
+  return sqlLeadingKeyword(toolCall.sql);
+}
+
+export function formatSQLToolCallSubtitle(toolCall: AgentSQLToolCall): string {
+  const startedAt = new Intl.DateTimeFormat("zh-CN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  }).format(toolCall.startedAt);
+
+  if (toolCall.scope) {
+    return `${toolCall.scope} · ${startedAt}`;
+  }
+
+  return startedAt;
+}
+
+function sanitizePaginationValue(value: number, fallback: number): number {
+  return Number.isFinite(value) ? Math.max(0, Math.trunc(value)) : fallback;
+}
+
+function initialAgentSession(): AgentSessionState {
+  return {
+    messages: [],
+    toolCallsById: {},
+    currentRunId: null,
+    threadId: "",
+    isRunning: false,
+    pendingApprovalIds: [],
+  };
+}
+
 const runtimeDefaults = {
-  selectedEntity: null,
+  tabs: [] as WorkspaceTab[],
+  activeTabId: null as string | null,
   selectedEntityNodeId: "",
-  pageSize: DEFAULT_PAGE_SIZE,
-  pageIndex: 0,
-  activityLog: [],
+  lastSelectedEntity: null as DataEntityRef | null,
+  activityLog: [] as string[],
   updateStatus: "idle" as UpdateStatusState,
+  agentSession: initialAgentSession(),
 };
+
+function appendMessage(
+  messages: WorkspaceChatMessage[],
+  message: WorkspaceChatMessage,
+): WorkspaceChatMessage[] {
+  if (messages.some((entry) => entry.id === message.id)) {
+    return messages;
+  }
+  return [...messages, message];
+}
+
+function appendPendingApproval(
+  pendingApprovalIds: string[],
+  approvalId: string,
+): string[] {
+  return pendingApprovalIds.includes(approvalId)
+    ? pendingApprovalIds
+    : [...pendingApprovalIds, approvalId];
+}
+
+function dropPendingApproval(
+  pendingApprovalIds: string[],
+  approvalId: string,
+): string[] {
+  return pendingApprovalIds.filter((entry) => entry !== approvalId);
+}
+
+function nextActiveTabId(
+  tabs: WorkspaceTab[],
+  closingTabId: string,
+  currentActiveTabId: string | null,
+): string | null {
+  if (currentActiveTabId !== closingTabId) {
+    return currentActiveTabId;
+  }
+
+  const index = tabs.findIndex((tab) => tab.id === closingTabId);
+  if (index < 0) {
+    return currentActiveTabId;
+  }
+  const candidate = tabs[index - 1] || tabs[index + 1] || null;
+  return candidate?.id || null;
+}
+
+function findTab(
+  tabs: WorkspaceTab[],
+  tabId: string | null,
+): WorkspaceTab | null {
+  if (!tabId) {
+    return null;
+  }
+  return tabs.find((tab) => tab.id === tabId) || null;
+}
+
+function findToolCallIdByItemId(
+  toolCallsById: Record<string, AgentSQLToolCall>,
+  runId: string,
+  itemId: string,
+): string | null {
+  for (const toolCall of Object.values(toolCallsById)) {
+    if (toolCall.runId === runId && toolCall.itemId === itemId)
+      return toolCall.id;
+  }
+  return null;
+}
+
+function countStartedSQLToolCalls(
+  toolCallsById: Record<string, AgentSQLToolCall>,
+  runId: string,
+): number {
+  return Object.values(toolCallsById).filter((toolCall) => {
+    return toolCall.runId === runId && toolCall.itemId;
+  }).length;
+}
+
+function nextObservedSQLToolCallId(
+  toolCallsById: Record<string, AgentSQLToolCall>,
+  runId: string,
+): string {
+  return makeAgentSQLToolCallId(
+    runId,
+    countStartedSQLToolCalls(toolCallsById, runId) + 1,
+  );
+}
+
+function activateDerivedEntityState(
+  tab: WorkspaceTab | null,
+  currentSelectedEntityNodeId: string,
+  currentLastSelectedEntity: DataEntityRef | null,
+): Pick<WorkspaceStore, "selectedEntityNodeId" | "lastSelectedEntity"> {
+  if (!tab || tab.kind !== "entity") {
+    return {
+      selectedEntityNodeId: currentSelectedEntityNodeId,
+      lastSelectedEntity: currentLastSelectedEntity,
+    };
+  }
+
+  return {
+    selectedEntityNodeId: tab.nodeId || currentSelectedEntityNodeId,
+    lastSelectedEntity: tab.entity,
+  };
+}
 
 export const useWorkspaceStore = create<WorkspaceStore>()(
   persist(
@@ -46,28 +338,432 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
       dbTreeWidth: DEFAULT_DB_TREE_WIDTH,
       aiPanelWidth: DEFAULT_AI_PANEL_WIDTH,
       showAIPanel: false,
-      selectEntity: (entity) =>
-        set({
-          selectedEntity: entity,
-          selectedEntityNodeId: entity.nodeId || "",
-          pageIndex: 0,
+      openEntityTab: (entity, nodeId) =>
+        set((state) => {
+          const tabId = makeEntityTabId(entity);
+          const existingTab = state.tabs.find(
+            (tab): tab is WorkspaceEntityTab =>
+              tab.kind === "entity" && tab.id === tabId,
+          );
+
+          if (existingTab) {
+            const nextTabs = state.tabs.map((tab) =>
+              tab.id === tabId
+                ? {
+                    ...tab,
+                    nodeId: nodeId || existingTab.nodeId || entity.nodeId || "",
+                    entity,
+                  }
+                : tab,
+            );
+
+            return {
+              tabs: nextTabs,
+              activeTabId: tabId,
+              selectedEntityNodeId:
+                nodeId || existingTab.nodeId || entity.nodeId || "",
+              lastSelectedEntity: entity,
+            };
+          }
+
+          const nextTab: WorkspaceEntityTab = {
+            id: tabId,
+            kind: "entity",
+            entity,
+            nodeId: nodeId || entity.nodeId || "",
+            pageIndex: 0,
+            pageSize: DEFAULT_PAGE_SIZE,
+          };
+
+          return {
+            tabs: [...state.tabs, nextTab],
+            activeTabId: nextTab.id,
+            selectedEntityNodeId: nextTab.nodeId,
+            lastSelectedEntity: entity,
+          };
         }),
-      setPagination: (pageIndex, pageSize) =>
-        set({
-          pageIndex: Math.max(0, Math.trunc(pageIndex)),
-          pageSize: Math.max(1, Math.trunc(pageSize)),
+      openSQLSnapshotTab: (toolCallId) =>
+        set((state) => {
+          if (!state.agentSession.toolCallsById[toolCallId]) {
+            return {};
+          }
+
+          const tabId = makeSQLSnapshotTabId(toolCallId);
+          if (state.tabs.some((tab) => tab.id === tabId)) {
+            return {
+              activeTabId: tabId,
+            };
+          }
+
+          const nextTab: WorkspaceSQLSnapshotTab = {
+            id: tabId,
+            kind: "sql-snapshot",
+            toolCallId,
+          };
+
+          return {
+            tabs: [...state.tabs, nextTab],
+            activeTabId: tabId,
+          };
         }),
+      activateTab: (tabId) =>
+        set((state) => {
+          const tab = findTab(state.tabs, tabId);
+          return {
+            activeTabId: tabId,
+            ...activateDerivedEntityState(
+              tab,
+              state.selectedEntityNodeId,
+              state.lastSelectedEntity,
+            ),
+          };
+        }),
+      closeTab: (tabId) =>
+        set((state) => {
+          const nextActiveId = nextActiveTabId(
+            state.tabs,
+            tabId,
+            state.activeTabId,
+          );
+          const nextTabs = state.tabs.filter((tab) => tab.id !== tabId);
+          const nextActiveTab = findTab(nextTabs, nextActiveId);
+
+          return {
+            tabs: nextTabs,
+            activeTabId: nextActiveId,
+            ...activateDerivedEntityState(
+              nextActiveTab,
+              state.selectedEntityNodeId,
+              state.lastSelectedEntity,
+            ),
+          };
+        }),
+      updateEntityTabPagination: (tabId, pageIndex, pageSize) =>
+        set((state) => ({
+          tabs: state.tabs.map((tab) => {
+            if (tab.kind !== "entity" || tab.id !== tabId) {
+              return tab;
+            }
+
+            return {
+              ...tab,
+              pageIndex: sanitizePaginationValue(pageIndex, tab.pageIndex),
+              pageSize: Math.max(1, Math.trunc(pageSize)),
+            };
+          }),
+        })),
       appendActivityLog: (log) =>
         set((state) => ({
           activityLog: [...state.activityLog, log],
         })),
       setDbTreeWidth: (width) => set({ dbTreeWidth: width }),
-      setAiPanelWidth: (width) => set({ aiPanelWidth: width }),
+      setAiPanelWidth: (width) =>
+        set({
+          aiPanelWidth: Math.max(MIN_AI_PANEL_WIDTH, Math.trunc(width)),
+        }),
       toggleAIPanel: () =>
         set((state) => ({
           showAIPanel: !state.showAIPanel,
         })),
       setUpdateStatus: (status) => set({ updateStatus: status }),
+      appendChatMessage: (message) =>
+        set((state) => {
+          const createdAt = message.createdAt ?? Date.now();
+          const nextMessage: WorkspaceChatMessage =
+            message.kind === "sql-tool-call"
+              ? {
+                  id: message.id,
+                  kind: message.kind,
+                  toolCallId: message.toolCallId,
+                  runId: message.runId,
+                  createdAt,
+                }
+              : {
+                  id: message.id,
+                  kind: message.kind,
+                  content: message.content,
+                  createdAt,
+                  runId: message.runId,
+                };
+
+          return {
+            agentSession: {
+              ...state.agentSession,
+              messages: appendMessage(state.agentSession.messages, nextMessage),
+            },
+          };
+        }),
+      clearAgentSession: () =>
+        set((state) => {
+          const nextTabs = state.tabs.filter(
+            (tab) => tab.kind !== "sql-snapshot",
+          );
+          const fallbackTab = nextTabs.at(-1) || null;
+          const clearedActiveSQL =
+            state.activeTabId?.startsWith("sql:") ?? false;
+
+          return {
+            agentSession: initialAgentSession(),
+            tabs: nextTabs,
+            activeTabId: clearedActiveSQL
+              ? fallbackTab?.id || null
+              : state.activeTabId,
+            ...activateDerivedEntityState(
+              clearedActiveSQL ? fallbackTab : null,
+              state.selectedEntityNodeId,
+              state.lastSelectedEntity,
+            ),
+          };
+        }),
+      setAgentRunStarting: () =>
+        set((state) => ({
+          agentSession: {
+            ...state.agentSession,
+            isRunning: true,
+          },
+        })),
+      setAgentCurrentRun: (runId) =>
+        set((state) => ({
+          agentSession: {
+            ...state.agentSession,
+            currentRunId: runId,
+            isRunning: true,
+          },
+        })),
+      setAgentIdle: () =>
+        set((state) => ({
+          agentSession: {
+            ...state.agentSession,
+            currentRunId: null,
+            isRunning: false,
+          },
+        })),
+      finishAgentRun: (runId) =>
+        set((state) => {
+          if (state.agentSession.currentRunId !== runId) {
+            return {
+              agentSession: {
+                ...state.agentSession,
+                pendingApprovalIds:
+                  state.agentSession.pendingApprovalIds.filter((approvalId) => {
+                    const toolCall = Object.values(
+                      state.agentSession.toolCallsById,
+                    ).find((entry) => entry.approvalId === approvalId);
+                    return toolCall?.runId !== runId;
+                  }),
+              },
+            };
+          }
+
+          return {
+            agentSession: {
+              ...state.agentSession,
+              currentRunId: null,
+              isRunning: false,
+              pendingApprovalIds: state.agentSession.pendingApprovalIds.filter(
+                (approvalId) => {
+                  const toolCall = Object.values(
+                    state.agentSession.toolCallsById,
+                  ).find((entry) => entry.approvalId === approvalId);
+                  return toolCall?.runId !== runId;
+                },
+              ),
+            },
+          };
+        }),
+      setAgentThreadId: (threadId) =>
+        set((state) => ({
+          agentSession: {
+            ...state.agentSession,
+            threadId,
+          },
+        })),
+      upsertSQLToolCallStarted: (input) =>
+        set((state) => {
+          const toolCallId =
+            findToolCallIdByItemId(
+              state.agentSession.toolCallsById,
+              input.runId,
+              input.itemId,
+            ) ||
+            nextObservedSQLToolCallId(
+              state.agentSession.toolCallsById,
+              input.runId,
+            );
+          const previous = state.agentSession.toolCallsById[toolCallId];
+          const nextToolCall: AgentSQLToolCall = {
+            id: toolCallId,
+            itemId: input.itemId,
+            runId: input.runId,
+            toolName: "velodeck_sql_execute",
+            sql: input.sql,
+            scope: input.scope,
+            classification: input.classification || previous?.classification,
+            status:
+              previous?.status === "awaiting_approval"
+                ? "awaiting_approval"
+                : "running",
+            startedAt: previous?.startedAt || Date.now(),
+            completedAt: previous?.completedAt,
+            approvalId: previous?.approvalId,
+            result: previous?.result,
+            error: previous?.error,
+          };
+
+          return {
+            agentSession: {
+              ...state.agentSession,
+              toolCallsById: {
+                ...state.agentSession.toolCallsById,
+                [toolCallId]: nextToolCall,
+              },
+              messages: appendMessage(state.agentSession.messages, {
+                id: `sql:${toolCallId}`,
+                kind: "sql-tool-call",
+                toolCallId,
+                createdAt: nextToolCall.startedAt,
+                runId: input.runId,
+              }),
+            },
+          };
+        }),
+      upsertSQLToolCallCompleted: (input) =>
+        set((state) => {
+          const toolCallId =
+            findToolCallIdByItemId(
+              state.agentSession.toolCallsById,
+              input.runId,
+              input.itemId,
+            ) ||
+            nextObservedSQLToolCallId(
+              state.agentSession.toolCallsById,
+              input.runId,
+            );
+          const previous = state.agentSession.toolCallsById[toolCallId];
+          const nextStatus: AgentToolCallStatus =
+            input.status === "completed"
+              ? "completed"
+              : previous?.status === "rejected" ||
+                  /rejected by user/i.test(input.error || "")
+                ? "rejected"
+                : "failed";
+
+          const nextToolCall: AgentSQLToolCall = {
+            id: toolCallId,
+            itemId: input.itemId,
+            runId: input.runId,
+            toolName: "velodeck_sql_execute",
+            sql: input.sql,
+            scope: input.scope || previous?.scope,
+            classification: input.classification || previous?.classification,
+            status: nextStatus,
+            startedAt: previous?.startedAt || Date.now(),
+            completedAt: Date.now(),
+            approvalId: previous?.approvalId,
+            result: input.result || previous?.result,
+            error: input.error || previous?.error,
+          };
+
+          return {
+            agentSession: {
+              ...state.agentSession,
+              toolCallsById: {
+                ...state.agentSession.toolCallsById,
+                [toolCallId]: nextToolCall,
+              },
+              pendingApprovalIds: nextToolCall.approvalId
+                ? dropPendingApproval(
+                    state.agentSession.pendingApprovalIds,
+                    nextToolCall.approvalId,
+                  )
+                : state.agentSession.pendingApprovalIds,
+            },
+          };
+        }),
+      attachApprovalToSQLToolCall: (approval) =>
+        set((state) => {
+          const toolCall =
+            state.agentSession.toolCallsById[approval.toolCallId];
+          const nextToolCall: AgentSQLToolCall = {
+            id: approval.toolCallId,
+            itemId: toolCall?.itemId || "",
+            runId: approval.runId,
+            toolName: "velodeck_sql_execute",
+            sql: toolCall?.sql || approval.query,
+            scope: toolCall?.scope,
+            classification: approval.classification,
+            status: "awaiting_approval",
+            startedAt: toolCall?.startedAt || Date.now(),
+            completedAt: toolCall?.completedAt,
+            approvalId: approval.approvalId,
+            result: toolCall?.result,
+            error: undefined,
+          };
+
+          return {
+            agentSession: {
+              ...state.agentSession,
+              toolCallsById: {
+                ...state.agentSession.toolCallsById,
+                [approval.toolCallId]: nextToolCall,
+              },
+              messages: appendMessage(state.agentSession.messages, {
+                id: `sql:${approval.toolCallId}`,
+                kind: "sql-tool-call",
+                toolCallId: approval.toolCallId,
+                createdAt: nextToolCall.startedAt,
+                runId: approval.runId,
+              }),
+              pendingApprovalIds: appendPendingApproval(
+                state.agentSession.pendingApprovalIds,
+                approval.approvalId,
+              ),
+            },
+          };
+        }),
+      resolveSQLToolCallApproval: (resolved) =>
+        set((state) => {
+          const toolCall =
+            state.agentSession.toolCallsById[resolved.toolCallId];
+
+          if (!toolCall) {
+            return {
+              agentSession: {
+                ...state.agentSession,
+                pendingApprovalIds: dropPendingApproval(
+                  state.agentSession.pendingApprovalIds,
+                  resolved.approvalId,
+                ),
+              },
+            };
+          }
+
+          return {
+            agentSession: {
+              ...state.agentSession,
+              toolCallsById: {
+                ...state.agentSession.toolCallsById,
+                [toolCall.id]: {
+                  ...toolCall,
+                  status:
+                    resolved.decision === "approved" ? "approved" : "rejected",
+                  error:
+                    resolved.decision === "rejected"
+                      ? resolved.reason || "rejected by user"
+                      : toolCall.error,
+                  completedAt:
+                    resolved.decision === "rejected"
+                      ? Date.now()
+                      : toolCall.completedAt,
+                },
+              },
+              pendingApprovalIds: dropPendingApproval(
+                state.agentSession.pendingApprovalIds,
+                resolved.approvalId,
+              ),
+            },
+          };
+        }),
       resetRuntime: () =>
         set({
           ...runtimeDefaults,
@@ -84,3 +780,16 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
     },
   ),
 );
+
+export function useActiveWorkspaceTab(): WorkspaceTab | null {
+  return useWorkspaceStore(
+    (state) => state.tabs.find((tab) => tab.id === state.activeTabId) || null,
+  );
+}
+
+export function useActiveEntityTab(): WorkspaceEntityTab | null {
+  return useWorkspaceStore((state) => {
+    const tab = state.tabs.find((entry) => entry.id === state.activeTabId);
+    return tab?.kind === "entity" ? tab : null;
+  });
+}
