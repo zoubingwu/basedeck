@@ -502,6 +502,7 @@ export function createBunRPC(windowController: WindowController) {
               input.prompt,
               input.activeEntity,
               input.conversation,
+              input.uiContext,
             );
             return { runId };
           } catch (error) {

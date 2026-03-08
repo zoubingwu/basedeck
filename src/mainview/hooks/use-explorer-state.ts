@@ -4,7 +4,7 @@ import { useMemoizedFn } from "ahooks";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useImmer } from "use-immer";
 import { api } from "@/bridge";
-import type { ExplorerTreeNode } from "@/components/DatabaseTree";
+import type { ExplorerTreeNode } from "@/lib/explorer-tree";
 
 const ROOT_PARENT_KEY = "__root__";
 
@@ -31,8 +31,13 @@ function toTreeNodes(
   return children.map((node) => ({
     nodeId: node.nodeId,
     label: node.label,
+    description: node.description,
     expandable: node.expandable,
     isLoadingChildren: !!loadingParents[node.nodeId],
+    childrenLoaded: Object.prototype.hasOwnProperty.call(
+      childrenByParent,
+      node.nodeId,
+    ),
     entityRef: node.entityRef
       ? {
           ...node.entityRef,

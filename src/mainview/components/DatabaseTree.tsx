@@ -4,15 +4,7 @@ import { memo } from "react";
 import { File, Folder, Tree } from "@/components/ui/file-tree";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
-
-export type ExplorerTreeNode = {
-  nodeId: string;
-  label: string;
-  expandable: boolean;
-  isLoadingChildren?: boolean;
-  entityRef?: DataEntityRef;
-  children: ExplorerTreeNode[];
-};
+import type { ExplorerTreeNode } from "@/lib/explorer-tree";
 
 type DatabaseTreeProps = {
   rootNodes: ExplorerTreeNode[];

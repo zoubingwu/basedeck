@@ -6,6 +6,7 @@ import {
   type AgentProvider,
   type AgentRunEvent,
   type AgentRunEventSource,
+  type AgentRunUIContext,
   type AgentSQLApprovalResolveInput,
   APP_EVENTS,
   CONFIG_DIR_NAME,
@@ -24,6 +25,7 @@ import {
 } from "./agent-mcp-service";
 import {
   getScopeArgKeys,
+  type MCPConnectionTerminology,
   resolveMCPConnectionTerminology,
 } from "./agent-mcp-tooling";
 import type {
@@ -54,6 +56,53 @@ type AgentRun = {
 const STDERR_SUMMARY_LIMIT = 8;
 const LOG_CLIP_LIMIT = 240;
 
+type AgentPromptInput = {
+  userPrompt: string;
+  connectionSummary: string;
+  activeEntitySummary: string;
+  dbVersion?: string;
+  terminology: MCPConnectionTerminology;
+  explorerMarkdown?: string;
+};
+
+export function buildAgentPrompt(input: AgentPromptInput): string {
+  const scopeKeys = getScopeArgKeys(input.terminology);
+  const scopePrimary = input.terminology.scope.primaryParam;
+  const scopeAliases = scopeKeys.filter((key) => key !== scopePrimary);
+  const scopeAliasText =
+    scopeAliases.length > 0
+      ? ` (aliases: ${scopeAliases.map((key) => `\`${key}\``).join(", ")})`
+      : "";
+  const scopeHint = input.terminology.scope.hint
+    ? `- ${input.terminology.scope.hint}`
+    : "";
+  const explorerMarkdown = input.explorerMarkdown?.trim() || "";
+
+  const lines = [
+    "You are running inside the VeloDeck desktop app.",
+    "",
+    "Runtime context:",
+    `- Connection: ${input.connectionSummary}`,
+    `- Database version: ${input.dbVersion || "unknown"}`,
+    `- Focused entity in UI: ${input.activeEntitySummary}`,
+    "",
+    "Execution rules:",
+    `- Start with \`${MCP_TOOL_NAMES.connectionInfo}\` when connection context is unclear.`,
+    `- Discover ${input.terminology.scope.plural} first: \`${MCP_TOOL_NAMES.namespaceList}\` -> \`${MCP_TOOL_NAMES.entityList}\` (use \`${scopePrimary}\`${scopeAliasText}) -> \`${MCP_TOOL_NAMES.entitySchemaGet}\`.`,
+    `- Use \`${MCP_TOOL_NAMES.entityRead}\` for sample ${input.terminology.item.singular} rows, then run \`${MCP_TOOL_NAMES.sqlExecute}\`.`,
+    ...(scopeHint ? [scopeHint] : []),
+    "- Return end-user output as concise Markdown.",
+    "- Do not output raw JSON event objects.",
+  ];
+
+  if (explorerMarkdown) {
+    lines.push("", explorerMarkdown);
+  }
+
+  lines.push("", "User request:", input.userPrompt);
+  return lines.join("\n");
+}
+
 export class AgentService {
   private readonly runs = new Map<string, AgentRun>();
   private readonly configDir: string;
@@ -77,6 +126,7 @@ export class AgentService {
     prompt: string,
     activeEntity?: DataEntityRef,
     conversation?: AgentConversationHandle,
+    uiContext?: AgentRunUIContext,
   ): Promise<string> {
     const cleaned = prompt.trim();
     if (!cleaned) {
@@ -97,6 +147,7 @@ export class AgentService {
       cleaned,
       activeConnection,
       activeEntity,
+      uiContext,
     );
     const resumedConversation =
       conversation && conversation.provider === provider ? conversation : null;
@@ -191,42 +242,20 @@ export class AgentService {
     userPrompt: string,
     activeConnection: ConnectionProfile | null,
     activeEntity?: DataEntityRef,
+    uiContext?: AgentRunUIContext,
   ): Promise<string> {
     const connectionSummary = this.describeConnection(activeConnection);
     const activeEntitySummary = this.describeActiveEntity(activeEntity);
     const dbVersion = await this.resolveConnectionVersion(activeConnection);
     const terminology = resolveMCPConnectionTerminology(activeConnection?.kind);
-    const scopeKeys = getScopeArgKeys(terminology);
-    const scopePrimary = terminology.scope.primaryParam;
-    const scopeAliases = scopeKeys.filter((key) => key !== scopePrimary);
-    const scopeAliasText =
-      scopeAliases.length > 0
-        ? ` (aliases: ${scopeAliases.map((key) => `\`${key}\``).join(", ")})`
-        : "";
-    const scopeHint = terminology.scope.hint
-      ? `- ${terminology.scope.hint}`
-      : "";
-
-    const lines = [
-      "You are running inside the VeloDeck desktop app.",
-      "",
-      "Runtime context:",
-      `- Connection: ${connectionSummary}`,
-      `- Database version: ${dbVersion || "unknown"}`,
-      `- Focused entity in UI: ${activeEntitySummary}`,
-      "",
-      "Execution rules:",
-      `- Discover ${terminology.scope.plural} first: \`${MCP_TOOL_NAMES.namespaceList}\` -> \`${MCP_TOOL_NAMES.entityList}\` (use \`${scopePrimary}\`${scopeAliasText}) -> \`${MCP_TOOL_NAMES.entitySchemaGet}\`.`,
-      `- Use \`${MCP_TOOL_NAMES.entityRead}\` for sample ${terminology.item.singular} rows, then run \`${MCP_TOOL_NAMES.sqlExecute}\`.`,
-      ...(scopeHint ? [scopeHint] : []),
-      "- Return end-user output as concise Markdown.",
-      "- Do not output raw JSON event objects.",
-      "",
-      "User request:",
+    return buildAgentPrompt({
       userPrompt,
-    ];
-
-    return lines.join("\n");
+      connectionSummary,
+      activeEntitySummary,
+      dbVersion,
+      terminology,
+      explorerMarkdown: uiContext?.explorerMarkdown,
+    });
   }
 
   private async resolveConnectionVersion(

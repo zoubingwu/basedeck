@@ -284,10 +284,15 @@ export interface AppRpcError {
   details?: unknown;
 }
 
+export interface AgentRunUIContext {
+  explorerMarkdown?: string;
+}
+
 export interface StartAgentRunInput {
   prompt: string;
   activeEntity?: DataEntityRef;
   conversation?: AgentConversationHandle;
+  uiContext?: AgentRunUIContext;
 }
 
 export interface StartAgentRunOutput {
@@ -529,6 +534,11 @@ export const startAgentRunSchema = z.object({
     .object({
       provider: agentProviderSchema,
       sessionId: z.string().min(1),
+    })
+    .optional(),
+  uiContext: z
+    .object({
+      explorerMarkdown: z.string().min(1).optional(),
     })
     .optional(),
 });

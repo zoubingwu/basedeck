@@ -15,8 +15,9 @@ import { useAgentSessionBridge } from "@/hooks/use-agent-session-bridge";
 import { useEntityTableState } from "@/hooks/use-entity-table-state";
 import { useExplorerState } from "@/hooks/use-explorer-state";
 import { useUpdaterState } from "@/hooks/use-updater-state";
+import { buildExplorerMarkdownContext } from "@/lib/agent-ui-context";
 import "allotment/dist/style.css";
-import { memo, useLayoutEffect, useRef, useState } from "react";
+import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAppShellStore } from "@/stores/app-shell-store";
 import {
   DEFAULT_DB_TREE_WIDTH,
@@ -73,6 +74,15 @@ const MainDataView = () => {
       appendActivityLog,
       connectionId: connectionProfile?.id,
     });
+  const explorerMarkdown = useMemo(
+    () =>
+      buildExplorerMarkdownContext({
+        rootTreeNodes,
+        isLoadingRootNodes,
+        loadError,
+      }),
+    [isLoadingRootNodes, loadError, rootTreeNodes],
+  );
   const {
     applyDownloadedUpdate,
     hasUpdatePriority,
@@ -254,6 +264,7 @@ const MainDataView = () => {
                 maxSize={MAX_AI_PANEL_WIDTH}
               >
                 <AIPanel
+                  explorerMarkdown={explorerMarkdown}
                   opened={showAIPanel}
                   selectedEntity={lastSelectedEntity}
                 />

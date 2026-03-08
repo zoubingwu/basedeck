@@ -25,6 +25,7 @@ import {
 } from "@/stores/workspace-store";
 
 type AIPanelProps = {
+  explorerMarkdown?: string;
   opened?: boolean;
   selectedEntity?: DataEntityRef | null;
 };
@@ -210,7 +211,11 @@ function renderMarkdownMessage(message: WorkspaceChatMessage) {
   }
 }
 
-export const AIPanel = ({ opened, selectedEntity }: AIPanelProps) => {
+export const AIPanel = ({
+  explorerMarkdown,
+  opened,
+  selectedEntity,
+}: AIPanelProps) => {
   const [inputValue, setInputValue] = useState("");
   const [maxRows, setMaxRows] = useState(2);
   const [resolvingApprovalId, setResolvingApprovalId] = useState<string | null>(
@@ -379,6 +384,12 @@ export const AIPanel = ({ opened, selectedEntity }: AIPanelProps) => {
         prompt,
         activeEntity: selectedEntity || undefined,
         conversation: conversation || undefined,
+        uiContext:
+          !conversation && explorerMarkdown
+            ? {
+                explorerMarkdown,
+              }
+            : undefined,
       });
       setAgentCurrentRun(runId);
     } catch (error) {
