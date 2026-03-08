@@ -46,7 +46,7 @@ describe("schema context cache service", () => {
   let secretStore: MemorySecretStore;
 
   beforeEach(() => {
-    baseDir = mkdtempSync(join(tmpdir(), "velodeck-schema-context-"));
+    baseDir = mkdtempSync(join(tmpdir(), "basedeck-schema-context-"));
     secretStore = new MemorySecretStore();
   });
 

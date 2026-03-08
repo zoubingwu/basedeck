@@ -3,14 +3,18 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  APP_MCP_BEARER_ENV,
+  APP_MCP_SERVER_NAME,
+} from "../../../shared/app-identity";
+import {
   type AgentRunEvent,
   formatClaudeMCPToolName,
   MCP_TOOL_NAMES,
 } from "../../../shared/contracts";
-import { VELODECK_MCP_SERVER_NAME } from "../agent-mcp-service";
 import type { AgentProviderEventParser } from "../agent-provider-adapter";
 
-const testHome = mkdtempSync(join(tmpdir(), "velodeck-agent-parser-"));
+const testHome = mkdtempSync(join(tmpdir(), "basedeck-agent-parser-"));
+const FIXTURE_README_PATH = "/workspace/project/README.md";
 process.env.HOME = testHome;
 process.env.USERPROFILE = testHome;
 
@@ -61,11 +65,11 @@ describe("agent provider parser fixtures", () => {
     expect(configArgIndex).toBeGreaterThanOrEqual(0);
     expect(JSON.parse(launch.args[configArgIndex + 1] as string)).toEqual({
       mcpServers: {
-        [VELODECK_MCP_SERVER_NAME]: {
+        [APP_MCP_SERVER_NAME]: {
           type: "http",
           url: "http://127.0.0.1:54159/mcp",
           headers: {
-            Authorization: "Bearer ${VELODECK_MCP_BEARER}",
+            Authorization: `Bearer \${${APP_MCP_BEARER_ENV}}`,
           },
         },
       },
@@ -76,7 +80,7 @@ describe("agent provider parser fixtures", () => {
     expect(launch.args[allowedToolsIndex + 1]).toBe(
       Object.values(MCP_TOOL_NAMES)
         .map((toolName) =>
-          formatClaudeMCPToolName(VELODECK_MCP_SERVER_NAME, toolName),
+          formatClaudeMCPToolName(APP_MCP_SERVER_NAME, toolName),
         )
         .join(","),
     );
@@ -103,7 +107,7 @@ describe("agent provider parser fixtures", () => {
         itemId: "call_WydkZifFVU6LopOhQj8TXlQ0",
         toolName: "Bash",
         input: {
-          command: 'wc -l "/Users/zou/workspace/velodeck/README.md"',
+          command: `wc -l "${FIXTURE_README_PATH}"`,
           description: "Count lines in project README",
           timeout: 120000,
         },
@@ -114,13 +118,13 @@ describe("agent provider parser fixtures", () => {
         toolName: "Bash",
         status: "completed",
         input: {
-          command: 'wc -l "/Users/zou/workspace/velodeck/README.md"',
+          command: `wc -l "${FIXTURE_README_PATH}"`,
           description: "Count lines in project README",
           timeout: 120000,
         },
         output: {
           structuredContent: undefined,
-          contentText: "93 /Users/zou/workspace/velodeck/README.md",
+          contentText: `93 ${FIXTURE_README_PATH}`,
         },
         error: undefined,
       },
@@ -150,7 +154,7 @@ describe("agent provider parser fixtures", () => {
               type: "tool_use",
               id: "call_tool_1",
               name: formatClaudeMCPToolName(
-                VELODECK_MCP_SERVER_NAME,
+                APP_MCP_SERVER_NAME,
                 MCP_TOOL_NAMES.sqlExecute,
               ),
               input: {
