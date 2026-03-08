@@ -33,16 +33,6 @@ function toEntityKey(entity: DataEntityRef): string {
   ].join("|");
 }
 
-function parseEntityKey(key: string): DataEntityRef {
-  const [connectorKind, entityType, namespace, name] = key.split("|");
-  return {
-    connectorKind: connectorKind || "",
-    entityType: entityType || "",
-    namespace: namespace || undefined,
-    name: name || "",
-  };
-}
-
 /**
  * MetadataService owns the general connection metadata snapshot.
  *
@@ -327,4 +317,4 @@ export class MetadataService {
   }
 }
 
-export { parseEntityKey, toEntityKey };
+export { toEntityKey };

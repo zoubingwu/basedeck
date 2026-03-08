@@ -11,14 +11,15 @@ import {
   VELODECK_MCP_BEARER_ENV,
   VELODECK_MCP_SERVER_NAME,
 } from "../agent-mcp-service";
-import type {
-  AgentProviderAdapter,
-  AgentProviderEventParser,
-  AgentProviderLaunchSpec,
-  AgentProviderRunInput,
+import {
+  type AgentProviderAdapter,
+  type AgentProviderEventParser,
+  type AgentProviderLaunchSpec,
+  type AgentProviderRunInput,
+  asRecord,
+  asString,
+  type RecordValue,
 } from "../agent-provider-adapter";
-
-type RecordValue = Record<string, unknown>;
 
 const CODEX_BASE_ARGS = [
   "exec",
@@ -34,18 +35,6 @@ const MANAGED_BLOCK_START = "# VELODECK_MANAGED_MCP_START";
 const MANAGED_BLOCK_END = "# VELODECK_MANAGED_MCP_END";
 const MANAGED_BLOCK_RE =
   /\n?# VELODECK_MANAGED_MCP_START[\s\S]*?# VELODECK_MANAGED_MCP_END\n?/g;
-
-function asRecord(input: unknown): RecordValue | null {
-  if (!input || typeof input !== "object") {
-    return null;
-  }
-
-  return input as RecordValue;
-}
-
-function asString(input: unknown): string {
-  return typeof input === "string" ? input.trim() : "";
-}
 
 function stripAnsi(input: string): string {
   return input.replace(/\u001b\[[0-9;]*m/g, "").replace(/\r/g, "");

@@ -15,26 +15,15 @@ import {
   VELODECK_MCP_SERVER_NAME,
 } from "../agent-mcp-service";
 import { MCP_TOOL_NAMES } from "../agent-mcp-tooling";
-import type {
-  AgentProviderAdapter,
-  AgentProviderEventParser,
-  AgentProviderLaunchSpec,
-  AgentProviderRunInput,
+import {
+  type AgentProviderAdapter,
+  type AgentProviderEventParser,
+  type AgentProviderLaunchSpec,
+  type AgentProviderRunInput,
+  asRecord,
+  asString,
+  type RecordValue,
 } from "../agent-provider-adapter";
-
-type RecordValue = Record<string, unknown>;
-
-function asRecord(input: unknown): RecordValue | null {
-  if (!input || typeof input !== "object") {
-    return null;
-  }
-
-  return input as RecordValue;
-}
-
-function asString(input: unknown): string {
-  return typeof input === "string" ? input.trim() : "";
-}
 
 function clipText(input: string, limit = 4000): string {
   if (input.length <= limit) {
