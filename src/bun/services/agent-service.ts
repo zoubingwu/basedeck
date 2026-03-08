@@ -77,6 +77,10 @@ export function buildAgentPrompt(input: AgentPromptInput): string {
     ? `- ${input.terminology.scope.hint}`
     : "";
   const explorerMarkdown = input.explorerMarkdown?.trim() || "";
+  const focusedEntityShortcut =
+    input.activeEntitySummary !== "none"
+      ? `- If the user's request is clearly about the focused entity in UI (\`${input.activeEntitySummary}\`), skip \`${MCP_TOOL_NAMES.namespaceList}\` and \`${MCP_TOOL_NAMES.entityList}\`; start with \`${MCP_TOOL_NAMES.entitySchemaGet}\`, then use \`${MCP_TOOL_NAMES.entityRead}\` or \`${MCP_TOOL_NAMES.sqlExecute}\` as needed.`
+      : "";
 
   const lines = [
     "You are running inside the VeloDeck desktop app.",
@@ -88,6 +92,7 @@ export function buildAgentPrompt(input: AgentPromptInput): string {
     "",
     "Execution rules:",
     `- Start with \`${MCP_TOOL_NAMES.connectionInfo}\` when connection context is unclear.`,
+    ...(focusedEntityShortcut ? [focusedEntityShortcut] : []),
     `- Discover ${input.terminology.scope.plural} first: \`${MCP_TOOL_NAMES.namespaceList}\` -> \`${MCP_TOOL_NAMES.entityList}\` (use \`${scopePrimary}\`${scopeAliasText}) -> \`${MCP_TOOL_NAMES.entitySchemaGet}\`.`,
     `- Use \`${MCP_TOOL_NAMES.entityRead}\` for sample ${input.terminology.item.singular} rows, then run \`${MCP_TOOL_NAMES.sqlExecute}\`.`,
     ...(scopeHint ? [scopeHint] : []),
