@@ -33,6 +33,7 @@
 - Renderer bridge: `src/mainview/bridge/index.ts` (`api` request facade + `onEvent` listener)
 - Event forwarding: `src/bun/events.ts` via `webview.rpc.send[...]`
 - `agent:run:event` carries provider-normalized events, not raw CLI JSON lines
+- `agent.startRun` accepts structured `uiContext`; the renderer may attach a hidden first-turn explorer summary, while Bun still owns the final agent prompt template
 - Event names:
   - `connection:established`
   - `connection:disconnected`
@@ -80,6 +81,9 @@
 - `src/mainview/components/AIPanel.tsx`: AI chat panel with SQL approval controls and SQL snapshot links
 - `src/mainview/components/TitleBar.tsx`: custom draggable title bar with double-click maximize toggle
 - `src/mainview/hooks/`: renderer data/query composition hooks for explorer, entity data, table state, updater state, and agent session bridging
+- `src/mainview/lib/`: renderer-only helpers for explorer tree shaping, agent UI context generation, and agent event/session normalization
+- `src/mainview/lib/explorer-tree.ts`: shared renderer tree node shape used by explorer state and prompt-context formatting
+- `src/mainview/lib/agent-ui-context.ts`: builds the hidden first-turn explorer Markdown summary injected into agent runs when the current explorer tree is fully loaded
 - `src/mainview/stores/`: Zustand stores for app-shell and workspace state
 - `src/mainview/stores/workspace-store.ts`: persisted workspace layout plus session-scoped tabs, active routing, and AI/tool-call/chat state
 - `src/shared/`: shared contracts and RPC schema between Bun and renderer
