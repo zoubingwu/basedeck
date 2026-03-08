@@ -28,6 +28,7 @@ import { ConnectionCredentialService } from "./services/connection-credential-se
 import { ConnectorGatewayService } from "./services/connector-gateway-service";
 import { logger } from "./services/logger-service";
 import { MetadataService } from "./services/metadata-service";
+import { SchemaContextCacheService } from "./services/schema-context-cache-service";
 import { SessionService } from "./services/session-service";
 import { UpdaterService } from "./services/updater-service";
 
@@ -41,11 +42,13 @@ export const metadataService = new MetadataService(
   configService,
   connectorService,
 );
+export const schemaContextCacheService = new SchemaContextCacheService();
 export const sessionService = new SessionService();
 export const agentMCPService = new AgentMCPService(
   events,
   connectorService,
   metadataService,
+  schemaContextCacheService,
 );
 export const agentService = new AgentService(
   events,
@@ -53,6 +56,7 @@ export const agentService = new AgentService(
   sessionService,
   connectorService,
   configService,
+  schemaContextCacheService,
 );
 export const updaterService = new UpdaterService(events);
 updaterService.initializeStatusForwarding();
@@ -195,6 +199,16 @@ export function createBunRPC(windowController: WindowController) {
                 profileOverride: profile,
                 reason: "manual_force",
               })
+              .then(async (metadata) => {
+                const seeded =
+                  await schemaContextCacheService.ensureSeededFromMetadata(
+                    connectionId,
+                    metadata,
+                  );
+                if (seeded) {
+                  await schemaContextCacheService.flushNow();
+                }
+              })
               .catch((metadataError) => {
                 logger.warn(
                   `background metadata warmup failed: ${
@@ -257,6 +271,7 @@ export function createBunRPC(windowController: WindowController) {
 
             await credentialService.deleteConnection(connectionId);
             metadataService.deleteConnectionMetadata(connectionId);
+            await schemaContextCacheService.deleteConnectionCache(connectionId);
 
             if (sessionService.getActiveConnectionId() === connectionId) {
               disconnectCurrentSession();
@@ -281,9 +296,17 @@ export function createBunRPC(windowController: WindowController) {
             try {
               const { classification } = classifySingleSQL(input.query);
               if (classification === "write") {
+                await schemaContextCacheService.invalidateForExecutedSQL(
+                  connectionId,
+                  input.query,
+                );
                 metadataService.markDirty(connectionId, "write_invalidated");
               }
             } catch {
+              await schemaContextCacheService.invalidateForExecutedSQL(
+                connectionId,
+                input.query,
+              );
               metadataService.markDirty(connectionId, "write_invalidated");
             }
 
@@ -498,6 +521,24 @@ export function createBunRPC(windowController: WindowController) {
         async startAgentRun(payload: unknown): Promise<{ runId: string }> {
           try {
             const input = startAgentRunSchema.parse(payload);
+            const activeConnectionId = sessionService.getActiveConnectionId();
+            if (
+              activeConnectionId &&
+              !(await schemaContextCacheService.hasEntityContext(
+                activeConnectionId,
+              ))
+            ) {
+              const metadata =
+                await metadataService.ensureMetadata(activeConnectionId);
+              const seeded =
+                await schemaContextCacheService.ensureSeededFromMetadata(
+                  activeConnectionId,
+                  metadata,
+                );
+              if (seeded) {
+                await schemaContextCacheService.flushNow();
+              }
+            }
             const runId = await agentService.startRun(
               input.prompt,
               input.activeEntity,

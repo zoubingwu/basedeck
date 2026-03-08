@@ -43,6 +43,19 @@ function parseEntityKey(key: string): DataEntityRef {
   };
 }
 
+/**
+ * MetadataService owns the general connection metadata snapshot.
+ *
+ * Scope:
+ * - explorer tree
+ * - indexed entity schemas
+ * - UI-facing metadata RPCs
+ *
+ * Non-goals:
+ * - prompt-oriented shaping
+ * - sampled row persistence
+ * - encrypted long-lived AI context
+ */
 export class MetadataService {
   private readonly entries = new Map<string, MetadataCacheEntry>();
   private readonly inFlight = new Map<string, Promise<ConnectionMetadata>>();

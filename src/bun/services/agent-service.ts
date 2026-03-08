@@ -37,6 +37,7 @@ import { CodexProviderAdapter } from "./agent-providers/codex-provider-adapter";
 import type { ConfigService } from "./config-service";
 import type { ConnectorGatewayService } from "./connector-gateway-service";
 import { logger } from "./logger-service";
+import type { SchemaContextCacheService } from "./schema-context-cache-service";
 import type { SessionService } from "./session-service";
 
 type AgentRun = {
@@ -55,6 +56,8 @@ type AgentRun = {
 
 const STDERR_SUMMARY_LIMIT = 8;
 const LOG_CLIP_LIMIT = 240;
+const RAW_LOG_CLIP_LIMIT = 4000;
+const TOOL_INPUT_LOG_CLIP_LIMIT = 800;
 
 type AgentPromptInput = {
   userPrompt: string;
@@ -63,7 +66,53 @@ type AgentPromptInput = {
   dbVersion?: string;
   terminology: MCPConnectionTerminology;
   explorerMarkdown?: string;
+  schemaContextMarkdown?: string;
 };
+
+function clipForLog(input: string, limit = LOG_CLIP_LIMIT): string {
+  if (input.length <= limit) {
+    return input;
+  }
+
+  return `${input.slice(0, limit)}...<truncated>`;
+}
+
+function summarizeToolInputForLog(input?: Record<string, unknown>): string {
+  if (!input) {
+    return "none";
+  }
+
+  try {
+    return clipForLog(JSON.stringify(input), TOOL_INPUT_LOG_CLIP_LIMIT);
+  } catch {
+    return "<unserializable>";
+  }
+}
+
+export function describeAgentRunEventForLog(event: AgentRunEvent): string {
+  if (event.kind === "conversation.started") {
+    return `conversation.started session=${event.conversation.sessionId}`;
+  }
+
+  if (event.kind === "message.completed") {
+    return `message.completed item=${event.itemId} textChars=${event.text.length}`;
+  }
+
+  if (event.kind === "tool.started") {
+    return `tool.started item=${event.itemId} tool=${event.toolName} input=${summarizeToolInputForLog(
+      event.input,
+    )}`;
+  }
+
+  if (event.kind === "tool.completed") {
+    return `tool.completed item=${event.itemId} tool=${event.toolName} status=${event.status}`;
+  }
+
+  return `log level=${event.level} userFacing=${event.userFacing ? "yes" : "no"} text=${clipForLog(
+    event.text,
+    LOG_CLIP_LIMIT,
+  )}`;
+}
 
 export function buildAgentPrompt(input: AgentPromptInput): string {
   const scopeKeys = getScopeArgKeys(input.terminology);
@@ -77,6 +126,7 @@ export function buildAgentPrompt(input: AgentPromptInput): string {
     ? `- ${input.terminology.scope.hint}`
     : "";
   const explorerMarkdown = input.explorerMarkdown?.trim() || "";
+  const schemaContextMarkdown = input.schemaContextMarkdown?.trim() || "";
   const focusedEntityShortcut =
     input.activeEntitySummary !== "none"
       ? `- If the user's request is clearly about the focused entity in UI (\`${input.activeEntitySummary}\`), skip \`${MCP_TOOL_NAMES.namespaceList}\` and \`${MCP_TOOL_NAMES.entityList}\`; start with \`${MCP_TOOL_NAMES.entitySchemaGet}\`, then use \`${MCP_TOOL_NAMES.entityRead}\` or \`${MCP_TOOL_NAMES.sqlExecute}\` as needed.`
@@ -104,6 +154,10 @@ export function buildAgentPrompt(input: AgentPromptInput): string {
     lines.push("", explorerMarkdown);
   }
 
+  if (schemaContextMarkdown) {
+    lines.push("", schemaContextMarkdown);
+  }
+
   lines.push("", "User request:", input.userPrompt);
   return lines.join("\n");
 }
@@ -112,6 +166,7 @@ export class AgentService {
   private readonly runs = new Map<string, AgentRun>();
   private readonly configDir: string;
   private readonly adapters: Record<AgentProvider, AgentProviderAdapter>;
+  private rawAgentLogsEnabled: Promise<boolean> | null = null;
 
   constructor(
     private readonly events: EventService,
@@ -119,6 +174,7 @@ export class AgentService {
     private readonly sessionService: SessionService,
     private readonly connectorService: ConnectorGatewayService,
     private readonly configService: ConfigService,
+    private readonly schemaContextCacheService: SchemaContextCacheService,
   ) {
     this.configDir = join(homedir(), CONFIG_DIR_NAME);
     this.adapters = {
@@ -212,7 +268,7 @@ export class AgentService {
     } catch (error) {
       this.mcpService.revokeRun(runId);
       logger.error(
-        `[agent:${runId}:${provider}] failed before spawn: ${this.clipForLog(
+        `[agent:${runId}:${provider}] failed before spawn: ${clipForLog(
           error instanceof Error ? error.message : String(error),
           800,
         )}`,
@@ -253,6 +309,13 @@ export class AgentService {
     const activeEntitySummary = this.describeActiveEntity(activeEntity);
     const dbVersion = await this.resolveConnectionVersion(activeConnection);
     const terminology = resolveMCPConnectionTerminology(activeConnection?.kind);
+    const activeConnectionId = this.sessionService.getActiveConnectionId();
+    const schemaContextMarkdown = activeConnectionId
+      ? await this.schemaContextCacheService.renderPromptMarkdown(
+          activeConnectionId,
+          { activeEntity },
+        )
+      : "";
     return buildAgentPrompt({
       userPrompt,
       connectionSummary,
@@ -260,6 +323,7 @@ export class AgentService {
       dbVersion,
       terminology,
       explorerMarkdown: uiContext?.explorerMarkdown,
+      schemaContextMarkdown,
     });
   }
 
@@ -387,7 +451,7 @@ export class AgentService {
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : String(error);
       logger.error(
-        `[agent:${runId}:${run.provider}] watch failed: ${this.clipForLog(
+        `[agent:${runId}:${run.provider}] watch failed: ${clipForLog(
           errorMessage,
           800,
         )}`,
@@ -414,7 +478,7 @@ export class AgentService {
         errorMessage ||
         run.adapter.formatExitError(exitCode, run.stderrSummary.at(-1) || "");
       logger.error(
-        `[agent:${runId}:${run.provider}] failed exitCode=${exitCode} stdoutLines=${run.stdoutLineCount} stderrLines=${run.stderrLineCount} events=${run.emittedEventCount} error=${this.clipForLog(
+        `[agent:${runId}:${run.provider}] failed exitCode=${exitCode} stdoutLines=${run.stdoutLineCount} stderrLines=${run.stderrLineCount} events=${run.emittedEventCount} error=${clipForLog(
           errorText,
           800,
         )}`,
@@ -506,16 +570,27 @@ export class AgentService {
       run.stdoutLineCount += 1;
     }
 
-    const clipped =
-      line.length > 4000 ? `${line.slice(0, 4000)}...<truncated>` : line;
+    const events = run.parser.parseLine(source, line);
+    const rawLogsEnabled = await this.shouldLogRawAgentLines();
+
     if (source === "stderr") {
       this.pushStderrSummary(run, line);
-      logger.warn(`[agent:${run.runId}:${run.provider}] ${source}: ${clipped}`);
-    } else {
-      logger.info(`[agent:${run.runId}:${run.provider}] ${source}: ${clipped}`);
     }
 
-    await this.emitRunEvents(run, run.parser.parseLine(source, line), source);
+    if (rawLogsEnabled || source === "stderr") {
+      const clipped = clipForLog(line, RAW_LOG_CLIP_LIMIT);
+      if (source === "stderr") {
+        logger.warn(
+          `[agent:${run.runId}:${run.provider}] ${source}: ${clipped}`,
+        );
+      } else {
+        logger.info(
+          `[agent:${run.runId}:${run.provider}] ${source}: ${clipped}`,
+        );
+      }
+    }
+
+    await this.emitRunEvents(run, events, source);
   }
 
   private pushStderrSummary(run: AgentRun, line: string): void {
@@ -541,9 +616,7 @@ export class AgentService {
     for (const event of events) {
       run.emittedEventCount += 1;
       logger.info(
-        `[agent:${run.runId}:${run.provider}] normalized(${source}): ${this.describeRunEvent(
-          event,
-        )}`,
+        `[agent:${run.runId}:${run.provider}] normalized(${source}): ${describeAgentRunEventForLog(event)}`,
       );
       await this.events.emit(APP_EVENTS.agentRunEvent, {
         runId: run.runId,
@@ -553,28 +626,15 @@ export class AgentService {
     }
   }
 
-  private describeRunEvent(event: AgentRunEvent): string {
-    if (event.kind === "conversation.started") {
-      return `conversation.started session=${event.conversation.sessionId}`;
+  private async shouldLogRawAgentLines(): Promise<boolean> {
+    if (!this.rawAgentLogsEnabled) {
+      this.rawAgentLogsEnabled = import("electrobun/bun")
+        .then(({ Updater }) => Updater.localInfo.channel())
+        .then((channel) => channel === "dev")
+        .catch(() => process.env.NODE_ENV !== "production");
     }
 
-    if (event.kind === "message.completed") {
-      return `message.completed item=${event.itemId} textChars=${event.text.length}`;
-    }
-
-    if (event.kind === "tool.started") {
-      const inputKeys = event.input ? Object.keys(event.input).join(",") : "";
-      return `tool.started item=${event.itemId} tool=${event.toolName} inputKeys=${inputKeys || "none"}`;
-    }
-
-    if (event.kind === "tool.completed") {
-      return `tool.completed item=${event.itemId} tool=${event.toolName} status=${event.status} outputChars=${event.output?.contentText?.length || 0}`;
-    }
-
-    return `log level=${event.level} userFacing=${event.userFacing ? "yes" : "no"} text=${this.clipForLog(
-      event.text,
-      LOG_CLIP_LIMIT,
-    )}`;
+    return this.rawAgentLogsEnabled;
   }
 
   private summarizeLaunchArgs(args: string[]): string {
@@ -608,13 +668,5 @@ export class AgentService {
     }
 
     return arg;
-  }
-
-  private clipForLog(input: string, limit = LOG_CLIP_LIMIT): string {
-    if (input.length <= limit) {
-      return input;
-    }
-
-    return `${input.slice(0, limit)}...<truncated>`;
   }
 }

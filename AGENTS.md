@@ -14,6 +14,7 @@
 - Config file (non-sensitive settings and connection fields): `~/.velodeck/config.json`
 - Global agent provider preference (`codex` or `claude`) is stored in `~/.velodeck/config.json`
 - macOS Keychain service for sensitive connection fields: `com.zoubingwu.velodeck`
+- Encrypted schema-aware agent context cache: `~/.velodeck/schema-context/<connectionId>.json.enc` with AES-GCM key stored in macOS Keychain
 - Metadata schema index cache: in-memory per process (rebuilt after reconnect/restart)
 - Log file: `~/.velodeck/velodeck.log`
 - Codex managed project MCP config: `~/.velodeck/.codex/config.toml`
@@ -71,6 +72,7 @@
 - `src/bun/services/`: config, sessions, connectors, metadata, updater, logging, provider adapters, and agent/MCP orchestration
 - `src/bun/services/agent-provider-adapter.ts`: Bun-side provider adapter contract for local CLI agents
 - `src/bun/services/agent-providers/`: Codex and Claude CLI launch/parsing adapters that normalize provider event streams
+- `src/bun/services/schema-context-cache-service.ts`: encrypted per-connection schema/sample cache used to inject schema-aware Markdown context into agent runs
 - `src/bun/connectors/`: manifest-backed connector implementations for supported backends
 - `src/bun/utils/`: shared connector and SQL helper utilities
 - `src/mainview/`: React renderer app shell

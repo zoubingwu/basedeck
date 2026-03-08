@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
+import { MCP_TOOL_NAMES } from "../../shared/contracts";
 import { resolveMCPConnectionTerminology } from "./agent-mcp-tooling";
-import { buildAgentPrompt } from "./agent-service";
+import { buildAgentPrompt, describeAgentRunEventForLog } from "./agent-service";
 
 describe("agent prompt builder", () => {
   it("adds a focused-entity shortcut when the UI already targets one entity", () => {
@@ -46,6 +47,33 @@ describe("agent prompt builder", () => {
     expect(prompt).toContain("`get_connection_info`");
   });
 
+  it("injects cached schema context before the user request", () => {
+    const prompt = buildAgentPrompt({
+      userPrompt: "count orders",
+      connectionSummary: "sqlite:///tmp/app.db",
+      activeEntitySummary: "table main.orders",
+      dbVersion: "SQLite 3.45",
+      terminology: resolveMCPConnectionTerminology("sqlite"),
+      schemaContextMarkdown: [
+        "Cached schema context",
+        "",
+        "### main.orders",
+        "columns: id integer not null pk, status text not null",
+        "sample:",
+        "id,status",
+        "1,open",
+      ].join("\n"),
+    });
+
+    expect(prompt.indexOf("Cached schema context")).toBeGreaterThan(
+      prompt.indexOf("Execution rules:"),
+    );
+    expect(prompt.indexOf("User request:")).toBeGreaterThan(
+      prompt.indexOf("Cached schema context"),
+    );
+    expect(prompt).toContain("id,status");
+  });
+
   it("omits explorer markdown when ui context is empty", () => {
     const prompt = buildAgentPrompt({
       userPrompt: "count orders",
@@ -60,5 +88,35 @@ describe("agent prompt builder", () => {
       "If the user's request is clearly about the focused entity in UI",
     );
     expect(prompt).toContain("User request:\ncount orders");
+  });
+
+  it("formats tool.started logs with argument values", () => {
+    const summary = describeAgentRunEventForLog({
+      kind: "tool.started",
+      itemId: "call_1",
+      toolName: MCP_TOOL_NAMES.sqlExecute,
+      input: {
+        query: "select count(*) from users",
+        namespace: "main",
+      },
+    });
+
+    expect(summary).toContain("tool.started item=call_1");
+    expect(summary).toContain(`tool=${MCP_TOOL_NAMES.sqlExecute}`);
+    expect(summary).toContain('"query":"select count(*) from users"');
+    expect(summary).toContain('"namespace":"main"');
+  });
+
+  it("formats tool.completed logs with status only", () => {
+    const summary = describeAgentRunEventForLog({
+      kind: "tool.completed",
+      itemId: "call_1",
+      toolName: MCP_TOOL_NAMES.sqlExecute,
+      status: "completed",
+    });
+
+    expect(summary).toBe(
+      `tool.completed item=call_1 tool=${MCP_TOOL_NAMES.sqlExecute} status=completed`,
+    );
   });
 });

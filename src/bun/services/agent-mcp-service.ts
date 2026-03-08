@@ -34,6 +34,7 @@ import {
 import type { ConnectorGatewayService } from "./connector-gateway-service";
 import { logger } from "./logger-service";
 import type { MetadataService } from "./metadata-service";
+import type { SchemaContextCacheService } from "./schema-context-cache-service";
 
 export const VELODECK_MCP_SERVER_NAME = "velodeck_sql";
 export const VELODECK_MCP_BEARER_ENV = "VELODECK_MCP_BEARER";
@@ -117,6 +118,7 @@ export class AgentMCPService {
     private readonly events: EventService,
     private readonly connectorService: ConnectorGatewayService,
     private readonly metadataService: MetadataService,
+    private readonly schemaContextCacheService: SchemaContextCacheService,
   ) {}
 
   getMCPURL(): string {
@@ -439,6 +441,12 @@ export class AgentMCPService {
             profile,
             entity,
           );
+          if (context.connectionId) {
+            await this.schemaContextCacheService.recordEntitySchema(
+              context.connectionId,
+              schema,
+            );
+          }
           return formatToolResult(schema);
         }
         case MCP_TOOL_NAMES.entityRead: {
@@ -448,6 +456,12 @@ export class AgentMCPService {
             this.readEntityArg(context, args),
           );
           const page = await this.connectorService.readEntity(profile, input);
+          if (context.connectionId) {
+            await this.schemaContextCacheService.recordEntityPage(
+              context.connectionId,
+              page,
+            );
+          }
           return formatToolResult(page);
         }
         case MCP_TOOL_NAMES.sqlExecute: {
@@ -502,6 +516,10 @@ export class AgentMCPService {
     if (classification === "write") {
       this.invalidateRunDiscoveryCache(context);
       if (context.connectionId) {
+        await this.schemaContextCacheService.invalidateForExecutedSQL(
+          context.connectionId,
+          query,
+        );
         this.metadataService.markDirty(
           context.connectionId,
           "write_invalidated",
