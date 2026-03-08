@@ -91,7 +91,7 @@
 - `src/shared/`: shared contracts, RPC schema, and cross-runtime pure helpers between Bun and renderer
 - `src/shared/rpc-schema.ts`: source of truth for the Electrobun RPC contract
 - `src/shared/coercion.ts`: shared unknown-to-record/string coercion helpers used by Bun and renderer
-- `src/shared/options.ts`: shared pure option-reading helpers for `Record<string, unknown>` payloads
+- `src/shared/options.ts`: shared pure option-reading helpers for `Record<string, unknown>` payloads, including string/boolean reads
 - `src/shared/string-utils.ts`: shared pure string helpers safe across Bun and renderer
 - `native/keychain-macos/`: Node-API macOS Keychain addon and build scripts
 - `native/auth-prompt-macos/`: standalone macOS biometric auth helper executable and build scripts

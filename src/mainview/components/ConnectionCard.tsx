@@ -1,4 +1,5 @@
 import type { ConnectionProfile } from "@shared/contracts";
+import { readStringOption } from "@shared/options";
 import { Clock, Database, Loader, MoreHorizontal } from "lucide-react";
 import { useMemo, useState } from "react";
 import {
@@ -39,24 +40,13 @@ type ConnectionCardProps = {
   lastUsed: string;
 };
 
-function readOption(options: Record<string, unknown>, key: string): string {
-  const value = options[key];
-  if (typeof value === "string") {
-    return value;
-  }
-  if (value === null || value === undefined) {
-    return "";
-  }
-  return String(value);
-}
-
 function connectionSummary(profile: ConnectionProfile): string {
   const options = profile.options;
-  const host = readOption(options, "host");
-  const port = readOption(options, "port");
-  const user = readOption(options, "user");
-  const filePath = readOption(options, "filePath");
-  const projectId = readOption(options, "projectId");
+  const host = readStringOption(options, "host");
+  const port = readStringOption(options, "port");
+  const user = readStringOption(options, "user");
+  const filePath = readStringOption(options, "filePath");
+  const projectId = readStringOption(options, "projectId");
 
   if (host || port) {
     const endpoint = [host, port].filter((item) => item).join(":");
