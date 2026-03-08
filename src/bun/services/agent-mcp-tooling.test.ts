@@ -14,6 +14,7 @@ describe("agent MCP tool definitions", () => {
     const entityList = findTool(MCP_TOOL_NAMES.entityList);
     const entitySchemaGet = findTool(MCP_TOOL_NAMES.entitySchemaGet);
     const entityRead = findTool(MCP_TOOL_NAMES.entityRead);
+    const sqlExecute = findTool(MCP_TOOL_NAMES.sqlExecute);
 
     expect(entityList.inputSchema).toMatchObject({
       type: "object",
@@ -31,5 +32,15 @@ describe("agent MCP tool definitions", () => {
     expect(entityList.inputSchema).not.toHaveProperty("anyOf");
     expect(entitySchemaGet.inputSchema).not.toHaveProperty("anyOf");
     expect(entityRead.inputSchema).not.toHaveProperty("anyOf");
+    expect(sqlExecute.inputSchema).toMatchObject({
+      type: "object",
+      required: ["query"],
+      properties: {
+        description: {
+          type: "string",
+        },
+      },
+    });
+    expect(sqlExecute.inputSchema).not.toHaveProperty("anyOf");
   });
 });

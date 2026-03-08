@@ -1,3 +1,4 @@
+import type { SqlLanguage } from "sql-formatter";
 import { z } from "zod";
 
 export const CONFIG_DIR_NAME = ".velodeck";
@@ -13,6 +14,32 @@ export const DEFAULT_WINDOW_X = -1;
 export const DEFAULT_WINDOW_Y = -1;
 export const DEFAULT_REQUIRE_AUTH_ON_CONNECT = true;
 export const DEFAULT_AGENT_PROVIDER = "codex";
+
+export const DEFAULT_SQL_FORMATTER_LANGUAGE: SqlLanguage = "sql";
+
+export const SQL_FORMATTER_LANGUAGE_BY_CONNECTOR_KIND = {
+  postgres: "postgresql",
+  mysql: "mysql",
+  tidb: "tidb",
+  sqlite: "sqlite",
+  d1: "sqlite",
+  bigquery: "bigquery",
+} as const satisfies Record<string, SqlLanguage>;
+
+export function getSQLFormatterLanguage(
+  connectorKind?: string | null,
+): SqlLanguage {
+  if (!connectorKind) {
+    return DEFAULT_SQL_FORMATTER_LANGUAGE;
+  }
+
+  const normalized = connectorKind.trim().toLowerCase();
+  return (
+    SQL_FORMATTER_LANGUAGE_BY_CONNECTOR_KIND[
+      normalized as keyof typeof SQL_FORMATTER_LANGUAGE_BY_CONNECTOR_KIND
+    ] || DEFAULT_SQL_FORMATTER_LANGUAGE
+  );
+}
 
 export type ConnectorKind = string;
 export type ConnectorCategory = "sql" | "analytics" | "nosql" | "file";
@@ -362,6 +389,7 @@ export interface AgentSQLApprovalRequestPayload {
   toolCallId: string;
   approvalId: string;
   query: string;
+  description?: string;
   classification: AgentSQLClassification;
 }
 

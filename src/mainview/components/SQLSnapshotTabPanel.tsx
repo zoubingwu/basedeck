@@ -1,4 +1,5 @@
-import type { SQLResult } from "@shared/contracts";
+import type { ConnectorKind, SQLResult } from "@shared/contracts";
+import { getSQLFormatterLanguage } from "@shared/contracts";
 import {
   type ColumnDef,
   getCoreRowModel,
@@ -6,6 +7,7 @@ import {
 } from "@tanstack/react-table";
 import { DatabaseZapIcon } from "lucide-react";
 import { useMemo } from "react";
+import { format as formatSQL } from "sql-formatter";
 import DataTable from "@/components/DataTable";
 import { sqlToolCallStatusTextClasses } from "@/components/sql-tool-call-status";
 import { cn } from "@/lib/utils";
@@ -15,7 +17,25 @@ type SnapshotRow = Record<string, unknown>;
 
 type SQLSnapshotTabPanelProps = {
   toolCall: AgentSQLToolCall | null;
+  connectionKind?: ConnectorKind | null;
 };
+
+function formatSnapshotSQL(
+  sql: string,
+  connectionKind?: ConnectorKind | null,
+): string {
+  if (!sql.trim()) {
+    return sql;
+  }
+
+  try {
+    return formatSQL(sql, {
+      language: getSQLFormatterLanguage(connectionKind),
+    });
+  } catch {
+    return sql;
+  }
+}
 
 function resultColumns(result?: SQLResult): ColumnDef<SnapshotRow>[] {
   const columns = result?.columns?.length
@@ -64,10 +84,17 @@ function resultSummary(result?: SQLResult): string {
   return result.message || "Completed";
 }
 
-export function SQLSnapshotTabPanel({ toolCall }: SQLSnapshotTabPanelProps) {
+export function SQLSnapshotTabPanel({
+  toolCall,
+  connectionKind,
+}: SQLSnapshotTabPanelProps) {
   const columns = useMemo(
     () => resultColumns(toolCall?.result),
     [toolCall?.result],
+  );
+  const formattedSQL = useMemo(
+    () => (toolCall ? formatSnapshotSQL(toolCall.sql, connectionKind) : ""),
+    [connectionKind, toolCall?.sql],
   );
   const rows = useMemo<SnapshotRow[]>(
     () => toolCall?.result?.rows ?? [],
@@ -106,13 +133,13 @@ export function SQLSnapshotTabPanel({ toolCall }: SQLSnapshotTabPanelProps) {
       >
         <div className="flex items-center gap-2 border-b border-border/60 px-3 py-2 text-xs font-medium text-muted-foreground">
           <DatabaseZapIcon className="size-3.5" />
-          Executed SQL
+          {toolCall.description || "Executed SQL"}
         </div>
         <pre
           data-testid="sql-snapshot-tab-panel-sql"
           className="force-select-text overflow-auto bg-muted/[0.2] px-3 py-3 font-mono text-[12px] leading-5 whitespace-pre-wrap break-words text-foreground"
         >
-          {toolCall.sql}
+          {formattedSQL}
         </pre>
       </div>
 

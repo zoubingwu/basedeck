@@ -12,6 +12,7 @@ type RecordValue = Record<string, unknown>;
 type SQLToolCallUpdate = {
   itemId: string;
   sql: string;
+  description?: string;
   scope?: string;
   classification?: AgentSQLClassification;
   status: "running" | "completed" | "failed";
@@ -167,6 +168,7 @@ export function extractSQLToolCallUpdate(
     return {
       itemId: event.itemId,
       sql,
+      description: asString(event.input?.description) || undefined,
       scope: findScope(event.input),
       classification: inferSQLClassification(sql),
       status: "running",
@@ -178,6 +180,7 @@ export function extractSQLToolCallUpdate(
   return {
     itemId: event.itemId,
     sql,
+    description: asString(event.input?.description) || undefined,
     scope: findScope(event.input),
     classification: outcome.classification || inferSQLClassification(sql),
     status: event.status,

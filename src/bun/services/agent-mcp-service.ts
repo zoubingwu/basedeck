@@ -86,6 +86,7 @@ type PendingApproval = {
   approvalId: string;
   toolCallId: string;
   query: string;
+  description?: string;
   resolve: (resolution: ApprovalResolution) => void;
 };
 
@@ -467,11 +468,13 @@ export class AgentMCPService {
         case MCP_TOOL_NAMES.sqlExecute: {
           const toolCallId = this.reserveSQLToolCallId(context);
           const query = this.readRequiredArg(args, "query");
+          const description = this.readOptionalArgByKeys(args, ["description"]);
           const namespace = this.readScopeArg(context, args, false);
           const execution = await this.executeSQLForRun(
             context,
             toolCallId,
             query,
+            description,
             namespace,
           );
           const payload = {
@@ -492,6 +495,7 @@ export class AgentMCPService {
     context: RunContext,
     toolCallId: string,
     query: string,
+    description?: string,
     namespace?: string,
   ): Promise<{ classification: AgentSQLClassification; result: SQLResult }> {
     const profile = this.requireActiveConnection(context);
@@ -503,6 +507,7 @@ export class AgentMCPService {
         context,
         toolCallId,
         query,
+        description,
       );
       if (decision.decision !== "approved") {
         throw new Error(decision.reason || "write SQL rejected by user");
@@ -787,6 +792,7 @@ export class AgentMCPService {
     context: RunContext,
     toolCallId: string,
     query: string,
+    description?: string,
   ): Promise<ApprovalResolution> {
     const approvalId = randomBytes(8).toString("hex");
 
@@ -796,6 +802,7 @@ export class AgentMCPService {
         approvalId,
         toolCallId,
         query,
+        description,
         resolve,
       });
       context.pendingApprovalIds.add(approvalId);
@@ -806,6 +813,7 @@ export class AgentMCPService {
       toolCallId,
       approvalId,
       query,
+      description,
       classification: "write",
     });
 

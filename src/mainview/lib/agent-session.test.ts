@@ -23,6 +23,7 @@ describe("agent session tool normalization", () => {
       toolName: MCP_TOOL_NAMES.sqlExecute,
       input: {
         query: "SELECT COUNT(*) FROM huge_rows",
+        description: "Count rows in the current table",
         database: "main",
       },
     };
@@ -33,6 +34,7 @@ describe("agent session tool normalization", () => {
       status: "completed",
       input: {
         query: "SELECT COUNT(*) FROM huge_rows",
+        description: "Count rows in the current table",
         database: "main",
       },
       output: {
@@ -49,6 +51,7 @@ describe("agent session tool normalization", () => {
     expect(extractSQLToolCallUpdate(startedEvent)).toEqual({
       itemId: "call_sql_1",
       sql: "SELECT COUNT(*) FROM huge_rows",
+      description: "Count rows in the current table",
       scope: "main",
       classification: "read",
       status: "running",
@@ -56,6 +59,7 @@ describe("agent session tool normalization", () => {
     expect(extractSQLToolCallUpdate(completedEvent)).toEqual({
       itemId: "call_sql_1",
       sql: "SELECT COUNT(*) FROM huge_rows",
+      description: "Count rows in the current table",
       scope: "main",
       classification: "read",
       status: "completed",

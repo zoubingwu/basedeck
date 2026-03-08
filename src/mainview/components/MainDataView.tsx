@@ -249,7 +249,10 @@ const MainDataView = () => {
                         </div>
                       </div>
                     ) : activeTab?.kind === "sql-snapshot" ? (
-                      <SQLSnapshotTabPanel toolCall={activeSQLToolCall} />
+                      <SQLSnapshotTabPanel
+                        toolCall={activeSQLToolCall}
+                        connectionKind={connectionProfile?.kind}
+                      />
                     ) : (
                       <WorkspaceEmptyState />
                     )}

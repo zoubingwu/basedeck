@@ -43,6 +43,7 @@ export type AgentSQLToolCall = {
   runId: string;
   toolName: typeof MCP_TOOL_NAMES.sqlExecute;
   sql: string;
+  description?: string;
   scope?: string;
   classification?: AgentSQLClassification;
   status: AgentToolCallStatus;
@@ -131,6 +132,7 @@ type WorkspaceStore = {
     runId: string;
     itemId: string;
     sql: string;
+    description?: string;
     scope?: string;
     classification?: AgentSQLClassification;
   }) => void;
@@ -138,6 +140,7 @@ type WorkspaceStore = {
     runId: string;
     itemId: string;
     sql: string;
+    description?: string;
     scope?: string;
     classification?: AgentSQLClassification;
     status: "completed" | "failed";
@@ -599,6 +602,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
             runId: input.runId,
             toolName: MCP_TOOL_NAMES.sqlExecute,
             sql: input.sql,
+            description: input.description || previous?.description,
             scope: input.scope,
             classification: input.classification || previous?.classification,
             status:
@@ -656,6 +660,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
             runId: input.runId,
             toolName: MCP_TOOL_NAMES.sqlExecute,
             sql: input.sql,
+            description: input.description || previous?.description,
             scope: input.scope || previous?.scope,
             classification: input.classification || previous?.classification,
             status: nextStatus,
@@ -692,6 +697,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
             runId: approval.runId,
             toolName: MCP_TOOL_NAMES.sqlExecute,
             sql: toolCall?.sql || approval.query,
+            description: toolCall?.description || approval.description,
             scope: toolCall?.scope,
             classification: approval.classification,
             status: "awaiting_approval",

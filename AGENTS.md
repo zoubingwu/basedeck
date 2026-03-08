@@ -56,7 +56,7 @@
   - `list_entities`: list table/view entities under a namespace
   - `get_entity_schema`: resolve schema/relational traits for one entity reference
   - `read_entity_rows`: read rows from one entity with pagination inputs
-  - `execute_sql`: execute one SQL statement (writes require approval; optional `namespace`, D1 uses `accountId:databaseId`)
+  - `execute_sql`: execute one SQL statement (writes require approval; optional `description` and `namespace`, D1 uses `accountId:databaseId`)
 - Run-scoped MCP discovery cache:
   - namespace list cache TTL: 30 seconds
   - entity list cache TTL: 30 seconds per namespace

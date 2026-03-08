@@ -339,7 +339,7 @@ export function getMCPToolDefinitions(
     {
       name: MCP_TOOL_NAMES.sqlExecute,
       title: "Execute SQL against active VeloDeck connection",
-      description: `Execute one SQL statement. Read queries run immediately. Write queries require explicit user approval. Optional scope selector accepts ${scopeKeysLabel}.${renderScopeHint(
+      description: `Execute one SQL statement. Read queries run immediately. Write queries require explicit user approval. Optional scope selector accepts ${scopeKeysLabel}. Optional description explains why the SQL is being executed.${renderScopeHint(
         terminology,
       )}`,
       inputSchema: {
@@ -350,6 +350,12 @@ export function getMCPToolDefinitions(
             type: "string",
             minLength: 1,
             description: "SQL text to execute",
+          },
+          description: {
+            type: "string",
+            minLength: 1,
+            description:
+              "Optional plain-language summary of why this SQL is being executed",
           },
           ...buildStringArgProperties(
             scopeKeys,

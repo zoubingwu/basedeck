@@ -54,6 +54,7 @@ export function useAgentSessionBridge(): void {
             runId: eventPayload.runId,
             itemId: sqlToolCall.itemId,
             sql: sqlToolCall.sql,
+            description: sqlToolCall.description,
             scope: sqlToolCall.scope,
             classification: sqlToolCall.classification,
           });
@@ -64,6 +65,7 @@ export function useAgentSessionBridge(): void {
           runId: eventPayload.runId,
           itemId: sqlToolCall.itemId,
           sql: sqlToolCall.sql,
+          description: sqlToolCall.description,
           scope: sqlToolCall.scope,
           classification: sqlToolCall.classification,
           status: sqlToolCall.status,
