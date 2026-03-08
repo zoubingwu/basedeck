@@ -12,10 +12,10 @@
 
 ## Data Model and Persistence
 
-- Config file (non-sensitive settings and connection fields): `~/.basedeck/config.json`
+- Config file (settings, non-sensitive connection fields, and encrypted connection secret payloads): `~/.basedeck/config.json`
 - Global agent provider preference (`codex` or `claude`) is stored in `~/.basedeck/config.json`
-- macOS Keychain service for sensitive connection fields: `com.zoubingwu.basedeck`
-- Encrypted schema-aware agent context cache: `~/.basedeck/schema-context/<connectionId>.json.enc` with AES-GCM key stored in macOS Keychain
+- macOS Keychain stores one shared master encryption key under service `com.zoubingwu.basedeck` and fixed account `BaseDeck`
+- Encrypted schema-aware agent context cache: `~/.basedeck/schema-context/<connectionId>.json.enc`, encrypted with the shared app master key
 - Metadata schema index cache: in-memory per process (rebuilt after reconnect/restart)
 - Log file: `~/.basedeck/basedeck.log`
 - Codex managed project MCP config: `~/.basedeck/.codex/config.toml`
@@ -69,8 +69,10 @@
 - `src/bun/index.ts`: main Electrobun bootstrap, window creation, and lifecycle persistence
 - `src/bun/rpc.ts`: Bun-side RPC handlers and service wiring
 - `src/bun/services/`: config, sessions, connectors, metadata, updater, logging, provider adapters, and agent/MCP orchestration
+- `src/bun/services/app-secret-crypto-service.ts`: shared master-key encryption and explicit auth gate for persisted sensitive data
 - `src/bun/services/agent-provider-adapter.ts`: Bun-side provider adapter contract for local CLI agents
 - `src/bun/services/agent-providers/`: Codex and Claude CLI launch/parsing adapters that normalize provider event streams
+- `src/bun/services/connection-credential-service.ts`: saved connection persistence, secret migration, and decrypt-on-connect/test flow
 - `src/bun/services/schema-context-cache-service.ts`: encrypted per-connection schema/sample cache used to inject schema-aware Markdown context into agent runs
 - `src/bun/connectors/`: manifest-backed connector implementations for supported backends
 - `src/bun/utils/`: shared connector and SQL helper utilities

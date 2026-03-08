@@ -112,18 +112,18 @@ Changing the agent provider clears the current AI conversation by design.
 
 | Location | Purpose |
 | --- | --- |
-| `~/.basedeck/config.json` | Non-sensitive settings and saved connection fields |
-| macOS Keychain service `com.zoubingwu.basedeck` | Sensitive connection fields and schema-cache encryption key |
+| `~/.basedeck/config.json` | Settings, non-sensitive connection fields, and encrypted connection secret payloads |
+| macOS Keychain service `com.zoubingwu.basedeck` | Shared master encryption key under fixed account `BaseDeck` |
 | `~/.basedeck/schema-context/<connectionId>.json.enc` | Encrypted schema-aware prompt context cache |
 | `~/.basedeck/basedeck.log` | Application log output |
 | `~/.basedeck/.codex/config.toml` | Codex MCP configuration managed by BaseDeck |
 
 ### Security model
 
-- On macOS, connection secrets are stored in Keychain instead of `config.json`.
-- The schema-context cache is encrypted with AES-256-GCM and keyed via Keychain.
+- On macOS, BaseDeck stores one master AES-256-GCM key in Keychain and encrypts all persisted sensitive data before writing it to disk.
+- Saved connection secrets are encrypted into `config.json`; schema-context snapshots are encrypted on disk with the same master key.
 - Write SQL initiated by the AI panel requires explicit approval.
-- `requireAuthOnConnect` can force auth before resolving saved secrets for a connection.
+- `requireAuthOnConnect` can force an explicit auth gate before BaseDeck decrypts saved connection secrets for a connection.
 
 For non-macOS development environments, secret storage falls back to inline plaintext because the native keychain path is macOS-specific.
 
