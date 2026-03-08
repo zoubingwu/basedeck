@@ -2,6 +2,7 @@ import {
   type AgentSQLClassification,
   MCP_TOOL_NAMES,
 } from "../../shared/contracts";
+import { capitalize } from "../../shared/string-utils";
 
 export { MCP_TOOL_NAMES } from "../../shared/contracts";
 
@@ -142,13 +143,6 @@ function dedupe(values: string[]): string[] {
   }
 
   return result;
-}
-
-function capitalize(input: string): string {
-  if (!input) {
-    return input;
-  }
-  return input[0].toUpperCase() + input.slice(1);
 }
 
 function normalizeKind(kind?: string): string {

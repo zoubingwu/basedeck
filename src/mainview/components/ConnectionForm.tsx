@@ -3,6 +3,7 @@ import type {
   ConnectorFormField,
   ConnectorManifest,
 } from "@shared/contracts";
+import { readStringOption } from "@shared/options";
 import { Loader } from "lucide-react";
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -87,19 +88,12 @@ function createDefaultProfile(
   };
 }
 
-function readStringOption(
+function readProfileStringOption(
   profile: ConnectionProfile,
   key: string,
   fallback = "",
 ): string {
-  const value = profile.options[key];
-  if (typeof value === "string") {
-    return value;
-  }
-  if (value === null || value === undefined) {
-    return fallback;
-  }
-  return String(value);
+  return readStringOption(profile.options, key, fallback);
 }
 
 function readBooleanOption(
@@ -202,7 +196,7 @@ function shouldRenderField(
 ): boolean {
   if (field.key === "serviceAccountJson") {
     return (
-      readStringOption(
+      readProfileStringOption(
         profile,
         "authType",
         "application_default_credentials",
@@ -212,7 +206,7 @@ function shouldRenderField(
 
   if (field.key === "serviceAccountKeyFile") {
     return (
-      readStringOption(
+      readProfileStringOption(
         profile,
         "authType",
         "application_default_credentials",
@@ -334,7 +328,7 @@ export function ConnectionFormDialog({
   const handlePickSQLiteFile = async () => {
     try {
       const selectedPath = await api.window.pickSQLiteFile({
-        currentPath: readStringOption(formState, "filePath"),
+        currentPath: readProfileStringOption(formState, "filePath"),
       });
       if (!selectedPath) {
         return;
@@ -502,7 +496,7 @@ export function ConnectionFormDialog({
             id={field.key}
             data-testid="connection-form-field-select"
             data-field-key={field.key}
-            value={readStringOption(formState, field.key)}
+            value={readProfileStringOption(formState, field.key)}
             onChange={(event) => updateOption(field.key, event.target.value)}
             className="col-span-3 h-9 rounded-md border border-input bg-background px-3 text-sm"
           >
@@ -532,7 +526,7 @@ export function ConnectionFormDialog({
               id={field.key}
               data-testid="connection-form-field-textarea"
               data-field-key={field.key}
-              value={readStringOption(formState, field.key)}
+              value={readProfileStringOption(formState, field.key)}
               onChange={(event) => updateOption(field.key, event.target.value)}
               className="min-h-28 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
               placeholder={field.placeholder}
@@ -573,7 +567,7 @@ export function ConnectionFormDialog({
               id={field.key}
               data-testid="connection-form-field-input"
               data-field-key={field.key}
-              value={readStringOption(formState, field.key)}
+              value={readProfileStringOption(formState, field.key)}
               readOnly
               className="flex-1"
               autoComplete="off"
@@ -609,7 +603,7 @@ export function ConnectionFormDialog({
             data-testid="connection-form-field-input"
             data-field-key={field.key}
             type={field.type === "password" ? "password" : "text"}
-            value={readStringOption(formState, field.key)}
+            value={readProfileStringOption(formState, field.key)}
             onChange={(event) => updateOption(field.key, event.target.value)}
             autoComplete="off"
             placeholder={field.placeholder}

@@ -1,3 +1,5 @@
+export { capitalize } from "@shared/string-utils";
+
 import { type ClassValue, clsx } from "clsx";
 import {
   CalendarDays, // For 'date'
@@ -80,10 +82,6 @@ export function mapDbColumnTypeToFilterType(dbType: string): ColumnDataType {
     default:
       return "text";
   }
-}
-
-export function capitalize(str: string) {
-  return str.charAt(0).toUpperCase() + str.slice(1);
 }
 
 export function isSystemDatabase(dbName: string): boolean {
