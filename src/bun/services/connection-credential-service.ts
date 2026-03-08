@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { APP_BUNDLE_IDENTIFIER } from "../../shared/app-identity";
 import type {
   ConnectionProfile,
   ConnectionSecretRef,
@@ -11,7 +12,7 @@ import { MacOSKeychainSecretStore } from "./macos-keychain-secret-store";
 import { PlaintextInlineSecretStore } from "./plaintext-inline-secret-store";
 import { type SecretStore, SecretStoreError } from "./secret-store";
 
-const KEYCHAIN_SERVICE_NAME = "com.zoubingwu.velodeck";
+const KEYCHAIN_SERVICE_NAME = APP_BUNDLE_IDENTIFIER;
 
 type AppError = Error & { code: string };
 

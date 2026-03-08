@@ -44,7 +44,7 @@ NSString* ReadPromptReason(int argc, const char* argv[]) {
 }
 
 void SyncProcessName() {
-  [[NSProcessInfo processInfo] setProcessName:@"VeloDeck"];
+  [[NSProcessInfo processInfo] setProcessName:@"BaseDeck"];
 }
 
 void PrintError(NSString* message) {

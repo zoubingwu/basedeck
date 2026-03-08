@@ -1,3 +1,4 @@
+import { APP_DISPLAY_NAME } from "@shared/app-identity";
 import { useEffect } from "react";
 import { onEvent } from "@/bridge";
 import MainDataView from "@/components/MainDataView";
@@ -5,8 +6,6 @@ import TitleBar from "@/components/TitleBar";
 import WelcomeScreen from "@/components/WelcomeScreen";
 import { useAppShellStore } from "@/stores/app-shell-store";
 import { useWorkspaceStore } from "@/stores/workspace-store";
-
-const APP_TITLE = "VeloDeck";
 
 function App() {
   const currentView = useAppShellStore((state) => state.currentView);
@@ -28,7 +27,9 @@ function App() {
   }, [resetRuntime, resetToWelcome]);
 
   const connectionName = connectionProfile?.name?.trim() ?? "";
-  const title = connectionName ? `${APP_TITLE} - ${connectionName}` : APP_TITLE;
+  const title = connectionName
+    ? `${APP_DISPLAY_NAME} - ${connectionName}`
+    : APP_DISPLAY_NAME;
 
   const renderView = () => {
     switch (currentView) {

@@ -1,16 +1,18 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import {
+  APP_CODEX_PATH_ENV,
+  APP_ENV_PREFIX,
+  APP_MCP_BEARER_ENV,
+  APP_MCP_SERVER_NAME,
+} from "../../../shared/app-identity";
 import type {
   AgentRunEvent,
   AgentRunEventSource,
   AgentToolOutput,
 } from "../../../shared/contracts";
 import { normalizeAgentToolName } from "../../../shared/contracts";
-import {
-  VELODECK_MCP_BEARER_ENV,
-  VELODECK_MCP_SERVER_NAME,
-} from "../agent-mcp-service";
 import {
   type AgentProviderAdapter,
   type AgentProviderEventParser,
@@ -31,10 +33,12 @@ const CODEX_BASE_ARGS = [
   "workspace-write",
 ] as const;
 
-const MANAGED_BLOCK_START = "# VELODECK_MANAGED_MCP_START";
-const MANAGED_BLOCK_END = "# VELODECK_MANAGED_MCP_END";
-const MANAGED_BLOCK_RE =
-  /\n?# VELODECK_MANAGED_MCP_START[\s\S]*?# VELODECK_MANAGED_MCP_END\n?/g;
+const MANAGED_BLOCK_START = `# ${APP_ENV_PREFIX}_MANAGED_MCP_START`;
+const MANAGED_BLOCK_END = `# ${APP_ENV_PREFIX}_MANAGED_MCP_END`;
+const MANAGED_BLOCK_RE = new RegExp(
+  `\\n?# ${APP_ENV_PREFIX}_MANAGED_MCP_START[\\s\\S]*?# ${APP_ENV_PREFIX}_MANAGED_MCP_END\\n?`,
+  "g",
+);
 
 function stripAnsi(input: string): string {
   return input.replace(/\u001b\[[0-9;]*m/g, "").replace(/\r/g, "");
@@ -132,9 +136,9 @@ function upsertManagedCodexConfig(projectDir: string, mcpURL: string): void {
   const withoutManaged = current.replace(MANAGED_BLOCK_RE, "").trimEnd();
   const managedBlock = [
     MANAGED_BLOCK_START,
-    `[mcp_servers.${VELODECK_MCP_SERVER_NAME}]`,
+    `[mcp_servers.${APP_MCP_SERVER_NAME}]`,
     `url = "${mcpURL}"`,
-    `bearer_token_env_var = "${VELODECK_MCP_BEARER_ENV}"`,
+    `bearer_token_env_var = "${APP_MCP_BEARER_ENV}"`,
     "required = true",
     "enabled = true",
     MANAGED_BLOCK_END,
@@ -306,26 +310,26 @@ export class CodexProviderAdapter implements AgentProviderAdapter {
           "--skip-git-repo-check",
           "--full-auto",
           "-c",
-          `mcp_servers.${VELODECK_MCP_SERVER_NAME}.url="${input.mcpURL}"`,
+          `mcp_servers.${APP_MCP_SERVER_NAME}.url="${input.mcpURL}"`,
           "-c",
-          `mcp_servers.${VELODECK_MCP_SERVER_NAME}.bearer_token_env_var="${VELODECK_MCP_BEARER_ENV}"`,
+          `mcp_servers.${APP_MCP_SERVER_NAME}.bearer_token_env_var="${APP_MCP_BEARER_ENV}"`,
           "-c",
-          `mcp_servers.${VELODECK_MCP_SERVER_NAME}.required=true`,
+          `mcp_servers.${APP_MCP_SERVER_NAME}.required=true`,
           "-c",
-          `mcp_servers.${VELODECK_MCP_SERVER_NAME}.enabled=true`,
+          `mcp_servers.${APP_MCP_SERVER_NAME}.enabled=true`,
           "resume",
           input.conversation.sessionId,
         ]
       : [
           ...CODEX_BASE_ARGS,
           "-c",
-          `mcp_servers.${VELODECK_MCP_SERVER_NAME}.url="${input.mcpURL}"`,
+          `mcp_servers.${APP_MCP_SERVER_NAME}.url="${input.mcpURL}"`,
           "-c",
-          `mcp_servers.${VELODECK_MCP_SERVER_NAME}.bearer_token_env_var="${VELODECK_MCP_BEARER_ENV}"`,
+          `mcp_servers.${APP_MCP_SERVER_NAME}.bearer_token_env_var="${APP_MCP_BEARER_ENV}"`,
           "-c",
-          `mcp_servers.${VELODECK_MCP_SERVER_NAME}.required=true`,
+          `mcp_servers.${APP_MCP_SERVER_NAME}.required=true`,
           "-c",
-          `mcp_servers.${VELODECK_MCP_SERVER_NAME}.enabled=true`,
+          `mcp_servers.${APP_MCP_SERVER_NAME}.enabled=true`,
           "--",
           input.prompt,
         ];
@@ -350,7 +354,7 @@ export class CodexProviderAdapter implements AgentProviderAdapter {
   }
 
   private resolveExecutable(): string {
-    const overridePath = process.env.VELODECK_CODEX_PATH?.trim();
+    const overridePath = process.env[APP_CODEX_PATH_ENV]?.trim();
     if (overridePath) {
       return overridePath;
     }

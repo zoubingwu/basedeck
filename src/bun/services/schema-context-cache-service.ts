@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { APP_BUNDLE_IDENTIFIER } from "../../shared/app-identity";
 import type {
   ConnectionMetadata,
   DataEntityRef,
@@ -30,7 +31,7 @@ const CACHE_FLUSH_DELAY_MS = 750;
 const CACHE_ENTITY_LIMIT = 5;
 const CACHE_SAMPLE_ROW_LIMIT = 5;
 const CACHE_SAMPLE_CELL_CHAR_LIMIT = 120;
-const CACHE_KEY_SERVICE = "com.zoubingwu.velodeck";
+const CACHE_KEY_SERVICE = APP_BUNDLE_IDENTIFIER;
 const CACHE_KEY_ACCOUNT = "cache:schema-context:v1";
 const CACHE_KEY_REASON = "access schema context cache encryption key";
 const ENCRYPTION_ALGORITHM = "aes-256-gcm";

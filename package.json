@@ -1,9 +1,9 @@
 {
-  "name": "velodeck",
+  "name": "basedeck",
   "version": "0.9.2",
   "private": true,
   "type": "module",
-  "description": "VeloDeck desktop client built with Electrobun + Bun",
+  "description": "BaseDeck desktop client built with Electrobun + Bun",
   "scripts": {
     "dev": "bun run build && electrobun dev",
     "dev:hmr": "concurrently \"bun run hmr\" \"bun run dev\"",

@@ -1,7 +1,7 @@
 import type { SqlLanguage } from "sql-formatter";
 import { z } from "zod";
 
-export const CONFIG_DIR_NAME = ".velodeck";
+export { CONFIG_DIR_NAME } from "./app-identity";
 export const CONFIG_FILE_NAME = "config.json";
 export const AGENT_DIR_NAME = ".agents";
 export const AGENT_SKILLS_DIR_NAME = "skills";

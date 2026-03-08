@@ -5,6 +5,7 @@ import Electrobun, {
   Updater,
   Utils,
 } from "electrobun/bun";
+import { APP_DISPLAY_NAME } from "../shared/app-identity";
 import { APP_EVENTS } from "../shared/contracts";
 import { events } from "./events";
 import {
@@ -15,7 +16,7 @@ import {
 } from "./rpc";
 import { logger } from "./services/logger-service";
 
-const APP_TITLE = "VeloDeck";
+const APP_TITLE = APP_DISPLAY_NAME;
 const DEV_SERVER_PORT = 5173;
 const DEV_SERVER_URL = `http://localhost:${DEV_SERVER_PORT}`;
 const PROD_VIEW_URL = "views://mainview/index.html";

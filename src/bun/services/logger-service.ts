@@ -1,9 +1,8 @@
 import { mkdirSync, openSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { LOG_FILE_NAME } from "../../shared/app-identity";
 import { CONFIG_DIR_NAME } from "../../shared/contracts";
-
-const LOG_FILE_NAME = "velodeck.log";
 
 function timestamp(): string {
   return new Date().toISOString();

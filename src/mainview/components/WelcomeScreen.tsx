@@ -1,3 +1,4 @@
+import { APP_DISPLAY_NAME } from "@shared/app-identity";
 import type { ConnectionProfile, ConnectorManifest } from "@shared/contracts";
 import { useMount } from "ahooks";
 import { formatDistanceToNow } from "date-fns";
@@ -142,9 +143,7 @@ const WelcomeScreen = () => {
         className="flex items-center justify-between mb-8"
       >
         <div>
-          <h1 className="text-2xl md:text-3xl font-bold">
-            Welcome to VeloDeck
-          </h1>
+          <h1 className="text-2xl md:text-3xl font-bold">{`Welcome to ${APP_DISPLAY_NAME}`}</h1>
           <p className="text-muted-foreground">
             Connect and browse data across connectors.
           </p>

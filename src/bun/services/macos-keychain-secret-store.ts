@@ -2,6 +2,11 @@ import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import {
+  APP_AUTH_PROMPT_PATH_ENV,
+  APP_KEYCHAIN_NODE_PATH_ENV,
+  AUTH_PROMPT_BINARY_NAME,
+} from "../../shared/app-identity";
+import {
   type SecretDeleteInput,
   type SecretGetInput,
   type SecretSetInput,
@@ -24,7 +29,7 @@ function createUnavailableError(message: string): SecretStoreError {
 }
 
 function candidateNativeModulePaths(): string[] {
-  const explicit = process.env["VELODECK_KEYCHAIN_NODE_PATH"]?.trim();
+  const explicit = process.env[APP_KEYCHAIN_NODE_PATH_ENV]?.trim();
   const execDir = dirname(process.execPath);
 
   const candidates = [
@@ -95,13 +100,21 @@ function loadNativeBinding(): KeychainNativeBinding {
 }
 
 function candidateAuthPromptPaths(): string[] {
-  const explicit = process.env["VELODECK_AUTH_PROMPT_PATH"]?.trim();
+  const explicit = process.env[APP_AUTH_PROMPT_PATH_ENV]?.trim();
   const execDir = dirname(process.execPath);
 
   const candidates = [
     explicit,
-    join(process.cwd(), "native/auth-prompt-macos/build/Release/VeloDeck"),
-    join(process.cwd(), "native/auth-prompt-macos/build/VeloDeck"),
+    join(
+      process.cwd(),
+      "native/auth-prompt-macos/build/Release",
+      AUTH_PROMPT_BINARY_NAME,
+    ),
+    join(
+      process.cwd(),
+      "native/auth-prompt-macos/build",
+      AUTH_PROMPT_BINARY_NAME,
+    ),
     join(
       execDir,
       "..",
@@ -111,7 +124,7 @@ function candidateAuthPromptPaths(): string[] {
       "auth-prompt-macos",
       "build",
       "Release",
-      "VeloDeck",
+      AUTH_PROMPT_BINARY_NAME,
     ),
     join(
       import.meta.dir,
@@ -122,7 +135,7 @@ function candidateAuthPromptPaths(): string[] {
       "auth-prompt-macos",
       "build",
       "Release",
-      "VeloDeck",
+      AUTH_PROMPT_BINARY_NAME,
     ),
     join(
       import.meta.dir,
@@ -132,7 +145,7 @@ function candidateAuthPromptPaths(): string[] {
       "native",
       "auth-prompt-macos",
       "build",
-      "VeloDeck",
+      AUTH_PROMPT_BINARY_NAME,
     ),
   ].filter((item): item is string => Boolean(item));
 

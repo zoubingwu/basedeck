@@ -87,14 +87,14 @@ const D1_MANIFEST: ConnectorManifest = {
       label: "Account ID (Optional)",
       type: "text",
       description:
-        "Pin to one account. If empty, VeloDeck discovers all accessible accounts.",
+        "Pin to one account. If empty, BaseDeck discovers all accessible accounts.",
     },
     {
       key: "databaseId",
       label: "Database ID (Optional)",
       type: "text",
       description:
-        "Pin to one D1 database UUID. If empty, VeloDeck discovers all databases.",
+        "Pin to one D1 database UUID. If empty, BaseDeck discovers all databases.",
     },
   ],
 };

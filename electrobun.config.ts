@@ -1,16 +1,20 @@
 import type { ElectrobunConfig } from "electrobun";
 import { APP_VERSION } from "./src/bun/app-meta";
-
-const DEFAULT_RELEASE_BASE_URL =
-  "https://github.com/zoubingwu/velodeck-releases/releases/latest/download";
+import {
+  APP_BUNDLE_IDENTIFIER,
+  APP_DISPLAY_NAME,
+  APP_RELEASE_BASE_URL_ENV,
+  AUTH_PROMPT_BINARY_NAME,
+  DEFAULT_RELEASE_BASE_URL,
+} from "./src/shared/app-identity";
 
 const releaseBaseUrl =
-  process.env.VELODECK_RELEASE_BASE_URL?.trim() || DEFAULT_RELEASE_BASE_URL;
+  process.env[APP_RELEASE_BASE_URL_ENV]?.trim() || DEFAULT_RELEASE_BASE_URL;
 
 export default {
   app: {
-    name: "VeloDeck",
-    identifier: "com.zoubingwu.velodeck",
+    name: APP_DISPLAY_NAME,
+    identifier: APP_BUNDLE_IDENTIFIER,
     version: APP_VERSION,
   },
   build: {
@@ -19,8 +23,8 @@ export default {
       "dist/assets": "views/mainview/assets",
       "native/keychain-macos/build/Release/keychain.node":
         "native/keychain-macos/build/Release/keychain.node",
-      "native/auth-prompt-macos/build/Release/VeloDeck":
-        "native/auth-prompt-macos/build/Release/VeloDeck",
+      [`native/auth-prompt-macos/build/Release/${AUTH_PROMPT_BINARY_NAME}`]:
+        `native/auth-prompt-macos/build/Release/${AUTH_PROMPT_BINARY_NAME}`,
     },
     mac: {
       bundleCEF: false,

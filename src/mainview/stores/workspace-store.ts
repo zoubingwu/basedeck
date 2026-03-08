@@ -162,7 +162,7 @@ export const MIN_AI_PANEL_WIDTH = 320;
 export const DEFAULT_AI_PANEL_WIDTH = 440;
 export const MAX_AI_PANEL_WIDTH = 880;
 
-const LAYOUT_STORAGE_KEY = "velodeck:workspace-layout";
+const LAYOUT_STORAGE_KEY = "basedeck:workspace-layout";
 
 export function makeEntityTabId(entity: DataEntityRef): string {
   return [

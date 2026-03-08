@@ -1,6 +1,11 @@
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import {
+  APP_MCP_BEARER_ENV,
+  APP_MCP_SERVER_INFO_NAME,
+  APP_MCP_SERVER_NAME,
+} from "../../shared/app-identity";
+import {
   type AgentSQLApprovalDecision,
   type AgentSQLApprovalResolveInput,
   type AgentSQLClassification,
@@ -37,9 +42,6 @@ import type { ConnectorGatewayService } from "./connector-gateway-service";
 import { logger } from "./logger-service";
 import type { MetadataService } from "./metadata-service";
 import type { SchemaContextCacheService } from "./schema-context-cache-service";
-
-export const VELODECK_MCP_SERVER_NAME = "velodeck_sql";
-export const VELODECK_MCP_BEARER_ENV = "VELODECK_MCP_BEARER";
 
 const MCP_PATH = "/mcp";
 const MCP_PROTOCOL_VERSION = "2025-06-18";
@@ -346,7 +348,7 @@ export class AgentMCPService {
         return {
           protocolVersion: MCP_PROTOCOL_VERSION,
           serverInfo: {
-            name: "velodeck-agent-sql-mcp",
+            name: APP_MCP_SERVER_INFO_NAME,
             version: APP_VERSION,
           },
           capabilities: {

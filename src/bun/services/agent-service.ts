@@ -2,6 +2,11 @@ import { randomBytes } from "node:crypto";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import {
+  APP_ACTIVE_DB_ENV,
+  APP_DISPLAY_NAME,
+  APP_MCP_BEARER_ENV,
+} from "../../shared/app-identity";
+import {
   type AgentConversationHandle,
   type AgentProvider,
   type AgentRunEvent,
@@ -19,10 +24,7 @@ import {
   readBooleanOption as readBoolOpt,
   readStringOption,
 } from "../utils/connector-options";
-import {
-  type AgentMCPService,
-  VELODECK_MCP_BEARER_ENV,
-} from "./agent-mcp-service";
+import type { AgentMCPService } from "./agent-mcp-service";
 import {
   getScopeArgKeys,
   type MCPConnectionTerminology,
@@ -133,7 +135,7 @@ export function buildAgentPrompt(input: AgentPromptInput): string {
       : "";
 
   const lines = [
-    "You are running inside the VeloDeck desktop app.",
+    `You are running inside the ${APP_DISPLAY_NAME} desktop app.`,
     "",
     "Runtime context:",
     `- Connection: ${input.connectionSummary}`,
@@ -395,35 +397,35 @@ export class AgentService {
       env[key] = String(value ?? "");
     }
 
-    env[VELODECK_MCP_BEARER_ENV] = mcpToken;
-    env.VELODECK_ACTIVE_DB_KIND = activeConnection?.kind || "";
+    env[APP_MCP_BEARER_ENV] = mcpToken;
+    env[APP_ACTIVE_DB_ENV.kind] = activeConnection?.kind || "";
 
     if (!activeConnection) {
-      env.VELODECK_ACTIVE_DB_HOST = "";
-      env.VELODECK_ACTIVE_DB_PORT = "";
-      env.VELODECK_ACTIVE_DB_USER = "";
-      env.VELODECK_ACTIVE_DB_NAME = "";
-      env.VELODECK_ACTIVE_DB_TLS = "0";
+      env[APP_ACTIVE_DB_ENV.host] = "";
+      env[APP_ACTIVE_DB_ENV.port] = "";
+      env[APP_ACTIVE_DB_ENV.user] = "";
+      env[APP_ACTIVE_DB_ENV.name] = "";
+      env[APP_ACTIVE_DB_ENV.tls] = "0";
       return env;
     }
 
-    env.VELODECK_ACTIVE_DB_HOST = readStringOption(
+    env[APP_ACTIVE_DB_ENV.host] = readStringOption(
       activeConnection.options,
       "host",
     );
-    env.VELODECK_ACTIVE_DB_PORT = readStringOption(
+    env[APP_ACTIVE_DB_ENV.port] = readStringOption(
       activeConnection.options,
       "port",
     );
-    env.VELODECK_ACTIVE_DB_USER = readStringOption(
+    env[APP_ACTIVE_DB_ENV.user] = readStringOption(
       activeConnection.options,
       "user",
     );
-    env.VELODECK_ACTIVE_DB_NAME =
+    env[APP_ACTIVE_DB_ENV.name] =
       readStringOption(activeConnection.options, "dbName") ||
       readStringOption(activeConnection.options, "filePath") ||
       readStringOption(activeConnection.options, "projectId");
-    env.VELODECK_ACTIVE_DB_TLS = readBoolOpt(activeConnection.options, "useTLS")
+    env[APP_ACTIVE_DB_ENV.tls] = readBoolOpt(activeConnection.options, "useTLS")
       ? "1"
       : "0";
 
@@ -660,7 +662,7 @@ export class AgentService {
       return `<multiline:${arg.length} chars>`;
     }
 
-    if (arg.startsWith("{") && arg.includes(VELODECK_MCP_BEARER_ENV)) {
+    if (arg.startsWith("{") && arg.includes(APP_MCP_BEARER_ENV)) {
       return "<mcp-config>";
     }
 

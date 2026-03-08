@@ -1,6 +1,11 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import {
+  APP_CLAUDE_PATH_ENV,
+  APP_MCP_BEARER_ENV,
+  APP_MCP_SERVER_NAME,
+} from "../../../shared/app-identity";
 import type {
   AgentRunEvent,
   AgentRunEventSource,
@@ -10,10 +15,6 @@ import {
   formatClaudeMCPToolName,
   normalizeAgentToolName,
 } from "../../../shared/contracts";
-import {
-  VELODECK_MCP_BEARER_ENV,
-  VELODECK_MCP_SERVER_NAME,
-} from "../agent-mcp-service";
 import { MCP_TOOL_NAMES } from "../agent-mcp-tooling";
 import {
   type AgentProviderAdapter,
@@ -189,7 +190,7 @@ function shouldClearConversation(errorText: string): boolean {
 
 function getAllowedMCPTools(): string[] {
   return Object.values(MCP_TOOL_NAMES).map((toolName) =>
-    formatClaudeMCPToolName(VELODECK_MCP_SERVER_NAME, toolName),
+    formatClaudeMCPToolName(APP_MCP_SERVER_NAME, toolName),
   );
 }
 
@@ -495,11 +496,11 @@ export class ClaudeProviderAdapter implements AgentProviderAdapter {
       "--mcp-config",
       JSON.stringify({
         mcpServers: {
-          [VELODECK_MCP_SERVER_NAME]: {
+          [APP_MCP_SERVER_NAME]: {
             type: "http",
             url: input.mcpURL,
             headers: {
-              Authorization: `Bearer \${${VELODECK_MCP_BEARER_ENV}}`,
+              Authorization: `Bearer \${${APP_MCP_BEARER_ENV}}`,
             },
           },
         },
@@ -530,7 +531,7 @@ export class ClaudeProviderAdapter implements AgentProviderAdapter {
   }
 
   private resolveExecutable(): string {
-    const overridePath = process.env.VELODECK_CLAUDE_PATH?.trim();
+    const overridePath = process.env[APP_CLAUDE_PATH_ENV]?.trim();
     if (overridePath) {
       return overridePath;
     }
