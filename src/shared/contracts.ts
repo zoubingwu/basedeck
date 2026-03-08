@@ -161,14 +161,15 @@ export interface ConnectionProfile {
   lastUsed?: string;
 }
 
-export interface ConnectionSecretRef {
-  provider: "keychain";
-  service: string;
-  account: string;
+export interface EncryptedPayload {
+  version: number;
+  iv: string;
+  tag: string;
+  ciphertext: string;
 }
 
 export interface StoredConnectionProfile extends ConnectionProfile {
-  secretRefs?: Record<string, ConnectionSecretRef>;
+  encryptedOptions?: Record<string, EncryptedPayload>;
 }
 
 export interface DataEntityRef {
@@ -504,14 +505,15 @@ const baseConnectionSchema = z.object({
 
 export const connectionProfileSchema = baseConnectionSchema;
 
-export const connectionSecretRefSchema = z.object({
-  provider: z.literal("keychain"),
-  service: z.string().min(1),
-  account: z.string().min(1),
+export const encryptedPayloadSchema = z.object({
+  version: z.number().int().positive(),
+  iv: z.string().min(1),
+  tag: z.string().min(1),
+  ciphertext: z.string().min(1),
 });
 
 export const storedConnectionProfileSchema = baseConnectionSchema.extend({
-  secretRefs: z.record(connectionSecretRefSchema).optional(),
+  encryptedOptions: z.record(encryptedPayloadSchema).optional(),
 });
 
 export const executeSQLSchema = z.object({

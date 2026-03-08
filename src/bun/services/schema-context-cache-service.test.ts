@@ -7,6 +7,7 @@ import type {
   EntityDataPage,
   EntitySchema,
 } from "../../shared/contracts";
+import { AppSecretCryptoService } from "./app-secret-crypto-service";
 import { SchemaContextCacheService } from "./schema-context-cache-service";
 import type {
   SecretDeleteInput,
@@ -44,10 +45,12 @@ class MemorySecretStore implements SecretStore {
 describe("schema context cache service", () => {
   let baseDir: string;
   let secretStore: MemorySecretStore;
+  let cryptoService: AppSecretCryptoService;
 
   beforeEach(() => {
     baseDir = mkdtempSync(join(tmpdir(), "basedeck-schema-context-"));
     secretStore = new MemorySecretStore();
+    cryptoService = new AppSecretCryptoService({ secretStore });
   });
 
   afterEach(() => {
@@ -57,7 +60,7 @@ describe("schema context cache service", () => {
   it("persists encrypted schema/sample cache and renders markdown", async () => {
     const service = new SchemaContextCacheService({
       baseDir,
-      secretStore,
+      cryptoService,
       registerProcessHandlers: false,
       flushDelayMs: 1,
     });
@@ -120,7 +123,7 @@ describe("schema context cache service", () => {
 
     const reloaded = new SchemaContextCacheService({
       baseDir,
-      secretStore,
+      cryptoService,
       registerProcessHandlers: false,
     });
     const restoredMarkdown = await reloaded.renderPromptMarkdown("conn-1");
@@ -131,7 +134,7 @@ describe("schema context cache service", () => {
   it("clears samples for DML and clears schema for DDL", async () => {
     const service = new SchemaContextCacheService({
       baseDir,
-      secretStore,
+      cryptoService,
       registerProcessHandlers: false,
     });
     const schema: EntitySchema = {
@@ -179,7 +182,7 @@ describe("schema context cache service", () => {
   it("seeds schema cache from metadata when no schema context exists yet", async () => {
     const service = new SchemaContextCacheService({
       baseDir,
-      secretStore,
+      cryptoService,
       registerProcessHandlers: false,
     });
     const metadata: ConnectionMetadata = {

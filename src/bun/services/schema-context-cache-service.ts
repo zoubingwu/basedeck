@@ -1,4 +1,3 @@
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -9,10 +8,10 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { APP_BUNDLE_IDENTIFIER } from "../../shared/app-identity";
 import type {
   ConnectionMetadata,
   DataEntityRef,
+  EncryptedPayload,
   EntityDataPage,
   EntityField,
   EntitySchema,
@@ -20,10 +19,8 @@ import type {
 } from "../../shared/contracts";
 import { CONFIG_DIR_NAME } from "../../shared/contracts";
 import { classifySingleSQL } from "./agent-mcp-tooling";
+import { AppSecretCryptoService } from "./app-secret-crypto-service";
 import { logger } from "./logger-service";
-import { MacOSKeychainSecretStore } from "./macos-keychain-secret-store";
-import type { SecretStore } from "./secret-store";
-import { SecretStoreError } from "./secret-store";
 
 const CACHE_DIR_NAME = "schema-context";
 const CACHE_FILE_VERSION = 1;
@@ -31,11 +28,7 @@ const CACHE_FLUSH_DELAY_MS = 750;
 const CACHE_ENTITY_LIMIT = 5;
 const CACHE_SAMPLE_ROW_LIMIT = 5;
 const CACHE_SAMPLE_CELL_CHAR_LIMIT = 120;
-const CACHE_KEY_SERVICE = APP_BUNDLE_IDENTIFIER;
-const CACHE_KEY_ACCOUNT = "cache:schema-context:v1";
-const CACHE_KEY_REASON = "access schema context cache encryption key";
-const ENCRYPTION_ALGORITHM = "aes-256-gcm";
-const ENCRYPTION_IV_BYTES = 12;
+const CACHE_ACCESS_REASON = "access BaseDeck schema context cache";
 
 const SENSITIVE_COLUMN_RE =
   /(^|[_-])(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|refresh[_-]?token|authorization|auth|cookie|session|credential|private[_-]?key|client[_-]?secret|email|phone|mobile|ssn)([_-]|$)/i;
@@ -64,13 +57,6 @@ type ConnectionSchemaContextSnapshot = {
   entities: Record<string, CachedEntityContext>;
 };
 
-type EncryptedSnapshotEnvelope = {
-  version: number;
-  iv: string;
-  tag: string;
-  ciphertext: string;
-};
-
 type ConnectionSchemaContextEntry = {
   snapshot: ConnectionSchemaContextSnapshot;
   dirty: boolean;
@@ -83,7 +69,7 @@ type SchemaContextRenderOptions = {
 
 type SchemaContextCacheServiceOptions = {
   baseDir?: string;
-  secretStore?: SecretStore | null;
+  cryptoService?: AppSecretCryptoService | null;
   registerProcessHandlers?: boolean;
   flushDelayMs?: number;
 };
@@ -298,12 +284,10 @@ export class SchemaContextCacheService {
   >();
   private readonly dirtyConnectionIds = new Set<string>();
   private readonly cacheDir: string;
-  private readonly secretStore: SecretStore | null;
+  private readonly cryptoService: AppSecretCryptoService | null;
   private readonly flushDelayMs: number;
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
   private flushPromise: Promise<void> | null = null;
-  private masterKey: Buffer | null | undefined = undefined;
-  private masterKeyPromise: Promise<Buffer | null> | null = null;
   private persistenceWarningLogged = false;
 
   constructor(options: SchemaContextCacheServiceOptions = {}) {
@@ -312,12 +296,10 @@ export class SchemaContextCacheService {
       CACHE_DIR_NAME,
     );
     this.flushDelayMs = options.flushDelayMs ?? CACHE_FLUSH_DELAY_MS;
-    this.secretStore =
-      options.secretStore !== undefined
-        ? options.secretStore
-        : process.platform === "darwin"
-          ? new MacOSKeychainSecretStore()
-          : null;
+    this.cryptoService =
+      options.cryptoService !== undefined
+        ? options.cryptoService
+        : new AppSecretCryptoService();
 
     if (options.registerProcessHandlers !== false) {
       process.once("beforeExit", () => {
@@ -605,8 +587,10 @@ export class SchemaContextCacheService {
       return createEmptySnapshot(connectionId);
     }
 
-    const key = await this.getMasterKey();
-    if (!key) {
+    if (!this.cryptoService || !this.cryptoService.isSupported()) {
+      this.logPersistenceDisabled(
+        "schema context cache persistence disabled because Keychain is unavailable",
+      );
       return createEmptySnapshot(connectionId);
     }
 
@@ -616,8 +600,8 @@ export class SchemaContextCacheService {
         return createEmptySnapshot(connectionId);
       }
 
-      const envelope = JSON.parse(raw) as EncryptedSnapshotEnvelope;
-      const snapshot = this.decryptSnapshot(connectionId, envelope, key);
+      const envelope = JSON.parse(raw) as EncryptedPayload;
+      const snapshot = await this.decryptSnapshot(connectionId, envelope);
       return snapshot;
     } catch (error) {
       logger.warn(
@@ -650,8 +634,10 @@ export class SchemaContextCacheService {
   }
 
   private async flushDirtyEntries(): Promise<void> {
-    const key = await this.getMasterKey();
-    if (!key) {
+    if (!this.cryptoService || !this.cryptoService.isSupported()) {
+      this.logPersistenceDisabled(
+        "schema context cache persistence disabled because Keychain is unavailable",
+      );
       this.dirtyConnectionIds.clear();
       return;
     }
@@ -667,7 +653,7 @@ export class SchemaContextCacheService {
       }
 
       try {
-        this.persistSnapshot(connectionId, entry.snapshot, key);
+        await this.persistSnapshot(connectionId, entry.snapshot);
         entry.dirty = false;
         this.dirtyConnectionIds.delete(connectionId);
       } catch (error) {
@@ -689,7 +675,8 @@ export class SchemaContextCacheService {
     }
 
     if (
-      !(this.masterKey instanceof Buffer) ||
+      !this.cryptoService ||
+      !this.cryptoService.hasLoadedKey() ||
       this.dirtyConnectionIds.size === 0
     ) {
       return;
@@ -705,7 +692,7 @@ export class SchemaContextCacheService {
       }
 
       try {
-        this.persistSnapshot(connectionId, entry.snapshot, this.masterKey);
+        this.persistSnapshotSync(connectionId, entry.snapshot);
         entry.dirty = false;
         this.dirtyConnectionIds.delete(connectionId);
       } catch (error) {
@@ -728,114 +715,22 @@ export class SchemaContextCacheService {
     rmSync(filePath, { force: true });
   }
 
-  private async getMasterKey(): Promise<Buffer | null> {
-    if (this.masterKey !== undefined) {
-      return this.masterKey;
-    }
-
-    if (this.masterKeyPromise) {
-      return this.masterKeyPromise;
-    }
-
-    const load = this.resolveMasterKey().finally(() => {
-      this.masterKeyPromise = null;
-    });
-
-    this.masterKeyPromise = load;
-    return load;
-  }
-
-  private async resolveMasterKey(): Promise<Buffer | null> {
-    if (!this.secretStore || !this.secretStore.isSupported()) {
-      this.logPersistenceDisabled(
-        "schema context cache persistence disabled because Keychain is unavailable",
-      );
-      this.masterKey = null;
-      return null;
-    }
-
-    try {
-      const stored = await this.secretStore.getSecret({
-        service: CACHE_KEY_SERVICE,
-        account: CACHE_KEY_ACCOUNT,
-        reason: CACHE_KEY_REASON,
-        requestAuthPrompt: false,
-      });
-      const decoded = this.decodeStoredKey(stored);
-      this.masterKey = decoded;
-      return decoded;
-    } catch (error) {
-      if (
-        error instanceof SecretStoreError &&
-        error.code === "SECRET_NOT_FOUND"
-      ) {
-        const created = randomBytes(32);
-        await this.secretStore.setSecret({
-          service: CACHE_KEY_SERVICE,
-          account: CACHE_KEY_ACCOUNT,
-          value: created.toString("base64"),
-        });
-        this.masterKey = created;
-        return created;
-      }
-
-      this.logPersistenceDisabled(
-        `schema context cache persistence disabled: ${String(error)}`,
-      );
-      this.masterKey = null;
-      return null;
-    }
-  }
-
-  private decodeStoredKey(value: string): Buffer {
-    const decoded = Buffer.from(value, "base64");
-    if (decoded.length !== 32) {
-      throw new Error("invalid schema context cache key length");
-    }
-    return decoded;
-  }
-
-  private encryptSnapshot(
-    snapshot: ConnectionSchemaContextSnapshot,
-    key: Buffer,
-  ): EncryptedSnapshotEnvelope {
-    const iv = randomBytes(ENCRYPTION_IV_BYTES);
-    const cipher = createCipheriv(ENCRYPTION_ALGORITHM, key, iv);
-    const plaintext = JSON.stringify(snapshot);
-    const ciphertext = Buffer.concat([
-      cipher.update(plaintext, "utf8"),
-      cipher.final(),
-    ]);
-    const tag = cipher.getAuthTag();
-
-    return {
-      version: CACHE_FILE_VERSION,
-      iv: iv.toString("base64"),
-      tag: tag.toString("base64"),
-      ciphertext: ciphertext.toString("base64"),
-    };
-  }
-
-  private decryptSnapshot(
+  private async decryptSnapshot(
     connectionId: string,
-    envelope: EncryptedSnapshotEnvelope,
-    key: Buffer,
-  ): ConnectionSchemaContextSnapshot {
-    if (envelope.version !== CACHE_FILE_VERSION) {
-      throw new Error("unsupported schema context cache file version");
+    envelope: EncryptedPayload,
+  ): Promise<ConnectionSchemaContextSnapshot> {
+    if (!this.cryptoService) {
+      throw new Error("crypto service is unavailable");
     }
 
-    const decipher = createDecipheriv(
-      ENCRYPTION_ALGORITHM,
-      key,
-      Buffer.from(envelope.iv, "base64"),
-    );
-    decipher.setAuthTag(Buffer.from(envelope.tag, "base64"));
-    const plaintext = Buffer.concat([
-      decipher.update(Buffer.from(envelope.ciphertext, "base64")),
-      decipher.final(),
-    ]).toString("utf8");
-    const parsed = JSON.parse(plaintext) as ConnectionSchemaContextSnapshot;
+    const parsed =
+      await this.cryptoService.decryptJSON<ConnectionSchemaContextSnapshot>(
+        envelope,
+        {
+          reason: CACHE_ACCESS_REASON,
+          requestAuthPrompt: false,
+        },
+      );
 
     if (
       parsed.connectionId !== connectionId ||
@@ -852,14 +747,34 @@ export class SchemaContextCacheService {
     };
   }
 
-  private persistSnapshot(
+  private async persistSnapshot(
     connectionId: string,
     snapshot: ConnectionSchemaContextSnapshot,
-    key: Buffer,
-  ): void {
+  ): Promise<void> {
+    if (!this.cryptoService) {
+      throw new Error("crypto service is unavailable");
+    }
+
     const filePath = this.getCacheFilePath(connectionId);
     const tempPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
-    const encrypted = this.encryptSnapshot(snapshot, key);
+    const encrypted = await this.cryptoService.encryptJSON(snapshot);
+
+    mkdirSync(dirname(filePath), { recursive: true, mode: 0o750 });
+    writeFileSync(tempPath, JSON.stringify(encrypted), { mode: 0o600 });
+    renameSync(tempPath, filePath);
+  }
+
+  private persistSnapshotSync(
+    connectionId: string,
+    snapshot: ConnectionSchemaContextSnapshot,
+  ): void {
+    if (!this.cryptoService) {
+      throw new Error("crypto service is unavailable");
+    }
+
+    const filePath = this.getCacheFilePath(connectionId);
+    const tempPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+    const encrypted = this.cryptoService.encryptJSONSync(snapshot);
 
     mkdirSync(dirname(filePath), { recursive: true, mode: 0o750 });
     writeFileSync(tempPath, JSON.stringify(encrypted), { mode: 0o600 });

@@ -23,6 +23,7 @@ import { events } from "./events";
 import { AgentMCPService } from "./services/agent-mcp-service";
 import { classifySingleSQL } from "./services/agent-mcp-tooling";
 import { AgentService } from "./services/agent-service";
+import { AppSecretCryptoService } from "./services/app-secret-crypto-service";
 import { ConfigService } from "./services/config-service";
 import { ConnectionCredentialService } from "./services/connection-credential-service";
 import { ConnectorGatewayService } from "./services/connector-gateway-service";
@@ -34,15 +35,19 @@ import { UpdaterService } from "./services/updater-service";
 
 export const configService = new ConfigService();
 export const connectorService = new ConnectorGatewayService();
+export const secretCryptoService = new AppSecretCryptoService();
 export const credentialService = new ConnectionCredentialService(
   configService,
   connectorService,
+  { cryptoService: secretCryptoService },
 );
 export const metadataService = new MetadataService(
   configService,
   connectorService,
 );
-export const schemaContextCacheService = new SchemaContextCacheService();
+export const schemaContextCacheService = new SchemaContextCacheService({
+  cryptoService: secretCryptoService,
+});
 export const sessionService = new SessionService();
 export const agentMCPService = new AgentMCPService(
   events,
@@ -60,7 +65,6 @@ export const agentService = new AgentService(
 );
 export const updaterService = new UpdaterService(events);
 updaterService.initializeStatusForwarding();
-void credentialService.migrateLegacySecrets();
 
 export type WindowController = {
   isMaximised: () => boolean;

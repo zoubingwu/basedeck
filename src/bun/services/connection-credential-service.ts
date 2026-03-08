@@ -1,20 +1,21 @@
 import { randomBytes } from "node:crypto";
-import { APP_BUNDLE_IDENTIFIER } from "../../shared/app-identity";
 import type {
   ConnectionProfile,
-  ConnectionSecretRef,
+  EncryptedPayload,
   StoredConnectionProfile,
 } from "../../shared/contracts";
+import { AppSecretCryptoService } from "./app-secret-crypto-service";
 import { ConfigService } from "./config-service";
 import { ConnectorGatewayService } from "./connector-gateway-service";
 import { logger } from "./logger-service";
-import { MacOSKeychainSecretStore } from "./macos-keychain-secret-store";
-import { PlaintextInlineSecretStore } from "./plaintext-inline-secret-store";
-import { type SecretStore, SecretStoreError } from "./secret-store";
-
-const KEYCHAIN_SERVICE_NAME = APP_BUNDLE_IDENTIFIER;
+import { SecretStoreError } from "./secret-store";
 
 type AppError = Error & { code: string };
+
+type ConnectionCredentialServiceOptions = {
+  cryptoService?: AppSecretCryptoService;
+  platform?: NodeJS.Platform;
+};
 
 function createAppError(code: string, message: string): AppError {
   const error = new Error(message) as AppError;
@@ -26,28 +27,34 @@ function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.length > 0;
 }
 
+function isBlankSecretInput(value: unknown): boolean {
+  return (
+    value === undefined || (typeof value === "string" && value.length === 0)
+  );
+}
+
 export class ConnectionCredentialService {
-  private readonly secretStore: SecretStore;
+  private readonly cryptoService: AppSecretCryptoService;
+  private readonly platform: NodeJS.Platform;
 
   constructor(
     private readonly configService: ConfigService,
     private readonly connectorService: ConnectorGatewayService,
+    options: ConnectionCredentialServiceOptions = {},
   ) {
-    this.secretStore =
-      process.platform === "darwin"
-        ? new MacOSKeychainSecretStore()
-        : new PlaintextInlineSecretStore();
+    this.cryptoService = options.cryptoService || new AppSecretCryptoService();
+    this.platform = options.platform || process.platform;
   }
 
-  private useKeychainStore(): boolean {
-    return process.platform === "darwin";
+  private usesExternalSecretStore(): boolean {
+    return this.platform === "darwin";
   }
 
-  private ensureKeychainAvailable(): void {
-    if (!this.useKeychainStore()) {
+  private ensureCryptoAvailable(): void {
+    if (!this.usesExternalSecretStore()) {
       return;
     }
-    if (this.secretStore.isSupported()) {
+    if (this.cryptoService.isSupported()) {
       return;
     }
 
@@ -70,21 +77,6 @@ export class ConnectionCredentialService {
       );
       return [];
     }
-  }
-
-  private buildSecretAccount(connectionId: string, secretKey: string): string {
-    return `connection:${connectionId}:${secretKey}`;
-  }
-
-  private buildSecretRef(
-    connectionId: string,
-    secretKey: string,
-  ): ConnectionSecretRef {
-    return {
-      provider: "keychain",
-      service: KEYCHAIN_SERVICE_NAME,
-      account: this.buildSecretAccount(connectionId, secretKey),
-    };
   }
 
   private ensureConnectionId(): string {
@@ -110,112 +102,81 @@ export class ConnectionCredentialService {
     }
 
     return {
-      ...profile,
       id,
+      name: profile.name,
+      kind: profile.kind,
       options,
+      lastUsed: profile.lastUsed,
     };
   }
 
-  private async readSecretByRef(
-    ref: ConnectionSecretRef,
+  private async authorizeSensitiveAccess(reason: string): Promise<void> {
+    try {
+      await this.cryptoService.authorize(reason);
+    } catch (error) {
+      this.throwSecretStoreError(error);
+    }
+  }
+
+  private async encryptSecretValue(value: string): Promise<EncryptedPayload> {
+    try {
+      return await this.cryptoService.encryptText(value);
+    } catch (error) {
+      this.throwSecretStoreError(error);
+    }
+  }
+
+  private async decryptSecretValue(
+    encrypted: EncryptedPayload,
     reason: string,
-    requestAuthPrompt = true,
   ): Promise<string> {
     try {
-      return await this.secretStore.getSecret({
-        service: ref.service,
-        account: ref.account,
+      return await this.cryptoService.decryptText(encrypted, {
         reason,
-        requestAuthPrompt,
+        requestAuthPrompt: false,
       });
     } catch (error) {
       this.throwSecretStoreError(error);
     }
   }
 
-  private async writeSecretByRef(
-    ref: ConnectionSecretRef,
-    value: string,
+  private hasStoredSecretValue(
+    stored: StoredConnectionProfile,
+    secretKey: string,
+  ): boolean {
+    return Boolean(stored.encryptedOptions?.[secretKey]);
+  }
+
+  private async readStoredSecretValue(
+    stored: StoredConnectionProfile,
+    secretKey: string,
+    reason: string,
+  ): Promise<string | null> {
+    const encrypted = stored.encryptedOptions?.[secretKey];
+    if (encrypted) {
+      return this.decryptSecretValue(encrypted, reason);
+    }
+    return null;
+  }
+
+  private async maybeAuthorizeStoredSecrets(
+    stored: StoredConnectionProfile,
+    secretKeys: string[],
+    reason: string,
+    shouldPrompt: boolean,
   ): Promise<void> {
-    try {
-      await this.secretStore.setSecret({
-        service: ref.service,
-        account: ref.account,
-        value,
-      });
-    } catch (error) {
-      this.throwSecretStoreError(error);
+    if (!shouldPrompt) {
+      return;
     }
-  }
-
-  private async deleteSecretByRef(ref: ConnectionSecretRef): Promise<void> {
-    try {
-      await this.secretStore.deleteSecret({
-        service: ref.service,
-        account: ref.account,
-      });
-    } catch (error) {
-      this.throwSecretStoreError(error);
-    }
-  }
-
-  async migrateLegacySecrets(): Promise<void> {
-    if (!this.useKeychainStore()) {
+    if (
+      !secretKeys.some((secretKey) =>
+        this.hasStoredSecretValue(stored, secretKey),
+      )
+    ) {
       return;
     }
 
-    if (!this.secretStore.isSupported()) {
-      logger.warn(
-        "skip legacy secret migration because macOS keychain store is unavailable",
-      );
-      return;
-    }
-
-    const allConnections = this.configService.getAllConnections();
-    for (const [id, stored] of Object.entries(allConnections)) {
-      const secretKeys = this.getSecretFieldKeys(stored.kind);
-      if (secretKeys.length === 0) {
-        continue;
-      }
-
-      const nextOptions = { ...stored.options };
-      const nextRefs = { ...(stored.secretRefs || {}) };
-      let changed = false;
-
-      for (const secretKey of secretKeys) {
-        if (nextRefs[secretKey]) {
-          continue;
-        }
-
-        const inlineValue = nextOptions[secretKey];
-        if (!isNonEmptyString(inlineValue)) {
-          continue;
-        }
-
-        try {
-          const ref = this.buildSecretRef(id, secretKey);
-          await this.writeSecretByRef(ref, inlineValue);
-          delete nextOptions[secretKey];
-          nextRefs[secretKey] = ref;
-          changed = true;
-        } catch (error) {
-          logger.warn(
-            `failed to migrate secret '${secretKey}' for connection '${id}': ${String(error)}`,
-          );
-        }
-      }
-
-      if (!changed) {
-        continue;
-      }
-
-      this.configService.addOrUpdateConnection({
-        ...stored,
-        id,
-        options: nextOptions,
-        secretRefs: Object.keys(nextRefs).length > 0 ? nextRefs : undefined,
-      });
-    }
+    await this.authorizeSensitiveAccess(reason);
   }
 
   getSavedConnectionsForUI(): Record<string, ConnectionProfile> {
@@ -241,7 +202,7 @@ export class ConnectionCredentialService {
       }
     }
 
-    if (!this.useKeychainStore()) {
+    if (!this.usesExternalSecretStore()) {
       const nextOptions = { ...nonSecretOptions };
       for (const secretKey of secretKeys) {
         const incoming = incomingOptions[secretKey];
@@ -256,17 +217,7 @@ export class ConnectionCredentialService {
           continue;
         }
 
-        if (
-          previousProfile &&
-          typeof incoming === "string" &&
-          incoming.length === 0 &&
-          isNonEmptyString(previousValue)
-        ) {
-          nextOptions[secretKey] = previousValue;
-          continue;
-        }
-
-        if (incoming === undefined && isNonEmptyString(previousValue)) {
+        if (isBlankSecretInput(incoming) && isNonEmptyString(previousValue)) {
           nextOptions[secretKey] = previousValue;
         }
       }
@@ -275,53 +226,34 @@ export class ConnectionCredentialService {
         ...profile,
         id: targetId,
         options: nextOptions,
-        secretRefs: undefined,
+        encryptedOptions: undefined,
       });
       return targetId;
     }
 
-    this.ensureKeychainAvailable();
-    const previousRefs = previousProfile?.secretRefs || {};
-    const nextRefs: Record<string, ConnectionSecretRef> = {};
+    this.ensureCryptoAvailable();
+    const nextEncryptedOptions: Record<string, EncryptedPayload> = {};
 
     for (const secretKey of secretKeys) {
       const incoming = incomingOptions[secretKey];
-      const previousRef = previousRefs[secretKey];
-
       if (incoming === null) {
-        if (previousRef) {
-          await this.deleteSecretByRef(previousRef);
-        }
         continue;
       }
 
       if (isNonEmptyString(incoming)) {
-        const ref = previousRef || this.buildSecretRef(targetId, secretKey);
-        await this.writeSecretByRef(ref, incoming);
-        nextRefs[secretKey] = ref;
+        nextEncryptedOptions[secretKey] =
+          await this.encryptSecretValue(incoming);
         continue;
       }
 
-      if (
-        previousRef &&
-        ((typeof incoming === "string" && incoming.length === 0) ||
-          incoming === undefined)
-      ) {
-        nextRefs[secretKey] = previousRef;
-      }
-    }
-
-    for (const [staleKey, staleRef] of Object.entries(previousRefs)) {
-      if (secretKeySet.has(staleKey)) {
+      if (!isBlankSecretInput(incoming) || !previousProfile) {
         continue;
       }
 
-      try {
-        await this.deleteSecretByRef(staleRef);
-      } catch (error) {
-        logger.warn(
-          `failed to delete stale secret ref '${staleKey}' for connection '${targetId}': ${String(error)}`,
-        );
+      const previousEncrypted = previousProfile.encryptedOptions?.[secretKey];
+      if (previousEncrypted) {
+        nextEncryptedOptions[secretKey] = previousEncrypted;
+        continue;
       }
     }
 
@@ -329,7 +261,10 @@ export class ConnectionCredentialService {
       ...profile,
       id: targetId,
       options: nonSecretOptions,
-      secretRefs: Object.keys(nextRefs).length > 0 ? nextRefs : undefined,
+      encryptedOptions:
+        Object.keys(nextEncryptedOptions).length > 0
+          ? nextEncryptedOptions
+          : undefined,
     });
     return targetId;
   }
@@ -343,37 +278,41 @@ export class ConnectionCredentialService {
     const options = { ...(stored.options || {}) };
     const secretKeys = this.getSecretFieldKeys(stored.kind);
 
-    if (!this.useKeychainStore()) {
+    if (!this.usesExternalSecretStore()) {
       return {
-        ...stored,
         id,
+        name: stored.name,
+        kind: stored.kind,
         options,
+        lastUsed: stored.lastUsed,
       };
     }
 
-    this.ensureKeychainAvailable();
-    const refs = stored.secretRefs || {};
-    for (const secretKey of secretKeys) {
-      const ref = refs[secretKey];
-      if (ref) {
-        options[secretKey] = await this.readSecretByRef(
-          ref,
-          reason,
-          requestAuthPrompt,
-        );
-        continue;
-      }
+    this.ensureCryptoAvailable();
+    await this.maybeAuthorizeStoredSecrets(
+      stored,
+      secretKeys,
+      reason,
+      requestAuthPrompt,
+    );
 
-      const legacyInlineValue = stored.options[secretKey];
-      if (isNonEmptyString(legacyInlineValue)) {
-        options[secretKey] = legacyInlineValue;
+    for (const secretKey of secretKeys) {
+      const resolved = await this.readStoredSecretValue(
+        stored,
+        secretKey,
+        reason,
+      );
+      if (resolved !== null) {
+        options[secretKey] = resolved;
       }
     }
 
     return {
-      ...stored,
       id,
+      name: stored.name,
+      kind: stored.kind,
       options,
+      lastUsed: stored.lastUsed,
     };
   }
 
@@ -388,13 +327,11 @@ export class ConnectionCredentialService {
       );
     }
 
-    const requireAuthOnConnect = this.shouldRequireAuthOnConnect();
-
     return this.inflateStoredProfile(
       connectionId,
       profile,
       "authenticate to connect with this database",
-      requireAuthOnConnect,
+      this.shouldRequireAuthOnConnect(),
     );
   }
 
@@ -414,7 +351,7 @@ export class ConnectionCredentialService {
     const options = { ...(profile.options || {}) };
     const secretKeys = this.getSecretFieldKeys(profile.kind);
 
-    if (!this.useKeychainStore()) {
+    if (!this.usesExternalSecretStore()) {
       for (const secretKey of secretKeys) {
         const incoming = options[secretKey];
         if (incoming === null || isNonEmptyString(incoming)) {
@@ -433,26 +370,27 @@ export class ConnectionCredentialService {
       };
     }
 
-    this.ensureKeychainAvailable();
-    const refs = stored.secretRefs || {};
-    for (const secretKey of secretKeys) {
+    this.ensureCryptoAvailable();
+    const missingStoredSecretKeys = secretKeys.filter((secretKey) => {
       const incoming = options[secretKey];
-      if (incoming === null || isNonEmptyString(incoming)) {
-        continue;
-      }
+      return incoming !== null && !isNonEmptyString(incoming);
+    });
 
-      const ref = refs[secretKey];
-      if (ref) {
-        options[secretKey] = await this.readSecretByRef(
-          ref,
-          "authenticate to test this database connection",
-        );
-        continue;
-      }
+    await this.maybeAuthorizeStoredSecrets(
+      stored,
+      missingStoredSecretKeys,
+      "authenticate to test this database connection",
+      missingStoredSecretKeys.length > 0,
+    );
 
-      const legacyInlineValue = stored.options[secretKey];
-      if (isNonEmptyString(legacyInlineValue)) {
-        options[secretKey] = legacyInlineValue;
+    for (const secretKey of missingStoredSecretKeys) {
+      const resolved = await this.readStoredSecretValue(
+        stored,
+        secretKey,
+        "authenticate to test this database connection",
+      );
+      if (resolved !== null) {
+        options[secretKey] = resolved;
       }
     }
 
@@ -468,23 +406,10 @@ export class ConnectionCredentialService {
       return;
     }
 
-    if (this.useKeychainStore() && this.secretStore.isSupported()) {
-      for (const ref of Object.values(profile.secretRefs || {})) {
-        try {
-          await this.deleteSecretByRef(ref);
-        } catch (error) {
-          logger.warn(
-            `failed to delete keychain secret for connection '${connectionId}': ${String(error)}`,
-          );
-        }
-      }
-    }
-
     this.configService.deleteConnection(connectionId);
   }
 
   sanitizeConnectedProfile(profile: ConnectionProfile): ConnectionProfile {
-    const id = profile.id || "";
-    return this.sanitizeProfile(id, profile);
+    return this.sanitizeProfile(profile.id || "", profile);
   }
 }
