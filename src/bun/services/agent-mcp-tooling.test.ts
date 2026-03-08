@@ -11,27 +11,25 @@ function findTool(name: string) {
 
 describe("agent MCP tool definitions", () => {
   it("keeps Claude-compatible top-level object schemas", () => {
-    const entityList = findTool(MCP_TOOL_NAMES.entityList);
+    const catalogBrowse = findTool(MCP_TOOL_NAMES.catalogBrowse);
     const entitySchemaGet = findTool(MCP_TOOL_NAMES.entitySchemaGet);
-    const entityRead = findTool(MCP_TOOL_NAMES.entityRead);
     const sqlExecute = findTool(MCP_TOOL_NAMES.sqlExecute);
 
-    expect(entityList.inputSchema).toMatchObject({
+    expect(catalogBrowse.inputSchema).toMatchObject({
       type: "object",
-      required: ["database"],
+      properties: {
+        database: {
+          type: "string",
+        },
+      },
     });
     expect(entitySchemaGet.inputSchema).toMatchObject({
       type: "object",
       required: ["table"],
     });
-    expect(entityRead.inputSchema).toMatchObject({
-      type: "object",
-      required: ["table"],
-    });
 
-    expect(entityList.inputSchema).not.toHaveProperty("anyOf");
+    expect(catalogBrowse.inputSchema).not.toHaveProperty("anyOf");
     expect(entitySchemaGet.inputSchema).not.toHaveProperty("anyOf");
-    expect(entityRead.inputSchema).not.toHaveProperty("anyOf");
     expect(sqlExecute.inputSchema).toMatchObject({
       type: "object",
       required: ["query"],

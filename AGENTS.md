@@ -52,14 +52,12 @@
 - Renderer/store/tests outside provider adapter coverage must never hardcode provider-specific MCP tool prefixes; use canonical names and shared helpers only.
 - Tools:
   - `get_connection_info`: active connection identity + capabilities + version
-  - `list_namespaces`: list namespace/database/schema nodes from connector explorer root
-  - `list_entities`: list table/view entities under a namespace
+  - `browse_catalog`: browse catalog structure; without a scope selector returns a two-level scope/entity tree capped at 500 total entities, with a scope selector returns up to 500 entities under that scope
   - `get_entity_schema`: resolve schema/relational traits for one entity reference
-  - `read_entity_rows`: read rows from one entity with pagination inputs
   - `execute_sql`: execute one SQL statement (writes require approval; optional `description` and `namespace`, D1 uses `accountId:databaseId`)
 - Run-scoped MCP discovery cache:
-  - namespace list cache TTL: 30 seconds
-  - entity list cache TTL: 30 seconds per namespace
+  - scope list cache TTL: 30 seconds
+  - entity list cache TTL: 30 seconds per scope
   - invalidation: successful write SQL execution clears discovery caches for that run
 
 ## Directory Map

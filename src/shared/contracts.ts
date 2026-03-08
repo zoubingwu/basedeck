@@ -79,10 +79,8 @@ export type AgentProvider = "codex" | "claude";
 
 export const MCP_TOOL_NAMES = {
   connectionInfo: "get_connection_info",
-  namespaceList: "list_namespaces",
-  entityList: "list_entities",
+  catalogBrowse: "browse_catalog",
   entitySchemaGet: "get_entity_schema",
-  entityRead: "read_entity_rows",
   sqlExecute: "execute_sql",
 } as const;
 

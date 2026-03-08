@@ -6,6 +6,9 @@ import { capitalize } from "../../shared/string-utils";
 
 export { MCP_TOOL_NAMES } from "../../shared/contracts";
 
+export const MCP_CATALOG_SCOPE_LIMIT = 500;
+export const MCP_CATALOG_ENTITY_LIMIT = 500;
+
 type TerminologyTerm = {
   singular: string;
   plural: string;
@@ -251,21 +254,9 @@ export function getMCPToolDefinitions(
       },
     },
     {
-      name: MCP_TOOL_NAMES.namespaceList,
-      title: `List ${terminology.scope.plural}`,
-      description: `List all ${terminology.scope.plural} visible in the active connection.${renderScopeHint(
-        terminology,
-      )}`,
-      inputSchema: {
-        type: "object",
-        additionalProperties: false,
-        properties: {},
-      },
-    },
-    {
-      name: MCP_TOOL_NAMES.entityList,
-      title: `List ${terminology.item.plural} in ${terminology.scope.singular}`,
-      description: `List ${terminology.item.plural} under one ${terminology.scope.singular}. Accepts ${scopeKeysLabel}.${renderScopeHint(
+      name: MCP_TOOL_NAMES.catalogBrowse,
+      title: `Browse ${terminology.scope.plural} and ${terminology.item.plural}`,
+      description: `Browse the active connection catalog. Without a scope selector, returns a two-level tree of ${terminology.scope.plural} and their ${terminology.item.plural}, capped at ${MCP_CATALOG_ENTITY_LIMIT} total ${terminology.item.plural}. With a scope selector, returns up to ${MCP_CATALOG_ENTITY_LIMIT} ${terminology.item.plural} under that ${terminology.scope.singular}. Accepts optional ${scopeKeysLabel}.${renderScopeHint(
         terminology,
       )}`,
       inputSchema: {
@@ -274,11 +265,10 @@ export function getMCPToolDefinitions(
         properties: buildStringArgProperties(
           scopeKeys,
           terminology.scope.primaryParam,
-          `${capitalize(terminology.scope.singular)} selector.${renderScopeHint(
-            terminology,
-          )}`,
+          `Optional ${capitalize(
+            terminology.scope.singular,
+          )} selector.${renderScopeHint(terminology)}`,
         ),
-        required: buildPrimaryRequired(terminology.scope.primaryParam),
       },
     },
     {
@@ -295,38 +285,6 @@ export function getMCPToolDefinitions(
             terminology.item.singular,
           )} reference object with connectorKind/entityType/name and optional namespace/nodeId.`,
         ),
-        required: buildPrimaryRequired(terminology.item.primaryParam),
-      },
-    },
-    {
-      name: MCP_TOOL_NAMES.entityRead,
-      title: `Read ${terminology.item.singular} rows`,
-      description: `Read rows from one ${terminology.item.singular} with pagination. Accepts ${itemKeysLabel}.`,
-      inputSchema: {
-        type: "object",
-        additionalProperties: false,
-        properties: {
-          ...buildObjectArgProperties(
-            itemKeys,
-            terminology.item.primaryParam,
-            `${capitalize(
-              terminology.item.singular,
-            )} reference object with connectorKind/entityType/name and optional namespace/nodeId.`,
-          ),
-          limit: {
-            type: "integer",
-            minimum: 1,
-            description: "Page size. Default 50. Maximum 500 for MCP.",
-          },
-          offset: {
-            type: "integer",
-            minimum: 0,
-            description: "Row offset. Default 0.",
-          },
-          cursor: {
-            type: "string",
-          },
-        },
         required: buildPrimaryRequired(terminology.item.primaryParam),
       },
     },
@@ -438,8 +396,8 @@ export type CacheEntry<T> = {
   value: T;
 };
 
-export type NamespaceToolItem = {
-  namespace: string;
+export type CatalogScopeItem = {
+  scope: string;
   nodeId: string;
   label: string;
   description: string;
@@ -454,6 +412,12 @@ export type EntityToolItem = {
     name: string;
     nodeId?: string;
   };
+};
+
+export type CatalogTreeScopeItem = CatalogScopeItem & {
+  entities: EntityToolItem[];
+  truncated: boolean;
+  entityCount: number;
 };
 
 export type ToolResultEnvelope = {

@@ -11,8 +11,8 @@ describe("agent session tool normalization", () => {
     expect(normalizeMCPToolName(MCP_TOOL_NAMES.sqlExecute)).toBe(
       MCP_TOOL_NAMES.sqlExecute,
     );
-    expect(normalizeMCPToolName(MCP_TOOL_NAMES.namespaceList)).toBe(
-      MCP_TOOL_NAMES.namespaceList,
+    expect(normalizeMCPToolName(MCP_TOOL_NAMES.catalogBrowse)).toBe(
+      MCP_TOOL_NAMES.catalogBrowse,
     );
   });
 
