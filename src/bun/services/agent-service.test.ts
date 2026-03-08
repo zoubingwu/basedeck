@@ -16,9 +16,9 @@ describe("agent prompt builder", () => {
     expect(prompt).toContain(
       "If the user's request is clearly about the focused entity in UI (`table main.orders`)",
     );
-    expect(prompt).toContain("skip `list_namespaces` and `list_entities`");
+    expect(prompt).toContain("skip `browse_catalog`");
     expect(prompt).toContain(
-      "start with `get_entity_schema`, then use `read_entity_rows` or `execute_sql` as needed.",
+      "start with `get_entity_schema`, then use `execute_sql` as needed.",
     );
   });
 
@@ -45,6 +45,7 @@ describe("agent prompt builder", () => {
       prompt.indexOf("Available namespaces and entities"),
     );
     expect(prompt).toContain("`get_connection_info`");
+    expect(prompt).toContain("`browse_catalog`");
   });
 
   it("injects cached schema context before the user request", () => {

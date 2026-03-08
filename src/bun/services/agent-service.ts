@@ -129,7 +129,7 @@ export function buildAgentPrompt(input: AgentPromptInput): string {
   const schemaContextMarkdown = input.schemaContextMarkdown?.trim() || "";
   const focusedEntityShortcut =
     input.activeEntitySummary !== "none"
-      ? `- If the user's request is clearly about the focused entity in UI (\`${input.activeEntitySummary}\`), skip \`${MCP_TOOL_NAMES.namespaceList}\` and \`${MCP_TOOL_NAMES.entityList}\`; start with \`${MCP_TOOL_NAMES.entitySchemaGet}\`, then use \`${MCP_TOOL_NAMES.entityRead}\` or \`${MCP_TOOL_NAMES.sqlExecute}\` as needed.`
+      ? `- If the user's request is clearly about the focused entity in UI (\`${input.activeEntitySummary}\`), skip \`${MCP_TOOL_NAMES.catalogBrowse}\`; start with \`${MCP_TOOL_NAMES.entitySchemaGet}\`, then use \`${MCP_TOOL_NAMES.sqlExecute}\` as needed.`
       : "";
 
   const lines = [
@@ -143,8 +143,9 @@ export function buildAgentPrompt(input: AgentPromptInput): string {
     "Execution rules:",
     `- Start with \`${MCP_TOOL_NAMES.connectionInfo}\` when connection context is unclear.`,
     ...(focusedEntityShortcut ? [focusedEntityShortcut] : []),
-    `- Discover ${input.terminology.scope.plural} first: \`${MCP_TOOL_NAMES.namespaceList}\` -> \`${MCP_TOOL_NAMES.entityList}\` (use \`${scopePrimary}\`${scopeAliasText}) -> \`${MCP_TOOL_NAMES.entitySchemaGet}\`.`,
-    `- Use \`${MCP_TOOL_NAMES.entityRead}\` for sample ${input.terminology.item.singular} rows, then run \`${MCP_TOOL_NAMES.sqlExecute}\`.`,
+    `- Discover catalog structure with \`${MCP_TOOL_NAMES.catalogBrowse}\`: call it without \`${scopePrimary}\` for the two-level tree, or with \`${scopePrimary}\`${scopeAliasText} to narrow to one ${input.terminology.scope.singular}.`,
+    `- If \`${MCP_TOOL_NAMES.catalogBrowse}\` returns \`truncated=true\`, narrow to one ${input.terminology.scope.singular} before continuing.`,
+    `- Use \`${MCP_TOOL_NAMES.entitySchemaGet}\` to inspect one ${input.terminology.item.singular}, then use \`${MCP_TOOL_NAMES.sqlExecute}\` for sample rows and all reads/writes.`,
     ...(scopeHint ? [scopeHint] : []),
     "- Return end-user output as concise Markdown.",
     "- Do not output raw JSON event objects.",

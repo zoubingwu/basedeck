@@ -8,7 +8,6 @@ import {
   type ConnectionProfile,
   dataEntityRefSchema,
   makeAgentSQLToolCallId,
-  readEntitySchema,
   type SQLResult,
 } from "../../shared/contracts";
 import { APP_VERSION } from "../app-meta";
@@ -20,6 +19,8 @@ import {
 import {
   asObject,
   type CacheEntry,
+  type CatalogScopeItem,
+  type CatalogTreeScopeItem,
   classifySingleSQL,
   type EntityToolItem,
   formatToolError,
@@ -27,8 +28,9 @@ import {
   getItemArgKeys,
   getMCPToolDefinitions,
   getScopeArgKeys,
+  MCP_CATALOG_ENTITY_LIMIT,
+  MCP_CATALOG_SCOPE_LIMIT,
   MCP_TOOL_NAMES,
-  type NamespaceToolItem,
   resolveMCPConnectionTerminology,
 } from "./agent-mcp-tooling";
 import type { ConnectorGatewayService } from "./connector-gateway-service";
@@ -42,8 +44,6 @@ export const VELODECK_MCP_BEARER_ENV = "VELODECK_MCP_BEARER";
 const MCP_PATH = "/mcp";
 const MCP_PROTOCOL_VERSION = "2025-06-18";
 const MCP_CACHE_TTL_MS = 30_000;
-const ENTITY_READ_DEFAULT_LIMIT = 100;
-const ENTITY_READ_MAX_LIMIT = 500;
 
 type JSONRPCId = string | number | null;
 
@@ -72,8 +72,8 @@ type RunContext = {
   connection: ConnectionProfile | null;
   sqlToolCallCount: number;
   pendingApprovalIds: Set<string>;
-  namespaceListCache: CacheEntry<NamespaceToolItem[]> | null;
-  entityListCacheByNamespace: Map<string, CacheEntry<EntityToolItem[]>>;
+  scopeListCache: CacheEntry<CatalogScopeItem[]> | null;
+  entityListCacheByScope: Map<string, CacheEntry<EntityToolItem[]>>;
 };
 
 type ApprovalResolution = {
@@ -147,8 +147,8 @@ export class AgentMCPService {
       connection: cloneConnection(connection),
       sqlToolCallCount: 0,
       pendingApprovalIds: new Set<string>(),
-      namespaceListCache: null,
-      entityListCacheByNamespace: new Map(),
+      scopeListCache: null,
+      entityListCacheByScope: new Map(),
     };
 
     this.runs.set(runId, context);
@@ -412,25 +412,9 @@ export class AgentMCPService {
           const payload = await this.getConnectionInfoForRun(context);
           return formatToolResult(payload);
         }
-        case MCP_TOOL_NAMES.namespaceList: {
-          const payload = {
-            namespaces: await this.listNamespacesForRun(context),
-          };
-          return formatToolResult(payload);
-        }
-        case MCP_TOOL_NAMES.entityList: {
-          const namespace = this.readScopeArg(context, args, true);
-          if (!namespace) {
-            throw new Error("scope is required");
-          }
-          const terminology = resolveMCPConnectionTerminology(
-            context.connection?.kind,
-          );
-          const payload = {
-            namespace,
-            [terminology.scope.primaryParam]: namespace,
-            entities: await this.listEntitiesForNamespace(context, namespace),
-          };
+        case MCP_TOOL_NAMES.catalogBrowse: {
+          const scope = this.readScopeArg(context, args, false);
+          const payload = await this.browseCatalogForRun(context, scope);
           return formatToolResult(payload);
         }
         case MCP_TOOL_NAMES.entitySchemaGet: {
@@ -449,21 +433,6 @@ export class AgentMCPService {
             );
           }
           return formatToolResult(schema);
-        }
-        case MCP_TOOL_NAMES.entityRead: {
-          const profile = this.requireActiveConnection(context);
-          const input = this.parseReadEntityInput(
-            args,
-            this.readEntityArg(context, args),
-          );
-          const page = await this.connectorService.readEntity(profile, input);
-          if (context.connectionId) {
-            await this.schemaContextCacheService.recordEntityPage(
-              context.connectionId,
-              page,
-            );
-          }
-          return formatToolResult(page);
         }
         case MCP_TOOL_NAMES.sqlExecute: {
           const toolCallId = this.reserveSQLToolCallId(context);
@@ -612,29 +581,6 @@ export class AgentMCPService {
     throw new Error(`${terminology.item.primaryParam} is required`);
   }
 
-  private parseReadEntityInput(args: Record<string, unknown>, entity: unknown) {
-    const limitRaw = args.limit;
-    const offsetRaw = args.offset;
-
-    const limitValue =
-      typeof limitRaw === "number" && Number.isFinite(limitRaw)
-        ? Math.max(1, Math.trunc(limitRaw))
-        : ENTITY_READ_DEFAULT_LIMIT;
-    const offsetValue =
-      typeof offsetRaw === "number" && Number.isFinite(offsetRaw)
-        ? Math.max(0, Math.trunc(offsetRaw))
-        : 0;
-
-    const input = {
-      ...args,
-      entity,
-      limit: Math.min(limitValue, ENTITY_READ_MAX_LIMIT),
-      offset: offsetValue,
-    };
-
-    return readEntitySchema.parse(input);
-  }
-
   private getValidCache<T>(entry: CacheEntry<T> | null): T | null {
     if (!entry) {
       return null;
@@ -653,8 +599,8 @@ export class AgentMCPService {
   }
 
   private invalidateRunDiscoveryCache(context: RunContext): void {
-    context.namespaceListCache = null;
-    context.entityListCacheByNamespace.clear();
+    context.scopeListCache = null;
+    context.entityListCacheByScope.clear();
   }
 
   private async getConnectionInfoForRun(context: RunContext): Promise<{
@@ -702,74 +648,75 @@ export class AgentMCPService {
     };
   }
 
-  private async listNamespacesForRun(
+  private async listScopesForRun(
     context: RunContext,
-  ): Promise<NamespaceToolItem[]> {
-    const cached = this.getValidCache(context.namespaceListCache);
+  ): Promise<CatalogScopeItem[]> {
+    const cached = this.getValidCache(context.scopeListCache);
     if (cached) {
       return cached;
     }
 
     const profile = this.requireActiveConnection(context);
     const nodes = await this.connectorService.listExplorerNodes(profile, null);
-    const namespaces = nodes
+    const scopes = nodes
       .filter((node) => node.kind === "namespace")
       .map((node) => {
-        const namespace = parseNamespaceNodeId(node.nodeId);
-        if (!namespace) {
+        const scope = parseNamespaceNodeId(node.nodeId);
+        if (!scope) {
           return null;
         }
         return {
-          namespace,
+          scope,
           nodeId: node.nodeId,
-          label: node.label || namespace,
+          label: node.label || scope,
           description: node.description || "",
-        } satisfies NamespaceToolItem;
+        } satisfies CatalogScopeItem;
       })
-      .filter((item): item is NamespaceToolItem => Boolean(item));
+      .filter((item): item is CatalogScopeItem => Boolean(item));
 
-    context.namespaceListCache = this.cacheEntry(namespaces);
-    return namespaces;
+    context.scopeListCache = this.cacheEntry(scopes);
+    return scopes;
   }
 
-  private async listEntitiesForNamespace(
+  private async listEntitiesForScope(
     context: RunContext,
-    namespace: string,
+    scope: string,
+    options?: {
+      skipValidation?: boolean;
+    },
   ): Promise<EntityToolItem[]> {
     const terminology = resolveMCPConnectionTerminology(
       context.connection?.kind,
     );
-    const scopeLabel = terminology.scope.singular;
-    const namespaceName = namespace;
-    if (namespaceName.length === 0) {
-      throw new Error(`${scopeLabel} is required`);
+    if (scope.length === 0) {
+      throw new Error(`${terminology.scope.singular} is required`);
     }
 
-    const namespaces = await this.listNamespacesForRun(context);
-    const hasNamespace = namespaces.some(
-      (item) => item.namespace === namespaceName,
-    );
-    if (!hasNamespace) {
-      const summary = namespaces.length
-        ? namespaces
-            .slice(0, 20)
-            .map((item) => item.namespace)
-            .join(", ")
-        : "(none)";
-      throw new Error(
-        `${scopeLabel} '${namespaceName}' not found; available ${terminology.scope.plural}: ${summary}`,
-      );
+    if (!options?.skipValidation) {
+      const scopes = await this.listScopesForRun(context);
+      const hasScope = scopes.some((item) => item.scope === scope);
+      if (!hasScope) {
+        const summary = scopes.length
+          ? scopes
+              .slice(0, 20)
+              .map((item) => item.scope)
+              .join(", ")
+          : "(none)";
+        throw new Error(
+          `${terminology.scope.singular} '${scope}' not found; available ${terminology.scope.plural}: ${summary}`,
+        );
+      }
     }
 
     const cached = this.getValidCache(
-      context.entityListCacheByNamespace.get(namespaceName) || null,
+      context.entityListCacheByScope.get(scope) || null,
     );
     if (cached) {
       return cached;
     }
 
     const profile = this.requireActiveConnection(context);
-    const parentNodeId = buildNamespaceNodeId(namespaceName);
+    const parentNodeId = buildNamespaceNodeId(scope);
     const nodes = await this.connectorService.listExplorerNodes(
       profile,
       parentNodeId,
@@ -781,11 +728,108 @@ export class AgentMCPService {
         entityRef: dataEntityRefSchema.parse(node.entityRef),
       }));
 
-    context.entityListCacheByNamespace.set(
-      namespaceName,
-      this.cacheEntry(entities),
-    );
+    context.entityListCacheByScope.set(scope, this.cacheEntry(entities));
     return entities;
+  }
+
+  private async browseCatalogForRun(
+    context: RunContext,
+    scope?: string,
+  ): Promise<
+    | {
+        mode: "scope";
+        scope: string;
+        label: string;
+        truncated: boolean;
+        entityCount: number;
+        entities: EntityToolItem[];
+      }
+    | {
+        mode: "tree";
+        truncated: boolean;
+        scopeCount: number;
+        entityCount: number;
+        scopes: CatalogTreeScopeItem[];
+      }
+  > {
+    if (scope) {
+      const scopes = await this.listScopesForRun(context);
+      const scopeItem = scopes.find((item) => item.scope === scope);
+      if (!scopeItem) {
+        const terminology = resolveMCPConnectionTerminology(
+          context.connection?.kind,
+        );
+        const summary = scopes.length
+          ? scopes
+              .slice(0, 20)
+              .map((item) => item.scope)
+              .join(", ")
+          : "(none)";
+        throw new Error(
+          `${terminology.scope.singular} '${scope}' not found; available ${terminology.scope.plural}: ${summary}`,
+        );
+      }
+
+      const entities = await this.listEntitiesForScope(context, scope, {
+        skipValidation: true,
+      });
+      return {
+        mode: "scope",
+        scope,
+        label: scopeItem.label,
+        truncated: entities.length > MCP_CATALOG_ENTITY_LIMIT,
+        entityCount: Math.min(entities.length, MCP_CATALOG_ENTITY_LIMIT),
+        entities: entities.slice(0, MCP_CATALOG_ENTITY_LIMIT),
+      };
+    }
+
+    const allScopes = await this.listScopesForRun(context);
+    const scopes = allScopes.slice(0, MCP_CATALOG_SCOPE_LIMIT);
+    const treeScopes: CatalogTreeScopeItem[] = [];
+    let entityCount = 0;
+    let remainingEntitySlots = MCP_CATALOG_ENTITY_LIMIT;
+    let truncated = allScopes.length > scopes.length;
+
+    for (const scopeItem of scopes) {
+      if (remainingEntitySlots <= 0) {
+        truncated = true;
+        treeScopes.push({
+          ...scopeItem,
+          entities: [],
+          truncated: true,
+          entityCount: 0,
+        });
+        continue;
+      }
+
+      const entities = await this.listEntitiesForScope(
+        context,
+        scopeItem.scope,
+        {
+          skipValidation: true,
+        },
+      );
+      const visibleEntities = entities.slice(0, remainingEntitySlots);
+      const scopeTruncated = visibleEntities.length < entities.length;
+
+      entityCount += visibleEntities.length;
+      remainingEntitySlots -= visibleEntities.length;
+      truncated = truncated || scopeTruncated;
+      treeScopes.push({
+        ...scopeItem,
+        entities: visibleEntities,
+        truncated: scopeTruncated,
+        entityCount: visibleEntities.length,
+      });
+    }
+
+    return {
+      mode: "tree",
+      truncated,
+      scopeCount: scopes.length,
+      entityCount,
+      scopes: treeScopes,
+    };
   }
 
   private async waitForWriteApproval(
