@@ -1,3 +1,4 @@
+import { asRecord, asString } from "@shared/coercion";
 import type {
   AgentConversationHandle,
   AgentRunEvent,
@@ -6,8 +7,6 @@ import type {
   SQLResult,
 } from "@shared/contracts";
 import { MCP_TOOL_NAMES, normalizeMCPToolName } from "@shared/contracts";
-
-type RecordValue = Record<string, unknown>;
 
 type SQLToolCallUpdate = {
   itemId: string;
@@ -19,18 +18,6 @@ type SQLToolCallUpdate = {
   result?: SQLResult;
   error?: string;
 };
-
-function asRecord(input: unknown): RecordValue | null {
-  if (!input || typeof input !== "object") {
-    return null;
-  }
-
-  return input as RecordValue;
-}
-
-function asString(input: unknown): string {
-  return typeof input === "string" ? input.trim() : "";
-}
 
 function extractStructuredResult(output?: AgentToolOutput): {
   classification?: AgentSQLClassification;
