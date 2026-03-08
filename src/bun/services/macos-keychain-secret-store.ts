@@ -7,6 +7,7 @@ import {
   type SecretSetInput,
   type SecretStore,
   SecretStoreError,
+  type SecretStoreErrorCode,
 } from "./secret-store";
 
 type KeychainNativeBinding = {
@@ -155,12 +156,38 @@ function resolveAuthPromptPath(): string {
   );
 }
 
-function toSecretStoreError(error: unknown): SecretStoreError {
+function isSecretStoreErrorCode(value: unknown): value is SecretStoreErrorCode {
+  return (
+    value === "SECRET_AUTH_CANCELLED" ||
+    value === "SECRET_NOT_FOUND" ||
+    value === "SECRET_STORE_UNAVAILABLE" ||
+    value === "SECRET_STORE_INTERNAL"
+  );
+}
+
+function readErrorMessage(error: unknown): string {
+  if (error instanceof Error && error.message) {
+    return error.message;
+  }
+
+  return String(error);
+}
+
+export function coerceSecretStoreError(error: unknown): SecretStoreError {
   if (error instanceof SecretStoreError) {
     return error;
   }
 
-  return new SecretStoreError("SECRET_STORE_INTERNAL", String(error));
+  if (
+    error &&
+    typeof error === "object" &&
+    "code" in error &&
+    isSecretStoreErrorCode(error.code)
+  ) {
+    return new SecretStoreError(error.code, readErrorMessage(error));
+  }
+
+  return new SecretStoreError("SECRET_STORE_INTERNAL", readErrorMessage(error));
 }
 
 export class MacOSKeychainSecretStore implements SecretStore {
@@ -267,7 +294,7 @@ export class MacOSKeychainSecretStore implements SecretStore {
       const { binding } = this.assertSupport();
       binding.setSecret(input.service, input.account, input.value);
     } catch (error) {
-      throw toSecretStoreError(error);
+      throw coerceSecretStoreError(error);
     }
   }
 
@@ -282,7 +309,7 @@ export class MacOSKeychainSecretStore implements SecretStore {
       }
       return binding.getSecret(input.service, input.account, reason);
     } catch (error) {
-      throw toSecretStoreError(error);
+      throw coerceSecretStoreError(error);
     }
   }
 
@@ -291,7 +318,7 @@ export class MacOSKeychainSecretStore implements SecretStore {
       const { binding } = this.assertSupport();
       binding.deleteSecret(input.service, input.account);
     } catch (error) {
-      throw toSecretStoreError(error);
+      throw coerceSecretStoreError(error);
     }
   }
 }
