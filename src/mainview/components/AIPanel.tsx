@@ -16,7 +16,7 @@ import {
   sqlToolCallStatusTextClasses,
 } from "@/components/sql-tool-call-status";
 import { Button } from "@/components/ui/button";
-import { LoadingTypewriter } from "@/components/ui/loading-typewriter";
+import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import {
   type AgentSQLToolCall,
@@ -211,6 +211,15 @@ function renderMarkdownMessage(message: WorkspaceChatMessage) {
   }
 }
 
+function RunningMessageSkeleton() {
+  return (
+    <div data-testid="ai-panel-running-skeleton" className="my-2">
+      <Skeleton className="mt-2 h-4 w-full rounded-full bg-foreground/30" />
+      <Skeleton className="mt-2 h-4 w-3/5 rounded-full bg-foreground/30" />
+    </div>
+  );
+}
+
 export const AIPanel = ({
   explorerMarkdown,
   opened,
@@ -347,6 +356,21 @@ export const AIPanel = ({
       toolCallsById,
     ],
   );
+  const showRunningSkeleton = useMemo(() => {
+    if (!isLoading) {
+      return false;
+    }
+
+    if (!currentRunId) {
+      return true;
+    }
+
+    return !Object.values(toolCallsById).some(
+      (toolCall) =>
+        toolCall.runId === currentRunId &&
+        toolCall.status === "awaiting_approval",
+    );
+  }, [currentRunId, isLoading, toolCallsById]);
 
   useEffect(() => {
     if (!scrollAreaRef.current) {
@@ -357,7 +381,7 @@ export const AIPanel = ({
     requestAnimationFrame(() => {
       container.scrollTop = container.scrollHeight;
     });
-  }, [renderedMessages]);
+  }, [renderedMessages, showRunningSkeleton]);
 
   useEffect(() => {
     requestAnimationFrame(() => {
@@ -451,7 +475,7 @@ export const AIPanel = ({
         data-testid="ai-panel-scroll"
         className="flex-1 overflow-auto px-3 py-3"
       >
-        {renderedMessages.length > 0 ? (
+        {renderedMessages.length > 0 || showRunningSkeleton ? (
           <div data-testid="ai-panel-message-list">
             {renderedMessages.map((message) => (
               <div
@@ -463,6 +487,7 @@ export const AIPanel = ({
                 {message.content}
               </div>
             ))}
+            {showRunningSkeleton ? <RunningMessageSkeleton /> : null}
           </div>
         ) : (
           <div
@@ -500,16 +525,7 @@ export const AIPanel = ({
             autoFocus
           />
           <div className="flex items-center justify-between border-t border-border/70 px-2 py-1.5">
-            {isLoading ? (
-              <div
-                data-testid="ai-panel-run-status"
-                className="flex items-center gap-1 text-muted-foreground"
-              >
-                <LoadingTypewriter className="text-xs">
-                  Running
-                </LoadingTypewriter>
-              </div>
-            ) : messages.length > 0 ? (
+            {!isLoading && messages.length > 0 ? (
               <Button
                 size="icon"
                 variant="ghost"
