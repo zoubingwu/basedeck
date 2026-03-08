@@ -1,6 +1,6 @@
-# VeloDeck
+# BaseDeck
 
-VeloDeck is a local desktop data workspace built with Electrobun, Bun, React, and Vite. It combines a schema explorer, paginated data tabs, SQL execution, and an AI side panel powered by local CLI agents.
+BaseDeck is a local desktop data workspace built with Electrobun, Bun, React, and Vite. It combines a schema explorer, paginated data tabs, SQL execution, and an AI side panel powered by local CLI agents.
 
 Today it supports MySQL, TiDB, PostgreSQL, SQLite, BigQuery, and Cloudflare D1. The AI provider is selectable at runtime and currently supports Codex CLI and Claude Code.
 
@@ -9,7 +9,7 @@ Today it supports MySQL, TiDB, PostgreSQL, SQLite, BigQuery, and Cloudflare D1. 
 - Browse namespaces, datasets, schemas, tables, and views from one desktop shell.
 - Open entity tabs and inspect paginated row data without leaving the app.
 - Run SQL directly against the active connection.
-- Hand SQL and exploration tasks to a local AI agent through a VeloDeck-managed MCP bridge.
+- Hand SQL and exploration tasks to a local AI agent through a BaseDeck-managed MCP bridge.
 - Require explicit UI approval before write SQL executes from the AI panel.
 - Persist connection profiles, window state, theme, security settings, and preferred agent provider.
 - Warm metadata in the background after connect and reuse encrypted schema-aware prompt context across sessions.
@@ -29,7 +29,7 @@ All current connectors expose SQL execution, schema inspection, pagination, and 
 
 ## AI Model Integration
 
-VeloDeck does not ship its own hosted agent backend. It launches a local CLI agent and exposes the active database through a run-scoped MCP server.
+BaseDeck does not ship its own hosted agent backend. It launches a local CLI agent and exposes the active database through a run-scoped MCP server.
 
 ### Providers
 
@@ -46,7 +46,7 @@ VeloDeck does not ship its own hosted agent backend. It launches a local CLI age
 ### Important behavior
 
 - The MCP bridge listens on `127.0.0.1` with an ephemeral bearer token per run.
-- Codex is configured through a VeloDeck-managed block in `~/.velodeck/.codex/config.toml`.
+- Codex is configured through a BaseDeck-managed block in `~/.basedeck/.codex/config.toml`.
 - Claude receives strict MCP configuration inline through `--mcp-config`.
 - Write SQL from the AI panel pauses for explicit approval before execution.
 - The agent prompt includes connection summary, focused entity, database version, explorer context, and encrypted schema-context memory when available.
@@ -56,7 +56,7 @@ VeloDeck does not ship its own hosted agent backend. It launches a local CLI age
 
 Latest packaged releases are published from the public artifact repository:
 
-- [zoubingwu/velodeck-releases](https://github.com/zoubingwu/velodeck-releases/releases)
+- [zoubingwu/basedeck-releases](https://github.com/zoubingwu/basedeck-releases/releases)
 
 Current release automation is macOS-first.
 
@@ -112,11 +112,11 @@ Changing the agent provider clears the current AI conversation by design.
 
 | Location | Purpose |
 | --- | --- |
-| `~/.velodeck/config.json` | Non-sensitive settings and saved connection fields |
-| macOS Keychain service `com.zoubingwu.velodeck` | Sensitive connection fields and schema-cache encryption key |
-| `~/.velodeck/schema-context/<connectionId>.json.enc` | Encrypted schema-aware prompt context cache |
-| `~/.velodeck/velodeck.log` | Application log output |
-| `~/.velodeck/.codex/config.toml` | Codex MCP configuration managed by VeloDeck |
+| `~/.basedeck/config.json` | Non-sensitive settings and saved connection fields |
+| macOS Keychain service `com.zoubingwu.basedeck` | Sensitive connection fields and schema-cache encryption key |
+| `~/.basedeck/schema-context/<connectionId>.json.enc` | Encrypted schema-aware prompt context cache |
+| `~/.basedeck/basedeck.log` | Application log output |
+| `~/.basedeck/.codex/config.toml` | Codex MCP configuration managed by BaseDeck |
 
 ### Security model
 
@@ -192,20 +192,20 @@ bun run build:mac
 ### Stable macOS build for auto-update
 
 ```bash
-VELODECK_RELEASE_BASE_URL="https://github.com/zoubingwu/velodeck-releases/releases/latest/download" \
+BASEDECK_RELEASE_BASE_URL="https://github.com/zoubingwu/basedeck-releases/releases/latest/download" \
 bun run build:mac:stable
 ```
 
-`electrobun.config.ts` reads `VELODECK_RELEASE_BASE_URL` when present so packaged builds can point at the public release repository for updater metadata.
+`electrobun.config.ts` reads `BASEDECK_RELEASE_BASE_URL` when present so packaged builds can point at the public release repository for updater metadata.
 
 ### Packaging notes
 
-- App identifier: `com.zoubingwu.velodeck`
+- App identifier: `com.zoubingwu.basedeck`
 - App version comes from `package.json`
 - Packaging icon source: `assets/icon.iconset`
 - Native outputs copied into the app bundle:
   - `native/keychain-macos/build/Release/keychain.node`
-  - `native/auth-prompt-macos/build/Release/VeloDeck`
+  - `native/auth-prompt-macos/build/Release/BaseDeck`
 
 ## Repository Map
 
@@ -246,16 +246,16 @@ bun run build:mac:stable
 
 ## Release Topology
 
-- Source repository: `zoubingwu/velodeck`
-- Public artifact repository: `zoubingwu/velodeck-releases`
+- Source repository: `zoubingwu/basedeck`
+- Public artifact repository: `zoubingwu/basedeck-releases`
 - Source tags matching `v*` trigger `.github/workflows/publish.yml`
 - The workflow resolves the tagged commit SHA and dispatches the public release workflow by commit
 - Stable updater builds should point `release.baseUrl` at the public repo `releases/latest/download` endpoint
 
 ### Release automation inputs
 
-- Required secret: `VELODECK_PUBLIC_RELEASE_REPO_TOKEN`
-- Optional repo variable: `VELODECK_PUBLIC_RELEASE_REPOSITORY`
+- Required secret: `BASEDECK_PUBLIC_RELEASE_REPO_TOKEN`
+- Optional repo variable: `BASEDECK_PUBLIC_RELEASE_REPOSITORY`
 
 ## Environment Variable Overrides
 
@@ -263,11 +263,11 @@ These are useful when developing locally or debugging packaged builds.
 
 | Variable | Purpose |
 | --- | --- |
-| `VELODECK_CODEX_PATH` | Override the `codex` executable path |
-| `VELODECK_CLAUDE_PATH` | Override the `claude` executable path |
-| `VELODECK_KEYCHAIN_NODE_PATH` | Override the native macOS keychain addon path |
-| `VELODECK_AUTH_PROMPT_PATH` | Override the biometric auth helper path |
-| `VELODECK_RELEASE_BASE_URL` | Override Electrobun updater base URL |
+| `BASEDECK_CODEX_PATH` | Override the `codex` executable path |
+| `BASEDECK_CLAUDE_PATH` | Override the `claude` executable path |
+| `BASEDECK_KEYCHAIN_NODE_PATH` | Override the native macOS keychain addon path |
+| `BASEDECK_AUTH_PROMPT_PATH` | Override the biometric auth helper path |
+| `BASEDECK_RELEASE_BASE_URL` | Override Electrobun updater base URL |
 | `GOOGLE_OAUTH_ACCESS_TOKEN` | Supply a BigQuery ADC token directly |
 | `GOOGLE_APPLICATION_CREDENTIALS` | Point BigQuery ADC at a service account JSON file |
 

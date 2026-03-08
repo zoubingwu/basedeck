@@ -1,4 +1,4 @@
-# VeloDeck Architecture
+# BaseDeck Architecture
 
 ## Runtime
 
@@ -6,27 +6,28 @@
 - Backend services: Bun + TypeScript with manifest-driven connector gateway and agent provider adapters (`src/bun/services`)
 - Frontend: React + Vite (`src/mainview`)
 - Frontend UI state: Zustand app-shell/workspace stores (`src/mainview/stores`)
+- Shared app identity: `src/shared/app-identity.ts`
 - Shared contracts: `src/shared/contracts.ts`
 - Shared RPC schema: `src/shared/rpc-schema.ts`
 
 ## Data Model and Persistence
 
-- Config file (non-sensitive settings and connection fields): `~/.velodeck/config.json`
-- Global agent provider preference (`codex` or `claude`) is stored in `~/.velodeck/config.json`
-- macOS Keychain service for sensitive connection fields: `com.zoubingwu.velodeck`
-- Encrypted schema-aware agent context cache: `~/.velodeck/schema-context/<connectionId>.json.enc` with AES-GCM key stored in macOS Keychain
+- Config file (non-sensitive settings and connection fields): `~/.basedeck/config.json`
+- Global agent provider preference (`codex` or `claude`) is stored in `~/.basedeck/config.json`
+- macOS Keychain service for sensitive connection fields: `com.zoubingwu.basedeck`
+- Encrypted schema-aware agent context cache: `~/.basedeck/schema-context/<connectionId>.json.enc` with AES-GCM key stored in macOS Keychain
 - Metadata schema index cache: in-memory per process (rebuilt after reconnect/restart)
-- Log file: `~/.velodeck/velodeck.log`
-- Codex managed project MCP config: `~/.velodeck/.codex/config.toml`
+- Log file: `~/.basedeck/basedeck.log`
+- Codex managed project MCP config: `~/.basedeck/.codex/config.toml`
 - Claude MCP config is injected at launch with `--mcp-config`
 
 ## Release Topology
 
-- Source repository: `zoubingwu/velodeck` (intended private source of truth)
-- Public artifact repository: `zoubingwu/velodeck-releases`
+- Source repository: `zoubingwu/basedeck` (intended private source of truth)
+- Public artifact repository: `zoubingwu/basedeck-releases`
 - Source release trigger: `.github/workflows/publish.yml` dispatches the public repo on `v*` tags by commit SHA
 - Public release build: companion repo workflow `.github/workflows/release.yml` checks out the source repo and publishes GitHub Releases
-- Stable updater URL: `VELODECK_RELEASE_BASE_URL` should resolve to the public repo `releases/latest/download` endpoint
+- Stable updater URL: `BASEDECK_RELEASE_BASE_URL` should resolve to the public repo `releases/latest/download` endpoint
 
 ## RPC and Events
 
@@ -48,7 +49,7 @@
 ## MCP Tool Surface
 
 - MCP transport endpoint: `src/bun/services/agent-mcp-service.ts` (`/mcp`)
-- Provider adapters may see provider-specific MCP names such as `mcp__<server>__<tool>`, but every normalized agent event outside `src/bun/services/agent-providers/` must use canonical VeloDeck tool names from `src/shared/contracts.ts` (`MCP_TOOL_NAMES`).
+- Provider adapters may see provider-specific MCP names such as `mcp__<server>__<tool>`, but every normalized agent event outside `src/bun/services/agent-providers/` must use canonical BaseDeck tool names from `src/shared/contracts.ts` (`MCP_TOOL_NAMES`).
 - Renderer/store/tests outside provider adapter coverage must never hardcode provider-specific MCP tool prefixes; use canonical names and shared helpers only.
 - Tools:
   - `get_connection_info`: active connection identity + capabilities + version
@@ -87,6 +88,7 @@
 - `src/mainview/stores/`: Zustand stores for app-shell and workspace state
 - `src/mainview/stores/workspace-store.ts`: persisted workspace layout plus session-scoped tabs, active routing, and AI/tool-call/chat state
 - `src/shared/`: shared contracts, RPC schema, and cross-runtime pure helpers between Bun and renderer
+- `src/shared/app-identity.ts`: single source of truth for app branding, config paths, env names, and MCP identity strings
 - `src/shared/rpc-schema.ts`: source of truth for the Electrobun RPC contract
 - `src/shared/coercion.ts`: shared unknown-to-record/string coercion helpers used by Bun and renderer
 - `src/shared/options.ts`: shared pure option-reading helpers for `Record<string, unknown>` payloads, including string/boolean reads

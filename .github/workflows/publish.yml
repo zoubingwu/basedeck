@@ -11,7 +11,7 @@ on:
         required: true
 
 env:
-  PUBLIC_RELEASE_REPOSITORY: ${{ vars.VELODECK_PUBLIC_RELEASE_REPOSITORY || 'zoubingwu/velodeck-releases' }}
+  PUBLIC_RELEASE_REPOSITORY: ${{ vars.BASEDECK_PUBLIC_RELEASE_REPOSITORY || 'zoubingwu/basedeck-releases' }}
 
 jobs:
   dispatch:
@@ -41,7 +41,7 @@ jobs:
           TARGET_REPOSITORY="${{ env.PUBLIC_RELEASE_REPOSITORY }}"
 
           if [ -z "${TARGET_REPOSITORY}" ]; then
-            echo "VELODECK_PUBLIC_RELEASE_REPOSITORY is empty"
+            echo "BASEDECK_PUBLIC_RELEASE_REPOSITORY is empty"
             exit 1
           fi
 
@@ -55,16 +55,16 @@ jobs:
 
       - name: Dispatch public release workflow
         env:
-          GH_TOKEN: ${{ secrets.VELODECK_PUBLIC_RELEASE_REPO_TOKEN }}
+          GH_TOKEN: ${{ secrets.BASEDECK_PUBLIC_RELEASE_REPO_TOKEN }}
         run: |
           if [ -z "${GH_TOKEN}" ]; then
-            echo "VELODECK_PUBLIC_RELEASE_REPO_TOKEN is not configured"
+            echo "BASEDECK_PUBLIC_RELEASE_REPO_TOKEN is not configured"
             exit 1
           fi
 
           DISPATCH_FILE="$(mktemp)"
           jq -n \
-            --arg event_type "velodeck-release" \
+            --arg event_type "basedeck-release" \
             --arg ref "${{ steps.release.outputs.ref }}" \
             --arg tag "${{ steps.release.outputs.tag }}" \
             --arg version "${{ steps.release.outputs.version }}" \
