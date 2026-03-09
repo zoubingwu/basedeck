@@ -516,11 +516,50 @@ img {
   font-weight: 800;
 }
 
-.plan-price {
+.plan-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.35rem;
+}
+
+.plan-title-row h3 {
   margin: 0;
+}
+
+.plan-price {
+  display: flex;
+  align-items: baseline;
+  gap: 0.7rem;
+  margin: 0;
+}
+
+.plan-price-current {
   font-size: 3rem;
   letter-spacing: -0.05em;
   line-height: 1;
+}
+
+.plan-price-original {
+  color: var(--muted);
+  font-size: 1.15rem;
+  font-weight: 700;
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+}
+
+.plan-price-note {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.16rem 0.5rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent-strong);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  text-transform: uppercase;
 }
 
 .plan-list {
@@ -875,7 +914,19 @@ img {
   }
 
   .plan-price {
+    gap: 0.5rem;
+  }
+
+  .plan-price-current {
     font-size: 2.35rem;
+  }
+
+  .plan-price-original {
+    font-size: 1rem;
+  }
+
+  .plan-price-note {
+    font-size: 0.68rem;
   }
 
   .plan-list {
@@ -957,7 +1008,15 @@ img {
   }
 
   .plan-price {
+    gap: 0.45rem;
+  }
+
+  .plan-price-current {
     font-size: 2.1rem;
+  }
+
+  .plan-price-original {
+    font-size: 0.95rem;
   }
 
   .btn {

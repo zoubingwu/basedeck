@@ -31,8 +31,18 @@ import {
         >
           <span class="plan-badge">{plan.badge}</span>
           <div>
-            <h3>{plan.name}</h3>
-            <p class="plan-price">{plan.price}</p>
+            <div class="plan-title-row">
+              <h3>{plan.name}</h3>
+              {plan.priceNote && <span class="plan-price-note">{plan.priceNote}</span>}
+            </div>
+            <div class="plan-price">
+              <span class="plan-price-current">{plan.price}</span>
+              {plan.originalPrice && (
+                <span class="plan-price-original" aria-label={`Original price ${plan.originalPrice}`}>
+                  {plan.originalPrice}
+                </span>
+              )}
+            </div>
           </div>
           <p class="plan-description">{plan.description}</p>
           <ul class="plan-list">

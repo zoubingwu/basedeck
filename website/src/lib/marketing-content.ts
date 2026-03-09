@@ -55,6 +55,8 @@ export const pricingPlans = [
   {
     name: "Community",
     price: "Free",
+    originalPrice: null,
+    priceNote: null,
     badge: "Start here",
     description:
       "Try the full workflow and see whether BaseDeck belongs in your daily stack.",
@@ -72,7 +74,9 @@ export const pricingPlans = [
   },
   {
     name: "Pro License",
-    price: "$59",
+    price: "$39",
+    originalPrice: "$59",
+    priceNote: "Early bird",
     badge: "One-time purchase",
     description:
       "Unlock the full workspace for daily use across multiple databases and projects.",
@@ -87,7 +91,7 @@ export const pricingPlans = [
     ctaExternal: false,
     ctaVariant: "primary" as const,
     helperText:
-      "Best for developers and data teams who want BaseDeck in daily rotation.",
+      "Early bird launch pricing for developers and data teams who want BaseDeck in daily rotation.",
   },
 ] as const;
 
