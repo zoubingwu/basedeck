@@ -1,6 +1,7 @@
 import { dirname } from "node:path";
 import Electrobun, {
   ApplicationMenu,
+  type ApplicationMenuItemConfig,
   BrowserWindow,
   Updater,
   Utils,
@@ -29,6 +30,7 @@ const MIN_WINDOW_HEIGHT = 560;
 const APP_MENU_ACTIONS = {
   openSettings: "app-menu:open-settings",
   checkForUpdates: "app-menu:check-for-updates",
+  openDevTools: "app-menu:open-devtools",
 } as const;
 
 type AppMenuAction = (typeof APP_MENU_ACTIONS)[keyof typeof APP_MENU_ACTIONS];
@@ -70,7 +72,8 @@ function parseAppMenuAction(payload: unknown): AppMenuAction | null {
 
   if (
     action === APP_MENU_ACTIONS.openSettings ||
-    action === APP_MENU_ACTIONS.checkForUpdates
+    action === APP_MENU_ACTIONS.checkForUpdates ||
+    action === APP_MENU_ACTIONS.openDevTools
   ) {
     return action;
   }
@@ -169,6 +172,15 @@ async function handleCheckForUpdatesMenuAction(): Promise<void> {
   }
 }
 
+function handleOpenDevToolsMenuAction(): void {
+  if (!mainWindow) {
+    logger.warn("open-devtools menu action ignored: main window is not ready");
+    return;
+  }
+
+  mainWindow.webview.openDevTools();
+}
+
 async function handleAppMenuAction(action: AppMenuAction): Promise<void> {
   switch (action) {
     case APP_MENU_ACTIONS.openSettings: {
@@ -179,11 +191,15 @@ async function handleAppMenuAction(action: AppMenuAction): Promise<void> {
       await handleCheckForUpdatesMenuAction();
       return;
     }
+    case APP_MENU_ACTIONS.openDevTools: {
+      handleOpenDevToolsMenuAction();
+      return;
+    }
   }
 }
 
-function installApplicationMenu() {
-  ApplicationMenu.setApplicationMenu([
+function installApplicationMenu(showDevTools: boolean) {
+  const menu: ApplicationMenuItemConfig[] = [
     {
       submenu: [
         { role: "about" },
@@ -224,7 +240,22 @@ function installApplicationMenu() {
         { role: "selectAll" },
       ],
     },
-  ]);
+  ];
+
+  if (showDevTools) {
+    menu.push({
+      label: "View",
+      submenu: [
+        {
+          label: "Open DevTools",
+          action: APP_MENU_ACTIONS.openDevTools,
+          accelerator: "Alt+Command+I",
+        },
+      ],
+    });
+  }
+
+  ApplicationMenu.setApplicationMenu(menu);
 
   if (appMenuListenerAttached) {
     return;
@@ -279,8 +310,7 @@ function persistMainWindowSettings() {
   });
 }
 
-async function getMainViewUrl(): Promise<string> {
-  const channel = await Updater.localInfo.channel();
+async function getMainViewUrl(channel: string): Promise<string> {
   if (channel === "dev") {
     try {
       await fetch(DEV_SERVER_URL, { method: "HEAD" });
@@ -301,10 +331,11 @@ async function createMainWindow(): Promise<void> {
   }
 
   const windowSettings = configService.getWindowSettings();
-  const url = await getMainViewUrl();
+  const channel = await Updater.localInfo.channel();
+  const url = await getMainViewUrl(channel);
 
   // app menu logic must put here https://github.com/blackboardsh/electrobun/issues/136
-  installApplicationMenu();
+  installApplicationMenu(channel === "dev");
 
   const frameX = normalizeCoordinate(
     windowSettings.x,
