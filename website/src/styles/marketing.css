@@ -58,6 +58,7 @@ body {
     var(--bg);
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
 }
 
 a {
@@ -311,6 +312,7 @@ img {
   display: grid;
   grid-template-columns: 220px minmax(0, 1fr);
   gap: 1rem;
+  min-width: 0;
 }
 
 .preview-sidebar,
@@ -358,10 +360,12 @@ img {
 .preview-main {
   display: grid;
   gap: 1rem;
+  min-width: 0;
 }
 
 .preview-panel {
   padding: 1rem 1.1rem;
+  min-width: 0;
 }
 
 .preview-heading {
@@ -385,6 +389,7 @@ img {
   font-family: "SF Mono", "Cascadia Code", Consolas, monospace;
   font-size: 0.88rem;
   line-height: 1.65;
+  max-width: 100%;
 }
 
 .code-keyword {
@@ -635,14 +640,260 @@ img {
 }
 
 @media (max-width: 720px) {
-  .site-header-inner,
-  .site-footer-inner {
-    flex-direction: column;
-    align-items: flex-start;
+  .container {
+    width: min(var(--max-width), calc(100vw - 1.25rem));
+  }
+
+  .page-main {
+    padding: 0.5rem 0 3.25rem;
+  }
+
+  .section {
+    padding: 2.25rem 0;
+  }
+
+  .section-tight {
+    padding-top: 3rem;
+  }
+
+  .site-header-inner {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.9rem 0 1rem;
   }
 
   .site-nav {
-    flex-wrap: wrap;
+    width: auto;
+    display: flex;
+    flex: 0 0 auto;
+    gap: 0.4rem;
+  }
+
+  .nav-link {
+    min-height: 2.1rem;
+    padding: 0 0.72rem;
+    background: transparent;
+    border: 1px solid var(--border);
+    font-size: 0.84rem;
+    font-weight: 700;
+  }
+
+  .site-brand {
+    gap: 0.55rem;
+    min-width: 0;
+  }
+
+  .site-brand-logo {
+    width: 1.4rem;
+    height: 1.4rem;
+  }
+
+  .site-brand-name {
+    font-size: 0.94rem;
+  }
+
+  .site-footer-inner {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.9rem;
+  }
+
+  .hero,
+  .cta-panel,
+  .pricing-hero {
+    text-align: left;
+  }
+
+  .hero h1 {
+    max-width: 9.6ch;
+    margin: 0 0 1rem;
+    font-size: clamp(2.3rem, 11.8vw, 3.6rem);
+    line-height: 1.02;
+  }
+
+  .hero-lead {
+    max-width: 34rem;
+    margin-left: 0;
+    margin-right: 0;
+    font-size: 1rem;
+  }
+
+  .hero-support {
+    max-width: 30rem;
+    margin-top: 1rem;
+    font-size: 0.9rem;
+  }
+
+  .eyebrow,
+  .kicker {
+    margin-bottom: 0.85rem;
+    padding: 0.4rem 0.7rem;
+    font-size: 0.76rem;
+  }
+
+  .hero-actions,
+  .pill-row {
+    justify-content: flex-start;
+  }
+
+  .hero-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+    gap: 0.75rem;
+    margin-top: 1.5rem;
+  }
+
+  .hero-actions .btn {
+    width: 100%;
+    min-height: 3.15rem;
+  }
+
+  .pill-row {
+    gap: 0.5rem;
+    margin-top: 1.15rem;
+  }
+
+  .pill {
+    padding: 0.42rem 0.68rem;
+    font-size: 0.8rem;
+  }
+
+  .preview-shell {
+    padding: 0.85rem;
+    border-radius: 1.2rem;
+    box-shadow: 0 18px 40px rgba(58, 34, 18, 0.1);
+    overflow: hidden;
+  }
+
+  .preview-toolbar {
+    padding-bottom: 0.8rem;
+  }
+
+  .preview-grid {
+    gap: 0.8rem;
+  }
+
+  .preview-sidebar {
+    order: 0;
+    display: flex;
+    gap: 0.55rem;
+    padding: 0;
+    overflow-x: auto;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    scrollbar-width: none;
+  }
+
+  .preview-sidebar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .preview-label {
+    display: none;
+  }
+
+  .preview-node {
+    flex: 0 0 auto;
+    padding: 0.62rem 0.78rem;
+    font-size: 0.84rem;
+    white-space: nowrap;
+  }
+
+  .preview-main,
+  .feature-grid,
+  .proof-grid,
+  .plan-grid,
+  .faq-grid {
+    gap: 0.8rem;
+  }
+
+  .preview-panel,
+  .feature-card,
+  .proof-card,
+  .plan-card,
+  .cta-panel,
+  .faq-item {
+    border-radius: 1rem;
+  }
+
+  .preview-panel,
+  .feature-card,
+  .proof-card {
+    padding: 1rem;
+  }
+
+  .preview-copy {
+    font-size: 0.95rem;
+    line-height: 1.5;
+  }
+
+  .code-sample {
+    display: block;
+    font-size: 0.74rem;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+  }
+
+  .section-header {
+    margin-bottom: 1.15rem;
+  }
+
+  .section-header h2,
+  .faq-header h2,
+  .cta-panel h2,
+  .pricing-hero h1 {
+    font-size: clamp(1.8rem, 9vw, 2.5rem);
+    line-height: 1.03;
+  }
+
+  .section-header p,
+  .faq-header p,
+  .cta-panel p,
+  .comparison-intro {
+    font-size: 0.96rem;
+  }
+
+  .token-list {
+    gap: 0.45rem;
+    margin-top: 0.8rem;
+  }
+
+  .token {
+    padding: 0.38rem 0.6rem;
+    font-size: 0.78rem;
+  }
+
+  .plan-card {
+    gap: 0.85rem;
+    padding: 1.2rem;
+  }
+
+  .plan-price {
+    font-size: 2.35rem;
+  }
+
+  .plan-list {
+    gap: 0.6rem;
+  }
+
+  .faq-header {
+    margin-bottom: 1rem;
+  }
+
+  .faq-question {
+    padding: 1rem;
+    font-size: 0.96rem;
+  }
+
+  .faq-answer {
+    padding: 0 1rem 1rem;
+    font-size: 0.94rem;
   }
 
   .comparison-row {
@@ -654,20 +905,62 @@ img {
     display: none;
   }
 
-  .hero-actions,
-  .pill-row {
-    justify-content: flex-start;
-  }
-
-  .hero,
-  .cta-panel {
-    text-align: left;
-  }
-
   .hero h1,
   .hero-lead,
   .hero-support {
     margin-left: 0;
     margin-right: 0;
+  }
+}
+
+@media (max-width: 480px) {
+  .container {
+    width: min(var(--max-width), calc(100vw - 1rem));
+  }
+
+  .site-header-inner {
+    gap: 0.55rem;
+    padding: 0.8rem 0 0.9rem;
+  }
+
+  .site-brand-name {
+    font-size: 0.9rem;
+  }
+
+  .site-brand-logo {
+    width: 1.2rem;
+    height: 1.2rem;
+    border-radius: 0.36rem;
+  }
+
+  .nav-link {
+    min-height: 1.95rem;
+    padding: 0 0.62rem;
+    font-size: 0.78rem;
+  }
+
+  .hero h1 {
+    max-width: 8.6ch;
+    font-size: clamp(1.95rem, 11.2vw, 2.7rem);
+  }
+
+  .preview-shell {
+    padding: 0.68rem;
+  }
+
+  .preview-panel,
+  .feature-card,
+  .proof-card,
+  .plan-card,
+  .cta-panel {
+    padding: 0.92rem;
+  }
+
+  .plan-price {
+    font-size: 2.1rem;
+  }
+
+  .btn {
+    font-size: 0.92rem;
   }
 }
