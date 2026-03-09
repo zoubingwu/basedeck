@@ -1,0 +1,247 @@
+---
+import { Image } from 'astro:assets';
+import appIcon from '../assets/icon.png';
+---
+
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<link rel="icon" href="/favicon.ico" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<meta name="generator" content={Astro.generator} />
+		<title>BaseDeck — The AI-Native Database Client</title>
+
+		<style>
+			:root {
+				--bg: #FAFAFA;
+				--fg: #111111;
+				--primary: #000000;
+				--secondary: #666666;
+				--border: #EAEAEA;
+				--accent: #2563EB;
+			}
+
+			@media (prefers-color-scheme: dark) {
+				:root {
+					--bg: #0A0A0A;
+					--fg: #EDEDED;
+					--primary: #FFFFFF;
+					--secondary: #A0A0A0;
+					--border: #222222;
+					--accent: #3B82F6;
+				}
+			}
+
+			* {
+				box-sizing: border-box;
+				margin: 0;
+				padding: 0;
+			}
+
+			body {
+				font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+				background-color: var(--bg);
+				color: var(--fg);
+				line-height: 1.6;
+				-webkit-font-smoothing: antialiased;
+			}
+
+			.container {
+				max-width: 1000px;
+				margin: 0 auto;
+				padding: 0 2rem;
+			}
+
+			header {
+				padding: 3rem 0;
+				display: flex;
+				justify-content: space-between;
+				align-items: center;
+			}
+
+			.logo {
+				display: flex;
+				align-items: center;
+				gap: 0.75rem;
+				font-size: 1.25rem;
+				font-weight: 700;
+				letter-spacing: -0.02em;
+			}
+
+			.logo img {
+				display: block;
+				width: 32px;
+				height: 32px;
+			}
+
+			.hero {
+				padding: 6rem 0;
+				text-align: center;
+			}
+
+			.app-icon-hero {
+				display: block;
+				width: 128px;
+				height: 128px;
+				margin: 0 auto 2rem;
+				transition: transform 0.3s ease;
+			}
+
+			.app-icon-hero:hover {
+				transform: translateY(-4px);
+			}
+
+			h1 {
+				font-size: clamp(3rem, 7vw, 5.5rem);
+				font-weight: 800;
+				letter-spacing: -0.04em;
+				line-height: 1.05;
+				margin-bottom: 1.5rem;
+			}
+
+			.hero p {
+				font-size: 1.25rem;
+				color: var(--secondary);
+				max-width: 640px;
+				margin: 0 auto 3rem;
+				line-height: 1.5;
+			}
+
+			.cta-group {
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				gap: 1rem;
+			}
+
+			.btn {
+				display: inline-flex;
+				align-items: center;
+				justify-content: center;
+				padding: 0.875rem 2rem;
+				font-size: 1.05rem;
+				font-weight: 500;
+				border-radius: 99px;
+				text-decoration: none;
+				transition: all 0.2s ease;
+			}
+
+			.btn-primary {
+				background-color: var(--primary);
+				color: var(--bg);
+				box-shadow: 0 4px 14px 0 rgba(0,0,0,0.1);
+			}
+
+			.btn-primary:hover {
+				opacity: 0.9;
+				transform: translateY(-2px);
+				box-shadow: 0 6px 20px rgba(0,0,0,0.15);
+			}
+
+			.price-hint {
+				font-size: 0.875rem;
+				color: var(--secondary);
+			}
+
+			.features {
+				padding: 6rem 0;
+				border-top: 1px solid var(--border);
+				display: grid;
+				grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+				gap: 4rem;
+			}
+
+			.feature-card h3 {
+				font-size: 1.25rem;
+				margin-bottom: 0.75rem;
+				font-weight: 600;
+				letter-spacing: -0.01em;
+			}
+
+			.feature-card p {
+				color: var(--secondary);
+				font-size: 1rem;
+				line-height: 1.6;
+			}
+
+			.value-prop {
+				text-align: center;
+				padding: 6rem 0;
+			}
+
+			.value-prop h2 {
+				font-size: 2.5rem;
+				font-weight: 700;
+				letter-spacing: -0.03em;
+				margin-bottom: 1rem;
+			}
+
+			.value-prop p {
+				color: var(--secondary);
+				font-size: 1.125rem;
+				max-width: 600px;
+				margin: 0 auto;
+			}
+
+			footer {
+				padding: 4rem 0;
+				border-top: 1px solid var(--border);
+				text-align: center;
+				color: var(--secondary);
+				font-size: 0.875rem;
+				display: flex;
+				justify-content: space-between;
+				align-items: center;
+			}
+		</style>
+	</head>
+	<body>
+		<div class="container">
+			<header>
+				<div class="logo">
+					BaseDeck
+				</div>
+				<nav>
+				</nav>
+			</header>
+
+			<main>
+				<section class="hero">
+					<Image src={appIcon} alt="BaseDeck Icon" class="app-icon-hero" width={256} height={256} format="webp" />
+					<h1>The "Cursor" for<br/>Databases.</h1>
+					<p>An outrageously fast database client that doesn't just auto-complete—it genuinely understands your schema, powered by native AI agents.</p>
+					<div class="cta-group">
+						<a href="#download" class="btn btn-primary">Get BaseDeck for macOS</a>
+						<span class="price-hint">$49 one-time purchase. No subscriptions.</span>
+					</div>
+				</section>
+
+				<section class="features">
+					<div class="feature-card">
+						<h3>Schema-Aware AI (MCP)</h3>
+						<p>Say goodbye to writing boilerplate SQL. The built-in agent connects via Model Context Protocol, instantly analyzing indices, tables, and relationships to write complex queries <em>that actually work.</em></p>
+					</div>
+					<div class="feature-card">
+						<h3>Breathtakingly Fast</h3>
+						<p>Built purely on Bun and Electrobun. Start up in milliseconds, consume ultra-low memory, and breeze through millions of rows without a JVM GC pause in sight.</p>
+					</div>
+					<div class="feature-card">
+						<h3>Fort Knox Security</h3>
+						<p>Local-first. Your database credentials never leave your machine and are hardware-encrypted within macOS Keychain. Bring your own Claude or Codex API key.</p>
+					</div>
+				</section>
+
+				<section class="value-prop">
+					<h2>Why pay when DBeaver is free?</h2>
+					<p>Because your time is money. BaseDeck replaces 30 minutes of cross-referencing tables and debugging JOINs with a 3-second natural language command. Once you experience an AI that truly sees your database context natively, going back to a dumb client feels broken.</p>
+				</section>
+			</main>
+
+			<footer>
+				<p>&copy; {new Date().getFullYear()} BaseDeck.</p>
+				<p>Engineered for speed.</p>
+			</footer>
+		</div>
+	</body>
+</html>
