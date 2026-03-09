@@ -98,6 +98,7 @@
 - `src/shared/string-utils.ts`: shared pure string helpers safe across Bun and renderer
 - `native/keychain-macos/`: Node-API macOS Keychain addon and build scripts
 - `native/auth-prompt-macos/`: standalone macOS biometric auth helper executable and build scripts
+- `scripts/`: local developer utility scripts, including disposable database bootstrap helpers
 - `website/`: Astro marketing website used for the public landing and pricing pages
 - `website/src/layouts/MarketingLayout.astro`: shared marketing shell with global nav and footer
 - `website/src/lib/marketing-content.ts`: shared landing-page, pricing, and FAQ copy data
