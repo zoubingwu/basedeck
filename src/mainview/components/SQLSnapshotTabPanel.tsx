@@ -10,6 +10,7 @@ import { useMemo } from "react";
 import { format as formatSQL } from "sql-formatter";
 import DataTable from "@/components/DataTable";
 import { sqlToolCallStatusTextClasses } from "@/components/sql-tool-call-status";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import type { AgentSQLToolCall } from "@/stores/workspace-store";
 
@@ -129,18 +130,20 @@ export function SQLSnapshotTabPanel({
     >
       <div
         data-testid="sql-snapshot-tab-panel-header"
-        className="border-b border-border/60"
+        className="flex max-h-[50%] shrink-0 flex-col overflow-hidden border-b border-border/60"
       >
         <div className="flex items-center gap-2 border-b border-border/60 px-3 py-2 text-xs font-medium text-muted-foreground">
           <DatabaseZapIcon className="size-3.5" />
           {toolCall.description || "Executed SQL"}
         </div>
-        <pre
+        <ScrollArea
           data-testid="sql-snapshot-tab-panel-sql"
-          className="force-select-text overflow-auto bg-muted/[0.2] px-3 py-3 font-mono text-[12px] leading-5 whitespace-pre-wrap break-words text-foreground"
+          className="min-h-0 flex-1 bg-muted/[0.2]"
         >
-          {formattedSQL}
-        </pre>
+          <pre className="force-select-text min-w-full px-3 py-3 font-mono text-[12px] leading-5 whitespace-pre-wrap break-words text-foreground">
+            {formattedSQL}
+          </pre>
+        </ScrollArea>
       </div>
 
       <div
