@@ -1,9 +1,10 @@
-import type { ExplorerNode } from "@shared/contracts";
+import type { ConnectorKind, ExplorerNode } from "@shared/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { useMemoizedFn } from "ahooks";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useImmer } from "use-immer";
 import { api } from "@/bridge";
+import { shouldAutoExpandRootExplorerNode } from "@/lib/explorer-default-expansion";
 import type { ExplorerTreeNode } from "@/lib/explorer-tree";
 
 const ROOT_PARENT_KEY = "__root__";
@@ -60,11 +61,13 @@ function toTreeNodes(
 type UseExplorerStateInput = {
   appendActivityLog: (log: string) => void;
   connectionId?: string;
+  connectionKind?: ConnectorKind | null;
 };
 
 export function useExplorerState({
   appendActivityLog,
   connectionId,
+  connectionKind,
 }: UseExplorerStateInput) {
   const [childrenByParent, setChildrenByParent] = useImmer<
     Record<string, ExplorerNode[]>
@@ -140,11 +143,14 @@ export function useExplorerState({
     loadedParentRef.current.add(ROOT_PARENT_KEY);
 
     for (const node of normalizedRootNodes) {
-      if (node.expandable) {
+      if (
+        node.expandable &&
+        shouldAutoExpandRootExplorerNode(connectionKind, node.nodeId)
+      ) {
         void loadChildren(node.nodeId);
       }
     }
-  }, [loadChildren, rootNodeIdsKey, setChildrenByParent]);
+  }, [connectionKind, loadChildren, rootNodeIdsKey, setChildrenByParent]);
 
   const rootTreeNodes = useMemo(
     () => toTreeNodes(ROOT_PARENT_KEY, childrenByParent, loadingParents),

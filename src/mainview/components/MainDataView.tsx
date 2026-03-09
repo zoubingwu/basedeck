@@ -73,6 +73,7 @@ const MainDataView = () => {
     useExplorerState({
       appendActivityLog,
       connectionId: connectionProfile?.id,
+      connectionKind: connectionProfile?.kind,
     });
   const explorerMarkdown = useMemo(
     () =>
@@ -188,6 +189,7 @@ const MainDataView = () => {
             maxSize={DEFAULT_DB_TREE_WIDTH * 2}
           >
             <DatabaseTree
+              connectionKind={connectionProfile?.kind}
               rootNodes={rootTreeNodes}
               isLoading={isLoadingRootNodes && rootTreeNodes.length === 0}
               loadError={loadError}
