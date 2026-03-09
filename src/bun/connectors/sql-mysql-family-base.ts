@@ -17,6 +17,7 @@ import type {
   SQLConnector,
   SQLExecutionOptions,
 } from "../services/connector-types";
+import { logger } from "../services/logger-service";
 import {
   buildEntityNodeId,
   buildNamespaceNodeId,
@@ -243,6 +244,47 @@ export class SQLMySQLFamilyBaseConnector implements SQLConnector {
     }
   }
 
+  private stringifyParams(values?: unknown[]): string {
+    if (!values?.length) {
+      return "[]";
+    }
+
+    return JSON.stringify(
+      values.map((value) => {
+        if (value instanceof Date) {
+          return value.toISOString();
+        }
+        if (Buffer.isBuffer(value)) {
+          return `Buffer(${value.length})`;
+        }
+        return value;
+      }),
+    );
+  }
+
+  private async queryRows(
+    conn: Connection,
+    sql: string,
+    values: unknown[] | undefined,
+    context: string,
+  ): Promise<RowDataPacket[]> {
+    try {
+      // Use text protocol queries here. Some MySQL-family servers reject
+      // prepared-statement execution for paginated reads like LIMIT/OFFSET.
+      const [rows] = values?.length
+        ? await conn.query<RowDataPacket[]>(sql, values)
+        : await conn.query<RowDataPacket[]>(sql);
+      return rows;
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.stack || error.message : String(error);
+      logger.error(
+        `[${this.engineKind}] ${context} failed sql=${JSON.stringify(sql)} params=${this.stringifyParams(values)} error=${message}`,
+      );
+      throw error;
+    }
+  }
+
   private async executeSQLWithDetails(
     details: MySQLFamilyConnectionConfig,
     query: string,
@@ -311,9 +353,11 @@ export class SQLMySQLFamilyBaseConnector implements SQLConnector {
     }
 
     return this.withConnection(details, async (conn) => {
-      const [rows] = await conn.execute<RowDataPacket[]>(
+      const rows = await this.queryRows(
+        conn,
         "SELECT TABLE_NAME, TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? ORDER BY TABLE_NAME ASC;",
         [targetNamespace],
+        `listTables namespace=${targetNamespace}`,
       );
 
       return rows
@@ -365,15 +409,20 @@ export class SQLMySQLFamilyBaseConnector implements SQLConnector {
       normalizeLimitOffset(input.limit, input.offset, 100);
 
     return this.withConnection(details, async (conn) => {
-      const [rows] = await conn.execute<RowDataPacket[]>(
+      const rows = await this.queryRows(
+        conn,
         `SELECT * FROM ${qNamespace}.${qTable} LIMIT ? OFFSET ?;`,
         [sanitizedLimit, sanitizedOffset],
+        `readEntity rows namespace=${targetNamespace} table=${input.tableName} limit=${sanitizedLimit} offset=${sanitizedOffset}`,
       );
 
       const normalizedRows = rows.map((row) => normalizeRow(row));
 
-      const [countRows] = await conn.execute<RowDataPacket[]>(
+      const countRows = await this.queryRows(
+        conn,
         `SELECT COUNT(*) AS total FROM ${qNamespace}.${qTable};`,
+        undefined,
+        `readEntity count namespace=${targetNamespace} table=${input.tableName}`,
       );
 
       const totalRaw = countRows[0]?.total;
@@ -401,7 +450,8 @@ export class SQLMySQLFamilyBaseConnector implements SQLConnector {
     }
 
     return this.withConnection(details, async (conn) => {
-      const [rows] = await conn.execute<RowDataPacket[]>(
+      const rows = await this.queryRows(
+        conn,
         `
         SELECT
           COLUMN_NAME AS column_name,
@@ -417,6 +467,7 @@ export class SQLMySQLFamilyBaseConnector implements SQLConnector {
         ORDER BY ORDINAL_POSITION;
       `,
         [targetNamespace, tableName],
+        `getTableSchema namespace=${targetNamespace} table=${tableName}`,
       );
 
       if (!rows.length) {
@@ -454,9 +505,11 @@ export class SQLMySQLFamilyBaseConnector implements SQLConnector {
     tableName: string,
   ): Promise<boolean> {
     return this.withConnection(details, async (conn) => {
-      const [rows] = await conn.execute<RowDataPacket[]>(
+      const rows = await this.queryRows(
+        conn,
         "SELECT 1 AS found FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? LIMIT 1;",
         [namespaceName, tableName],
+        `checkTableExists namespace=${namespaceName} table=${tableName}`,
       );
       return rows.length > 0;
     });
