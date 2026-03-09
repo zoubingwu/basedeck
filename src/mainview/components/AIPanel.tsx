@@ -177,7 +177,7 @@ function renderMarkdownMessage(message: WorkspaceChatMessage) {
     case "user":
       return (
         <div
-          className={`${baseClasses} select-text! whitespace-pre-wrap text-right`}
+          className={`${baseClasses} select-text! whitespace-pre-wrap border border-border/70 bg-[color-mix(in_srgb,var(--primary)_10%,var(--background))] px-3 py-2.5 text-foreground`}
         >
           {message.content}
         </div>
@@ -185,7 +185,7 @@ function renderMarkdownMessage(message: WorkspaceChatMessage) {
     case "assistant":
       return (
         <div
-          className={`${baseClasses} markdown-body rounded text-sm select-text`}
+          className={`${baseClasses} markdown-body rounded text-sm force-select-text`}
         >
           <ReactMarkdown remarkPlugins={[remarkGfm]}>
             {message.content}
