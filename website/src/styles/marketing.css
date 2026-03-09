@@ -92,7 +92,7 @@ img {
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding: 1.25rem 0;
+  padding: 1rem 0;
 }
 
 .site-brand {
@@ -100,6 +100,13 @@ img {
   align-items: center;
   gap: 0.8rem;
   text-decoration: none;
+}
+
+.site-brand-logo {
+  display: block;
+  height: 2.6rem;
+  width: auto;
+  flex: none;
 }
 
 .site-brand:hover .site-brand-name {
@@ -725,8 +732,8 @@ img {
   }
 
   .site-brand-logo {
-    width: 1.4rem;
     height: 1.4rem;
+    width: auto;
   }
 
   .site-brand-name {
@@ -979,9 +986,8 @@ img {
   }
 
   .site-brand-logo {
-    width: 1.2rem;
     height: 1.2rem;
-    border-radius: 0.36rem;
+    width: auto;
   }
 
   .nav-link {
