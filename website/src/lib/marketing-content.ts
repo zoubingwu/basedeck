@@ -13,33 +13,33 @@ export const supportedDatabases = [
 
 export const landingFeatures = [
   {
-    title: "Schema-aware by design",
-    body: "BaseDeck brings live schema context, explorer state, and cached metadata into the AI workflow so Codex or Claude can reason about your database without prompt copy-paste.",
+    title: "Real schema context",
+    body: "AI sees your schema and workspace context, so you spend less time pasting setup.",
   },
   {
-    title: "One focused desktop flow",
-    body: "Browse tables, inspect rows, ask questions, and draft SQL in the same workspace instead of juggling a database tool, a browser tab, and a terminal window.",
+    title: "One focused flow",
+    body: "Browse data, ask questions, and draft SQL in one desktop workspace.",
   },
   {
-    title: "Boundaries stay explicit",
-    body: "AI helps with exploration and query work, but BaseDeck is built around controlled execution so the workflow stays fast without becoming reckless.",
+    title: "Clear boundaries",
+    body: "Fast AI assistance, with explicit control over what gets executed.",
   },
 ] as const;
 
 export const landingProofs = [
   {
-    title: "Connect to the systems you already run",
-    body: "Work across operational databases and analytics backends from one desktop app.",
+    title: "Databases",
+    body: "MySQL, PostgreSQL, BigQuery, SQLite, TiDB, and Cloudflare D1.",
     items: supportedDatabases,
   },
   {
-    title: "Bring the agent you already trust",
-    body: "Use Codex CLI or Claude Code with the same schema-aware workflow instead of learning a separate hosted assistant.",
+    title: "Agents",
+    body: "Works with local Codex CLI and Claude Code setups.",
     items: ["Codex CLI", "Claude Code"],
   },
   {
-    title: "Local-first handling",
-    body: "BaseDeck runs as a desktop workspace. Saved credentials and schema context stay local, with encrypted persistence on macOS.",
+    title: "Local-first",
+    body: "Desktop workspace, local credentials, encrypted macOS storage.",
     items: [
       "Desktop workspace",
       "Local credentials",

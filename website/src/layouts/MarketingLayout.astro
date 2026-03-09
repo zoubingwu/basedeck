@@ -1,5 +1,5 @@
 ---
-import { downloadUrl, siteName } from "../lib/marketing-content";
+import { siteName } from "../lib/marketing-content";
 import "../styles/marketing.css";
 
 interface Props {
@@ -41,15 +41,6 @@ const currentYear = new Date().getFullYear();
               class:list={["nav-link", activePage === "pricing" && "active"]}
             >
               Pricing
-            </a>
-            <a
-              href={downloadUrl}
-              class="btn btn-secondary"
-              target="_blank"
-              rel="noreferrer"
-              data-testid="marketing-download-link"
-            >
-              Download
             </a>
           </nav>
         </div>
