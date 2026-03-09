@@ -103,6 +103,7 @@
 - `website/src/lib/marketing-content.ts`: shared landing-page, pricing, and FAQ copy data
 - `website/src/styles/marketing.css`: shared marketing-site styles
 - `website/src/pages/index.astro`: public landing page
+- `website/src/pages/download.astro`: download relay page that forwards visitors to the latest packaged release asset
 - `website/src/pages/pricing.astro`: pricing page with FAQ
 
 ## Frontend Testing Convention

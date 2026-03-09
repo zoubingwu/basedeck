@@ -1,0 +1,45 @@
+---
+import MarketingLayout from "../layouts/MarketingLayout.astro";
+import {
+  directDownloadUrl,
+  releaseAssetName,
+  releasePageUrl,
+} from "../lib/marketing-content";
+---
+
+<MarketingLayout
+  title="Downloading BaseDeck"
+  description="Redirecting to the latest BaseDeck macOS download."
+  activePage="home"
+>
+  <section class="section section-tight hero" data-testid="download-page">
+    <p class="eyebrow">Download</p>
+    <h1>Your download is starting.</h1>
+    <p class="hero-lead">
+      If the installer does not start automatically, use the direct link below
+      or open the release page.
+    </p>
+    <div class="hero-actions" data-testid="download-actions">
+      <a
+        href={directDownloadUrl}
+        class="btn btn-primary"
+        data-testid="download-direct-link"
+      >
+        Download {releaseAssetName}
+      </a>
+      <a
+        href={releasePageUrl}
+        class="btn btn-secondary"
+        target="_blank"
+        rel="noreferrer"
+        data-testid="download-release-link"
+      >
+        Open release page
+      </a>
+    </div>
+  </section>
+
+  <script is:inline define:vars={{ directDownloadUrl }}>
+    window.location.replace(directDownloadUrl);
+  </script>
+</MarketingLayout>
