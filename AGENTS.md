@@ -5,6 +5,7 @@
 - Desktop shell: Electrobun (`src/bun/index.ts`)
 - Backend services: Bun + TypeScript with manifest-driven connector gateway and agent provider adapters (`src/bun/services`)
 - Frontend: React + Vite (`src/mainview`)
+- Marketing website: Astro static site (`website/`)
 - Frontend UI state: Zustand app-shell/workspace stores (`src/mainview/stores`)
 - Shared app identity: `src/shared/app-identity.ts`
 - Shared contracts: `src/shared/contracts.ts`
@@ -97,6 +98,12 @@
 - `src/shared/string-utils.ts`: shared pure string helpers safe across Bun and renderer
 - `native/keychain-macos/`: Node-API macOS Keychain addon and build scripts
 - `native/auth-prompt-macos/`: standalone macOS biometric auth helper executable and build scripts
+- `website/`: Astro marketing website used for the public landing and pricing pages
+- `website/src/layouts/MarketingLayout.astro`: shared marketing shell with global nav and footer
+- `website/src/lib/marketing-content.ts`: shared landing-page, pricing, and FAQ copy data
+- `website/src/styles/marketing.css`: shared marketing-site styles
+- `website/src/pages/index.astro`: public landing page
+- `website/src/pages/pricing.astro`: pricing page with FAQ
 
 ## Frontend Testing Convention
 

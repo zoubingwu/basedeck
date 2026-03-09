@@ -1,0 +1,72 @@
+---
+import { downloadUrl, siteName } from "../lib/marketing-content";
+import "../styles/marketing.css";
+
+interface Props {
+  title: string;
+  description: string;
+  activePage: "home" | "pricing";
+}
+
+const { title, description, activePage } = Astro.props;
+const currentYear = new Date().getFullYear();
+---
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+  </head>
+  <body>
+    <div class="page" data-testid="marketing-page">
+      <header class="site-header" data-testid="marketing-header">
+        <div class="container site-header-inner">
+          <a href="/" class="site-brand" data-testid="marketing-brand">
+            <span class="site-brand-mark" aria-hidden="true"></span>
+            <span class="site-brand-name">{siteName}</span>
+          </a>
+
+          <nav class="site-nav" data-testid="marketing-nav">
+            <a
+              href="/"
+              class:list={["nav-link", activePage === "home" && "active"]}
+            >
+              Home
+            </a>
+            <a
+              href="/pricing"
+              class:list={["nav-link", activePage === "pricing" && "active"]}
+            >
+              Pricing
+            </a>
+            <a
+              href={downloadUrl}
+              class="btn btn-secondary"
+              target="_blank"
+              rel="noreferrer"
+              data-testid="marketing-download-link"
+            >
+              Download
+            </a>
+          </nav>
+        </div>
+      </header>
+
+      <main class="page-main">
+        <div class="container" data-testid="marketing-content">
+          <slot />
+        </div>
+      </main>
+
+      <footer class="site-footer" data-testid="marketing-footer">
+        <div class="container site-footer-inner">
+          <div>&copy; {currentYear} {siteName}.</div>
+          <div>Desktop database management with schema-aware AI workflows.</div>
+        </div>
+      </footer>
+    </div>
+  </body>
+</html>

@@ -1,494 +1,156 @@
 ---
-const downloadUrl = 'https://github.com/zoubingwu/basedeck-releases/releases';
-const currentYear = new Date().getFullYear();
+import MarketingLayout from "../layouts/MarketingLayout.astro";
+import {
+  downloadUrl,
+  landingFeatures,
+  landingProofs,
+  supportedDatabases,
+} from "../lib/marketing-content";
 ---
 
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BaseDeck — AI Database Client</title>
-  <style>
-    :root {
-      --bg: #ffffff;
-      --surface: #fafafa;
-      --fg: #111111;
-      --muted: #888888;
-      --border: #eaeaea;
-      --accent: #000000;
-      --shadow: 0 12px 48px rgba(0, 0, 0, 0.05);
-      --radius: 12px;
-    }
+<MarketingLayout
+  title="BaseDeck — Database Management on Your Desktop. With AI."
+  description="BaseDeck is a secure desktop workspace for database management, with schema-aware Codex and Claude agents for MySQL, PostgreSQL, BigQuery, and more."
+  activePage="home"
+>
+  <section class="section section-tight hero" data-testid="landing-hero">
+    <p class="eyebrow">Schema-aware AI for database work</p>
+    <h1>Database Management on Your Desktop. With AI.</h1>
+    <p class="hero-lead">
+      A secure desktop workspace for MySQL, PostgreSQL, BigQuery, and more,
+      with schema-aware Codex and Claude agents that understand context and
+      respect boundaries.
+    </p>
+    <div class="hero-actions" data-testid="landing-hero-actions">
+      <a
+        href={downloadUrl}
+        class="btn btn-primary"
+        target="_blank"
+        rel="noreferrer"
+        data-testid="landing-download-button"
+      >
+        Download for macOS
+      </a>
+    </div>
 
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #000000;
-        --surface: #0a0a0a;
-        --fg: #ffffff;
-        --muted: #888888;
-        --border: #222222;
-        --accent: #ffffff;
-        --shadow: 0 12px 48px rgba(255, 255, 255, 0.02);
-      }
-    }
+    <p class="hero-support">
+      Other platforms coming soon. Bring your own Codex CLI or Claude Code setup.
+    </p>
+  </section>
 
-    * {
-      margin: 0;
-      padding: 0;
-      box-sizing: border-box;
-    }
-
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", sans-serif;
-      background-color: var(--bg);
-      color: var(--fg);
-      line-height: 1.6;
-      -webkit-font-smoothing: antialiased;
-      overflow-x: hidden;
-    }
-
-    .container {
-      max-width: 1080px;
-      margin: 0 auto;
-      padding: 0 2rem;
-    }
-
-    header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 2rem 0;
-    }
-
-    .logo {
-      font-weight: 600;
-      font-size: 1.125rem;
-      letter-spacing: -0.02em;
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-    }
-
-    .logo-mark {
-      width: 16px;
-      height: 16px;
-      background: var(--fg);
-      border-radius: 4px;
-    }
-
-    .header-right {
-      display: flex;
-      align-items: center;
-      gap: 1.5rem;
-      font-size: 0.875rem;
-      font-weight: 500;
-    }
-
-    .header-right a {
-      color: var(--muted);
-      text-decoration: none;
-      transition: color 0.2s;
-    }
-
-    .header-right a:hover {
-      color: var(--fg);
-    }
-
-    .hero {
-      text-align: center;
-      padding: 6rem 0 4rem;
-      max-width: 800px;
-      margin: 0 auto;
-    }
-
-    h1 {
-      font-size: clamp(2.5rem, 6vw, 4.2rem);
-      font-weight: 700;
-      letter-spacing: -0.04em;
-      line-height: 1.05;
-      margin-bottom: 1.5rem;
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", sans-serif;
-    }
-
-    .hero p {
-      font-size: 1.25rem;
-      color: var(--muted);
-      margin-bottom: 2.5rem;
-    }
-
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      padding: 0.75rem 1.5rem;
-      font-size: 0.9375rem;
-      font-weight: 500;
-      border-radius: 6px;
-      text-decoration: none;
-      transition: all 0.2s ease;
-      cursor: pointer;
-    }
-
-    .btn-primary {
-      background: var(--fg);
-      color: var(--bg);
-      border: 1px solid var(--fg);
-    }
-
-    .btn-primary:hover {
-      opacity: 0.85;
-    }
-
-    .btn-secondary {
-      background: transparent;
-      color: var(--fg);
-      border: 1px solid var(--border);
-    }
-
-    .btn-secondary:hover {
-      border-color: var(--muted);
-    }
-
-    .hero-actions {
-      display: flex;
-      gap: 1rem;
-      justify-content: center;
-    }
-
-    .preview-container {
-      padding: 0 1rem;
-      margin-bottom: 8rem;
-    }
-
-    .preview-window {
-      border-radius: var(--radius);
-      border: 1px solid var(--border);
-      background: var(--bg);
-      box-shadow: var(--shadow);
-      overflow: hidden;
-      max-width: 1000px;
-      margin: 0 auto;
-    }
-
-    .preview-toolbar {
-      display: flex;
-      align-items: center;
-      padding: 0.875rem 1rem;
-      border-bottom: 1px solid var(--border);
-      background: var(--surface);
-    }
-
-    .preview-dots {
-      display: flex;
-      gap: 6px;
-    }
-
-    .preview-dots span {
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
-      background: var(--border);
-    }
-
-    .preview-title {
-      flex: 1;
-      text-align: center;
-      font-size: 0.75rem;
-      font-weight: 500;
-      color: var(--muted);
-      margin-right: 48px;
-    }
-
-    .preview-content {
-      display: grid;
-      grid-template-columns: 240px 1fr;
-      height: 400px;
-    }
-
-    .preview-sidebar {
-      border-right: 1px solid var(--border);
-      padding: 1rem;
-      background: var(--surface);
-    }
-
-    .sidebar-item {
-      font-size: 0.8125rem;
-      color: var(--muted);
-      padding: 0.5rem;
-      border-radius: 4px;
-      margin-bottom: 0.25rem;
-    }
-
-    .sidebar-item.active {
-      background: var(--border);
-      color: var(--fg);
-    }
-
-    .preview-main {
-      padding: 1.5rem;
-      background: var(--bg);
-      display: flex;
-      flex-direction: column;
-      gap: 1rem;
-    }
-
-    .ai-prompt {
-      font-size: 0.875rem;
-      color: var(--fg);
-      padding: 1rem;
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      background: var(--surface);
-    }
-
-    .ai-prompt span {
-      color: var(--muted);
-    }
-
-    .sql-editor {
-      font-family: ui-monospace, "SF Mono", Menlo, monospace;
-      font-size: 0.875rem;
-      color: var(--fg);
-      line-height: 1.5;
-      padding: 1rem;
-    }
-
-    .sql-keyword {
-      color: var(--muted);
-      font-weight: 600;
-    }
-
-    .section-header {
-      margin-bottom: 3rem;
-    }
-
-    .section-header h2 {
-      font-size: 1.5rem;
-      font-weight: 600;
-      letter-spacing: -0.02em;
-      margin-bottom: 0.5rem;
-    }
-
-    .section-header p {
-      color: var(--muted);
-    }
-
-    .features-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 3rem;
-      margin-bottom: 8rem;
-    }
-
-    .feature-card h3 {
-      font-size: 1rem;
-      font-weight: 600;
-      margin-bottom: 0.5rem;
-    }
-
-    .feature-card p {
-      font-size: 0.9375rem;
-      color: var(--muted);
-      line-height: 1.5;
-    }
-
-    .pricing-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 2rem;
-      margin-bottom: 8rem;
-    }
-
-    .price-card {
-      padding: 2.5rem;
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      display: flex;
-      flex-direction: column;
-    }
-
-    .price-card.pro {
-      border-color: var(--fg);
-    }
-
-    .price-card h3 {
-      font-size: 1.125rem;
-      font-weight: 500;
-      margin-bottom: 0.5rem;
-    }
-
-    .price-card .price {
-      font-size: 2rem;
-      font-weight: 600;
-      margin-bottom: 2rem;
-      letter-spacing: -0.02em;
-    }
-
-    .price-card ul {
-      list-style: none;
-      margin-bottom: 2rem;
-      flex: 1;
-    }
-
-    .price-card ul li {
-      font-size: 0.9375rem;
-      color: var(--muted);
-      margin-bottom: 0.75rem;
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-    }
-
-    .price-card ul li::before {
-      content: "—";
-      color: var(--border);
-    }
-
-    footer {
-      border-top: 1px solid var(--border);
-      padding: 3rem 0;
-      display: flex;
-      justify-content: space-between;
-      font-size: 0.875rem;
-      color: var(--muted);
-      margin-bottom: 2rem;
-    }
-
-    @media (max-width: 768px) {
-      .features-grid,
-      .pricing-grid {
-        grid-template-columns: 1fr;
-        gap: 2.5rem;
-      }
-
-      .preview-content {
-        grid-template-columns: 1fr;
-        height: auto;
-      }
-
-      .preview-sidebar {
-        display: none;
-      }
-
-      footer {
-        flex-direction: column;
-        gap: 1rem;
-        text-align: center;
-      }
-    }
-  </style>
-</head>
-<body>
-  <div class="container">
-    <header>
-      <div class="logo">
-        <span class="logo-mark"></span>
-        BaseDeck
-      </div>
-      <div class="header-right">
-        <a href="#pricing">Pricing</a>
-        <a href={downloadUrl} class="btn btn-secondary" style="padding: 0.35rem 0.75rem; font-size: 0.8125rem;" target="_blank" rel="noreferrer">Download</a>
-      </div>
-    </header>
-
-    <main>
-      <section class="hero">
-        <h1>AI-native database workbench <br /> for people who live in SQL.</h1>
-        <p>A native macOS client to explore schemas, safely inspect data, and write better queries in one clean, focused environment.</p>
-        <div class="hero-actions">
-          <a href={downloadUrl} class="btn btn-primary" target="_blank" rel="noreferrer">Download for macOS</a>
+  <section class="section" data-testid="landing-preview">
+    <div class="preview-shell">
+      <div class="preview-toolbar">
+        <div class="preview-dots" aria-hidden="true">
+          <span></span>
+          <span></span>
+          <span></span>
         </div>
-      </section>
+        <div class="preview-title">BaseDeck workspace</div>
+      </div>
 
-      <div class="preview-container">
-        <div class="preview-window">
-          <div class="preview-toolbar">
-            <div class="preview-dots">
-              <span></span><span></span><span></span>
+      <div class="preview-grid">
+        <aside class="preview-sidebar">
+          <div class="preview-label">Schema Explorer</div>
+          <div class="preview-node">users</div>
+          <div class="preview-node active">orders</div>
+          <div class="preview-node">subscriptions</div>
+          <div class="preview-node">events</div>
+        </aside>
+
+        <div class="preview-main">
+          <div class="preview-panel">
+            <div class="preview-heading">Agent prompt</div>
+            <div class="preview-copy">
+              Find customers whose weekly revenue is down month over month and
+              draft the SQL.
             </div>
-            <div class="preview-title">BaseDeck — production_db</div>
           </div>
-          <div class="preview-content">
-            <div class="preview-sidebar">
-              <div class="sidebar-item">users</div>
-              <div class="sidebar-item active">orders</div>
-              <div class="sidebar-item">products</div>
-              <div class="sidebar-item">subscriptions</div>
-            </div>
-            <div class="preview-main">
-              <div class="ai-prompt">
-                <span>Ask AI:</span> Find top customers with declining orders this quarter
-              </div>
-              <div class="sql-editor">
-                <span class="sql-keyword">SELECT</span> customer_id, <span class="sql-keyword">SUM</span>(amount)<br />
-                <span class="sql-keyword">FROM</span> orders<br />
-                <span class="sql-keyword">WHERE</span> created_at &gt;= '2023-10-01'<br />
-                <span class="sql-keyword">GROUP BY</span> customer_id<br />
-                <span class="sql-keyword">ORDER BY</span> <span class="sql-keyword">SUM</span>(amount) <span class="sql-keyword">DESC</span>;
-              </div>
-            </div>
+
+          <div class="preview-panel">
+            <div class="preview-heading">SQL draft</div>
+            <pre class="code-sample"><span class="code-keyword">WITH</span> weekly_revenue <span class="code-keyword">AS</span> (
+  <span class="code-keyword">SELECT</span> customer_id, date_trunc('week', created_at) <span class="code-keyword">AS</span> revenue_week,
+         <span class="code-keyword">SUM</span>(amount) <span class="code-keyword">AS</span> total_revenue
+  <span class="code-keyword">FROM</span> orders
+  <span class="code-keyword">GROUP BY</span> customer_id, revenue_week
+)
+<span class="code-keyword">SELECT</span> customer_id, total_revenue
+<span class="code-keyword">FROM</span> weekly_revenue
+<span class="code-keyword">ORDER BY</span> total_revenue <span class="code-keyword">DESC</span>;</pre>
           </div>
         </div>
       </div>
+    </div>
+  </section>
 
-      <section class="features-section">
-        <div class="section-header">
-          <h2>One workspace for everything</h2>
-          <p>Reduce context switching with a unified interface.</p>
-        </div>
-        <div class="features-grid">
-          <div class="feature-card">
-            <h3>Real Schema Context</h3>
-            <p>BaseDeck reads your actual database structure so its AI writes accurate, ready-to-run SQL. No more pasting schemas.</p>
-          </div>
-          <div class="feature-card">
-            <h3>Local &amp; Secure</h3>
-            <p>Credentials never leave your Mac. BaseDeck requires explicit approval for any AI-triggered write or delete queries.</p>
-          </div>
-          <div class="feature-card">
-            <h3>Native Performance</h3>
-            <p>Built for desktop, not a sluggish web wrapper. Enjoy a clean layout, keyboard shortcuts, and instant light/dark modes.</p>
-          </div>
-        </div>
-      </section>
+  <section class="section" data-testid="landing-features">
+    <div class="section-header">
+      <p class="kicker">Why BaseDeck feels different</p>
+      <h2>AI that belongs inside database work, not beside it.</h2>
+      <p>
+        Most tools bolt a chat window onto a database client. BaseDeck is built
+        so browsing, context, SQL drafting, and control live in the same
+        workflow.
+      </p>
+    </div>
 
-      <section id="pricing">
-        <div class="section-header">
-          <h2>Simple Pricing</h2>
-          <p>Free to start. Upgrade when you need more room.</p>
-        </div>
-        <div class="pricing-grid">
-          <div class="price-card">
-            <h3>Community</h3>
-            <div class="price">Free</div>
-            <ul>
-              <li>Core AI workflow</li>
-              <li>Schema explorer &amp; SQL tabs</li>
-              <li>Limited open tabs</li>
-              <li>Limited saved connections</li>
-            </ul>
-            <a href={downloadUrl} class="btn btn-secondary" style="width: 100%;" target="_blank" rel="noreferrer">Download Now</a>
-          </div>
-          <div class="price-card pro">
-            <h3>Pro License</h3>
-            <div class="price">$59</div>
-            <ul>
-              <li>Everything in Community</li>
-              <li>Unlimited open tabs &amp; connections</li>
-              <li>Lifetime use of current version</li>
-              <li>1 year of free updates</li>
-            </ul>
-            <a href="#" class="btn btn-primary" style="width: 100%;">Buy License Key</a>
-          </div>
-        </div>
-      </section>
-    </main>
+    <div class="feature-grid">
+      {landingFeatures.map((feature) => (
+        <article class="feature-card" data-testid="landing-feature-card">
+          <h3>{feature.title}</h3>
+          <p>{feature.body}</p>
+        </article>
+      ))}
+    </div>
+  </section>
 
-    <footer>
-      <div>&copy; {currentYear} BaseDeck.</div>
-      <div>Built for developers and data engineers.</div>
-    </footer>
-  </div>
-</body>
-</html>
+  <section class="section" data-testid="landing-proof">
+    <div class="section-header">
+      <p class="kicker">Proof points</p>
+      <h2>Built for the stack you already have.</h2>
+      <p>
+        BaseDeck wins when it removes tool switching without forcing you to
+        change databases, agents, or desktop habits.
+      </p>
+    </div>
+
+    <div class="proof-grid">
+      {landingProofs.map((proof) => (
+        <article class="proof-card" data-testid="landing-proof-card">
+          <h3>{proof.title}</h3>
+          <p>{proof.body}</p>
+          <div class="token-list">
+            {proof.items.map((item) => <span class="token">{item}</span>)}
+          </div>
+        </article>
+      ))}
+    </div>
+  </section>
+
+  <section class="section" data-testid="landing-cta">
+    <div class="cta-panel">
+      <p class="kicker">Evaluate the workflow</p>
+      <h2>Start free. Upgrade when BaseDeck becomes part of your daily flow.</h2>
+      <p>
+        Use the free Community tier to validate the schema-aware workflow. Move
+        to Pro when you want unlimited workspace limits and a license you can
+        keep.
+      </p>
+      <div class="hero-actions">
+        <a
+          href={downloadUrl}
+          class="btn btn-primary"
+          target="_blank"
+          rel="noreferrer"
+          data-testid="landing-cta-download-button"
+        >
+          Download for macOS
+        </a>
+        <a href="/pricing" class="btn btn-secondary" data-testid="landing-cta-pricing-button">
+          View pricing
+        </a>
+      </div>
+    </div>
+  </section>
+</MarketingLayout>

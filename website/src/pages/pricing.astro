@@ -1,0 +1,127 @@
+---
+import MarketingLayout from "../layouts/MarketingLayout.astro";
+import {
+  downloadUrl,
+  pricingComparison,
+  pricingFaqs,
+  pricingPlans,
+} from "../lib/marketing-content";
+---
+
+<MarketingLayout
+  title="BaseDeck Pricing"
+  description="BaseDeck pricing for Community and Pro, including FAQ about licensing, updates, local agents, and supported databases."
+  activePage="pricing"
+>
+  <section class="section section-tight hero pricing-hero" data-testid="pricing-hero">
+    <p class="eyebrow">Pricing</p>
+    <h1>Simple pricing for serious database work.</h1>
+    <p class="hero-lead">
+      Start with the free Community tier. Upgrade when you want unlimited
+      workspace limits and a Pro license that stays useful after checkout.
+    </p>
+  </section>
+
+  <section class="section" data-testid="pricing-plans">
+    <div class="plan-grid">
+      {pricingPlans.map((plan) => (
+        <article
+          class:list={["plan-card", plan.name === "Pro License" && "featured"]}
+          data-testid="pricing-plan-card"
+          data-plan-name={plan.name}
+        >
+          <span class="plan-badge">{plan.badge}</span>
+          <div>
+            <h3>{plan.name}</h3>
+            <p class="plan-price">{plan.price}</p>
+          </div>
+          <p class="plan-description">{plan.description}</p>
+          <ul class="plan-list">
+            {plan.features.map((feature) => <li>{feature}</li>)}
+          </ul>
+          <a
+            href={plan.ctaHref}
+            class:list={["btn", plan.ctaVariant === "primary" ? "btn-primary" : "btn-secondary"]}
+            target={plan.ctaExternal ? "_blank" : undefined}
+            rel={plan.ctaExternal ? "noreferrer" : undefined}
+            data-testid="pricing-plan-button"
+            data-plan-name={plan.name}
+          >
+            {plan.ctaLabel}
+          </a>
+          <p class="plan-note">{plan.helperText}</p>
+        </article>
+      ))}
+    </div>
+  </section>
+
+  <!-- <section class="section" data-testid="pricing-comparison">
+    <div class="comparison">
+      <div class="section-header">
+        <p class="kicker">What changes when you upgrade</p>
+        <h2>Keep the workflow. Remove the limits.</h2>
+        <p class="comparison-intro">
+          Community is for trying the product honestly. Pro is for making it
+          your everyday database workspace.
+        </p>
+      </div>
+
+      <div class="comparison-table" role="table" aria-label="BaseDeck pricing comparison">
+        <div class="comparison-row" role="row">
+          <div class="comparison-cell" role="columnheader">Capability</div>
+          <div class="comparison-cell" role="columnheader">Community</div>
+          <div class="comparison-cell" role="columnheader">Pro</div>
+        </div>
+        {pricingComparison.map((row) => (
+          <div class="comparison-row" role="row">
+            <div class="comparison-cell" role="cell">{row.label}</div>
+            <div class="comparison-cell" role="cell">{row.community}</div>
+            <div class="comparison-cell" role="cell">{row.pro}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <section class="section" data-testid="pricing-cta">
+    <div class="cta-panel">
+      <p class="kicker">Get started</p>
+      <h2>Download now, then decide if Pro earns a place in your stack.</h2>
+      <p>
+        The best way to evaluate BaseDeck is to connect a real database, ask a
+        real question, and see how much context switching disappears.
+      </p>
+      <div class="hero-actions">
+        <a
+          href={downloadUrl}
+          class="btn btn-primary"
+          target="_blank"
+          rel="noreferrer"
+          data-testid="pricing-download-button"
+        >
+          Download for macOS
+        </a>
+      </div>
+    </div>
+  </section> -->
+
+  <section class="section" data-testid="pricing-faq">
+    <div class="faq-header">
+      <p class="kicker">FAQ</p>
+      <h2>Questions buyers usually ask before they commit.</h2>
+      <p>
+        The goal here is simple: remove the unknowns that slow down a download
+        or a purchase decision.
+      </p>
+    </div>
+
+    <div class="faq-grid">
+      {pricingFaqs.map((item) => (
+        <details class="faq-item" data-testid="pricing-faq-item">
+          <summary class="faq-question">{item.question}</summary>
+          <div class="faq-answer">{item.answer}</div>
+        </details>
+      ))}
+    </div>
+  </section>
+</MarketingLayout>
