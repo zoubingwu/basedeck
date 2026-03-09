@@ -1,8 +1,10 @@
 import type {
   ConnectionProfile,
   ConnectorFormField,
+  ConnectorKind,
   ConnectorManifest,
 } from "@shared/contracts";
+import { isConnectorKind } from "@shared/contracts";
 import { readBooleanOption, readStringOption } from "@shared/options";
 import { Loader } from "lucide-react";
 import { type FormEvent, useEffect, useMemo, useState } from "react";
@@ -77,7 +79,7 @@ function createDefaultOptions(
 
 function createDefaultProfile(
   manifests: ConnectorManifest[],
-  kind?: string,
+  kind?: ConnectorKind,
 ): ConnectionProfile {
   const selected =
     manifests.find((item) => item.kind === kind) || manifests[0] || null;
@@ -159,7 +161,7 @@ function parseConnectionString(connectionString: string): ConnectionProfile {
   };
 }
 
-function isImportableKind(kind: string): boolean {
+function isImportableKind(kind: ConnectorKind): boolean {
   return kind === "mysql" || kind === "tidb" || kind === "postgres";
 }
 
@@ -245,13 +247,16 @@ export function ConnectionFormDialog({
   );
 
   const handleKindChange = (kind: string) => {
+    if (!isConnectorKind(kind)) {
+      return;
+    }
+
     const manifest = connectorManifests.find((item) => item.kind === kind);
 
     setFormState((prev) => ({
       ...createDefaultProfile(connectorManifests, kind),
       id: prev.id,
       name: prev.name,
-      kind,
       options: createDefaultOptions(manifest),
     }));
   };

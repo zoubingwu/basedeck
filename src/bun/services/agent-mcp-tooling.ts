@@ -1,5 +1,6 @@
 import {
   type AgentSQLClassification,
+  type ConnectorKind,
   MCP_TOOL_NAMES,
 } from "../../shared/contracts";
 import { capitalize } from "../../shared/string-utils";
@@ -406,7 +407,7 @@ export type CatalogScopeItem = {
 export type EntityToolItem = {
   label: string;
   entityRef: {
-    connectorKind: string;
+    connectorKind: ConnectorKind;
     entityType: string;
     namespace?: string;
     name: string;

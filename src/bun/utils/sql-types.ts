@@ -1,12 +1,4 @@
-import type { NullString } from "../../shared/contracts";
-
-export type SQLConnectorKind =
-  | "mysql"
-  | "tidb"
-  | "postgres"
-  | "sqlite"
-  | "bigquery"
-  | "d1";
+import type { ConnectorKind, NullString } from "../../shared/contracts";
 
 export type SQLNamespaceKind =
   | "database"
@@ -17,7 +9,7 @@ export type SQLNamespaceKind =
 interface BaseConnectionConfig {
   id?: string;
   name?: string;
-  kind: SQLConnectorKind;
+  kind: ConnectorKind;
   lastUsed?: string;
 }
 

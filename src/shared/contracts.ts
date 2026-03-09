@@ -17,6 +17,23 @@ export const DEFAULT_AGENT_PROVIDER = "codex";
 
 export const DEFAULT_SQL_FORMATTER_LANGUAGE: SqlLanguage = "sql";
 
+export const CONNECTOR_KINDS = [
+  "mysql",
+  "tidb",
+  "postgres",
+  "sqlite",
+  "bigquery",
+  "d1",
+] as const;
+
+export type ConnectorKind = (typeof CONNECTOR_KINDS)[number];
+
+const CONNECTOR_KIND_SET = new Set<ConnectorKind>(CONNECTOR_KINDS);
+
+export function isConnectorKind(input: string): input is ConnectorKind {
+  return CONNECTOR_KIND_SET.has(input as ConnectorKind);
+}
+
 export const SQL_FORMATTER_LANGUAGE_BY_CONNECTOR_KIND = {
   postgres: "postgresql",
   mysql: "mysql",
@@ -24,7 +41,7 @@ export const SQL_FORMATTER_LANGUAGE_BY_CONNECTOR_KIND = {
   sqlite: "sqlite",
   d1: "sqlite",
   bigquery: "bigquery",
-} as const satisfies Record<string, SqlLanguage>;
+} as const satisfies Record<ConnectorKind, SqlLanguage>;
 
 export function getSQLFormatterLanguage(
   connectorKind?: string | null,
@@ -34,14 +51,11 @@ export function getSQLFormatterLanguage(
   }
 
   const normalized = connectorKind.trim().toLowerCase();
-  return (
-    SQL_FORMATTER_LANGUAGE_BY_CONNECTOR_KIND[
-      normalized as keyof typeof SQL_FORMATTER_LANGUAGE_BY_CONNECTOR_KIND
-    ] || DEFAULT_SQL_FORMATTER_LANGUAGE
-  );
+  return isConnectorKind(normalized)
+    ? SQL_FORMATTER_LANGUAGE_BY_CONNECTOR_KIND[normalized]
+    : DEFAULT_SQL_FORMATTER_LANGUAGE;
 }
 
-export type ConnectorKind = string;
 export type ConnectorCategory = "sql" | "analytics" | "nosql" | "file";
 export type ExplorerNodeKind = "root" | "group" | "namespace" | "entity";
 export type ConnectorFieldType =
@@ -499,7 +513,7 @@ const baseConnectionSchema = z.object({
   id: z.string().optional(),
   name: z.string().optional(),
   lastUsed: z.string().optional(),
-  kind: z.string().min(1),
+  kind: z.enum(CONNECTOR_KINDS),
   options: z.record(z.unknown()),
 });
 
@@ -526,7 +540,7 @@ export const pickSQLiteFileSchema = z.object({
 });
 
 export const dataEntityRefSchema = z.object({
-  connectorKind: z.string().min(1),
+  connectorKind: z.enum(CONNECTOR_KINDS),
   entityType: z.string().min(1),
   namespace: z.string().optional(),
   namespaceDisplayName: z.string().optional(),

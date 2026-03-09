@@ -9,6 +9,7 @@ import type {
   ReadEntityInput,
   SQLResult,
 } from "../../shared/contracts";
+import { isConnectorKind } from "../../shared/contracts";
 import { ConnectorRegistry } from "./connector-registry";
 import { isSQLConnector, type SQLExecutionOptions } from "./connector-types";
 
@@ -24,6 +25,10 @@ export class ConnectorGatewayService {
   }
 
   getSecretFieldKeys(kind: string): string[] {
+    if (!isConnectorKind(kind)) {
+      throw new Error(`connector '${kind}' is not registered`);
+    }
+
     const connector = this.registry.getByKind(kind);
     return connector.manifest.formFields
       .filter((field) => field.type === "password" || field.secret === true)

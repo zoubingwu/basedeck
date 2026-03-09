@@ -6,7 +6,7 @@ type SystemNamespaceRules = {
 };
 
 export const SYSTEM_EXPLORER_NAMESPACES_BY_CONNECTOR_KIND: Record<
-  string,
+  ConnectorKind,
   SystemNamespaceRules
 > = {
   bigquery: {
