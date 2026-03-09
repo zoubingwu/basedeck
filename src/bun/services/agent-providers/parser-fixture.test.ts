@@ -232,4 +232,16 @@ describe("agent provider parser fixtures", () => {
       },
     ]);
   });
+
+  it("ignores Codex lifecycle stdout payloads", async () => {
+    const { CodexProviderAdapter } = await loadAdapters();
+    const parser = new CodexProviderAdapter().createEventParser();
+
+    expect(
+      parser.parseLine("stdout", JSON.stringify({ type: "turn.started" })),
+    ).toEqual([]);
+    expect(
+      parser.parseLine("stdout", JSON.stringify({ type: "turn.completed" })),
+    ).toEqual([]);
+  });
 });

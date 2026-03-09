@@ -273,6 +273,11 @@ class CodexEventParser implements AgentProviderEventParser {
       ];
     }
 
+    // Ignore structured stdout lifecycle payloads we do not surface in the UI.
+    if (source === "stdout") {
+      return [];
+    }
+
     const message = extractUserFacingLog(line, parsed);
     if (!message) {
       return [];
