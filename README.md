@@ -170,6 +170,8 @@ bun run build:native:auth-prompt
 bun run build:native:keychain
 bun run build
 bun run build:mac
+bun run build:mac:stable:raw
+bun run finalize:mac:stable
 bun run build:mac:stable
 bun run typecheck
 bun run lint
@@ -197,6 +199,7 @@ bun run build:mac:stable
 ```
 
 `electrobun.config.ts` reads `BASEDECK_RELEASE_BASE_URL` when present so packaged builds can point at the public release repository for updater metadata.
+`build:mac:stable` runs the raw Electrobun build first, then `scripts/macos-finalize-release.sh` finalizes the release by ad-hoc signing the inner update app bundle and the outer self-extracting wrapper, regenerating the DMG from that finalized wrapper, and rebuilding any delta patch against the finalized tarball.
 
 ### Packaging notes
 
@@ -206,6 +209,7 @@ bun run build:mac:stable
 - Native outputs copied into the app bundle:
   - `native/keychain-macos/build/Release/keychain.node`
   - `native/auth-prompt-macos/build/Release/BaseDeck`
+- Stable macOS releases are finalized from the generated wrapper app in `build/stable-macos-<arch>/` and then republished into `artifacts/`
 
 ## Repository Map
 

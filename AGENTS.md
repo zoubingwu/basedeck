@@ -28,6 +28,7 @@
 - Public artifact repository: `zoubingwu/basedeck-releases`
 - Source release trigger: `.github/workflows/publish.yml` dispatches the public repo on `v*` tags by commit SHA
 - Public release build: companion repo workflow `.github/workflows/release.yml` checks out the source repo and publishes GitHub Releases
+- Stable macOS release finalization: `scripts/macos-finalize-release.sh` re-signs the inner update tar app bundle and the outer self-extracting wrapper with a single final ad-hoc signing pass, then rebuilds the DMG and patch artifacts from the finalized tarball
 - Stable updater URL: `BASEDECK_RELEASE_BASE_URL` should resolve to the public repo `releases/latest/download` endpoint
 
 ## RPC and Events
@@ -99,6 +100,7 @@
 - `native/keychain-macos/`: Node-API macOS Keychain addon and build scripts
 - `native/auth-prompt-macos/`: standalone macOS biometric auth helper executable and build scripts
 - `scripts/`: local developer utility scripts, including disposable database bootstrap helpers
+- `scripts/macos-finalize-release.sh`: finalizes stable macOS release artifacts after Electrobun packaging by re-signing inner and outer app bundles, rebuilding the DMG, and regenerating finalized patch assets
 - `website/`: Astro marketing website used for the public landing and pricing pages
 - `website/src/layouts/MarketingLayout.astro`: shared marketing shell with global nav and footer
 - `website/src/lib/marketing-content.ts`: shared landing-page, pricing, and FAQ copy data
