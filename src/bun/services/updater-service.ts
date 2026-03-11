@@ -95,6 +95,9 @@ export class UpdaterService {
       };
     }
 
+    // TODO: Paid updates cannot rely on Electrobun's built-in hash comparison
+    // alone. Route release.baseUrl through a license-aware update service that
+    // returns only the newest release published before the license update cutoff.
     const updateInfo = await Updater.checkForUpdate();
     return normalizeUpdateInfo(updateInfo);
   }
