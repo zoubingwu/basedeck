@@ -13,8 +13,6 @@ export interface SecretSetInput {
 export interface SecretGetInput {
   service: string;
   account: string;
-  reason: string;
-  requestAuthPrompt?: boolean;
 }
 
 export interface SecretDeleteInput {
@@ -24,6 +22,7 @@ export interface SecretDeleteInput {
 
 export interface SecretStore {
   isSupported(): boolean;
+  authorize?(reason: string): Promise<void>;
   setSecret(input: SecretSetInput): Promise<void>;
   getSecret(input: SecretGetInput): Promise<string>;
   deleteSecret(input: SecretDeleteInput): Promise<void>;

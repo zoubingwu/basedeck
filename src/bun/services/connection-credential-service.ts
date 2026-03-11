@@ -17,6 +17,9 @@ type ConnectionCredentialServiceOptions = {
   platform?: NodeJS.Platform;
 };
 
+const SAVED_SECRET_AUTH_REASON =
+  "Authenticate to access saved database credentials";
+
 function createAppError(code: string, message: string): AppError {
   const error = new Error(message) as AppError;
   error.code = code;
@@ -62,10 +65,6 @@ export class ConnectionCredentialService {
       "SECRET_STORE_UNAVAILABLE",
       "macOS keychain is unavailable. Build native keychain module first.",
     );
-  }
-
-  private shouldRequireAuthOnConnect(): boolean {
-    return this.configService.getSecuritySettings().requireAuthOnConnect;
   }
 
   private getSecretFieldKeys(kind: string): string[] {
@@ -128,13 +127,9 @@ export class ConnectionCredentialService {
 
   private async decryptSecretValue(
     encrypted: EncryptedPayload,
-    reason: string,
   ): Promise<string> {
     try {
-      return await this.cryptoService.decryptText(encrypted, {
-        reason,
-        requestAuthPrompt: false,
-      });
+      return await this.cryptoService.decryptText(encrypted);
     } catch (error) {
       this.throwSecretStoreError(error);
     }
@@ -147,27 +142,11 @@ export class ConnectionCredentialService {
     return Boolean(stored.encryptedOptions?.[secretKey]);
   }
 
-  private async readStoredSecretValue(
-    stored: StoredConnectionProfile,
-    secretKey: string,
-    reason: string,
-  ): Promise<string | null> {
-    const encrypted = stored.encryptedOptions?.[secretKey];
-    if (encrypted) {
-      return this.decryptSecretValue(encrypted, reason);
-    }
-    return null;
-  }
-
   private async maybeAuthorizeStoredSecrets(
     stored: StoredConnectionProfile,
     secretKeys: string[],
     reason: string,
-    shouldPrompt: boolean,
   ): Promise<void> {
-    if (!shouldPrompt) {
-      return;
-    }
     if (
       !secretKeys.some((secretKey) =>
         this.hasStoredSecretValue(stored, secretKey),
@@ -177,6 +156,17 @@ export class ConnectionCredentialService {
     }
 
     await this.authorizeSensitiveAccess(reason);
+  }
+
+  private async readStoredSecretValue(
+    stored: StoredConnectionProfile,
+    secretKey: string,
+  ): Promise<string | null> {
+    const encrypted = stored.encryptedOptions?.[secretKey];
+    if (encrypted) {
+      return this.decryptSecretValue(encrypted);
+    }
+    return null;
   }
 
   getSavedConnectionsForUI(): Record<string, ConnectionProfile> {
@@ -272,8 +262,6 @@ export class ConnectionCredentialService {
   private async inflateStoredProfile(
     id: string,
     stored: StoredConnectionProfile,
-    reason: string,
-    requestAuthPrompt = true,
   ): Promise<ConnectionProfile> {
     const options = { ...(stored.options || {}) };
     const secretKeys = this.getSecretFieldKeys(stored.kind);
@@ -292,16 +280,11 @@ export class ConnectionCredentialService {
     await this.maybeAuthorizeStoredSecrets(
       stored,
       secretKeys,
-      reason,
-      requestAuthPrompt,
+      SAVED_SECRET_AUTH_REASON,
     );
 
     for (const secretKey of secretKeys) {
-      const resolved = await this.readStoredSecretValue(
-        stored,
-        secretKey,
-        reason,
-      );
+      const resolved = await this.readStoredSecretValue(stored, secretKey);
       if (resolved !== null) {
         options[secretKey] = resolved;
       }
@@ -327,12 +310,7 @@ export class ConnectionCredentialService {
       );
     }
 
-    return this.inflateStoredProfile(
-      connectionId,
-      profile,
-      "authenticate to connect with this database",
-      this.shouldRequireAuthOnConnect(),
-    );
+    return this.inflateStoredProfile(connectionId, profile);
   }
 
   async resolveProfileForTest(
@@ -379,16 +357,11 @@ export class ConnectionCredentialService {
     await this.maybeAuthorizeStoredSecrets(
       stored,
       missingStoredSecretKeys,
-      "authenticate to test this database connection",
-      missingStoredSecretKeys.length > 0,
+      SAVED_SECRET_AUTH_REASON,
     );
 
     for (const secretKey of missingStoredSecretKeys) {
-      const resolved = await this.readStoredSecretValue(
-        stored,
-        secretKey,
-        "authenticate to test this database connection",
-      );
+      const resolved = await this.readStoredSecretValue(stored, secretKey);
       if (resolved !== null) {
         options[secretKey] = resolved;
       }

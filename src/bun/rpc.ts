@@ -13,7 +13,6 @@ import {
   pickSQLiteFileSchema,
   readEntitySchema,
   resolveAgentSQLApprovalSchema,
-  securitySettingsSchema,
   startAgentRunSchema,
   themeSettingsSchema,
   windowSettingsSchema,
@@ -407,20 +406,6 @@ export function createBunRPC(windowController: WindowController) {
             configService.saveWindowSettings(settings);
           } catch (error) {
             throw toRpcError(error, "SAVE_WINDOW_SETTINGS_FAILED");
-          }
-        },
-
-        async getSecuritySettings(_payload: unknown) {
-          return configService.getSecuritySettings();
-        },
-
-        async saveSecuritySettings(payload: unknown): Promise<void> {
-          try {
-            const input = asRecord(payload);
-            const settings = securitySettingsSchema.parse(input.settings);
-            configService.saveSecuritySettings(settings);
-          } catch (error) {
-            throw toRpcError(error, "SAVE_SECURITY_SETTINGS_FAILED");
           }
         },
 

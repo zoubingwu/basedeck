@@ -6,12 +6,65 @@
 #include <string>
 #include <vector>
 
+#if defined(__clang__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+#endif
+
 namespace {
 
 constexpr const char* kCodeAuthCancelled = "SECRET_AUTH_CANCELLED";
 constexpr const char* kCodeNotFound = "SECRET_NOT_FOUND";
 constexpr const char* kCodeUnavailable = "SECRET_STORE_UNAVAILABLE";
 constexpr const char* kCodeInternal = "SECRET_STORE_INTERNAL";
+
+NSString* const kItemDescriptor = @"BaseDeck";
+
+template <typename T>
+class ScopedCFRef {
+ public:
+  ScopedCFRef() = default;
+
+  ~ScopedCFRef() {
+    if (value_ != nullptr) {
+      CFRelease(value_);
+    }
+  }
+
+  T* out() { return &value_; }
+
+  T get() const { return value_; }
+
+ private:
+  T value_ = nullptr;
+};
+
+class ScopedKeychainContent {
+ public:
+  ScopedKeychainContent() = default;
+
+  ~ScopedKeychainContent() {
+    if (data_ != nullptr) {
+      SecKeychainItemFreeContent(nullptr, data_);
+    }
+  }
+
+  UInt32* length_out() { return &length_; }
+
+  void** data_out() { return &data_; }
+
+  UInt32 length() const { return length_; }
+
+  const void* data() const { return data_; }
+
+ private:
+  UInt32 length_ = 0;
+  void* data_ = nullptr;
+};
+
+UInt32 ByteLength(const std::string& value) {
+  return static_cast<UInt32>(value.size());
+}
 
 bool ReadUtf8(napi_env env, napi_value value, std::string& out) {
   size_t length = 0;
@@ -107,6 +160,85 @@ bool ReadNapiArgs(
   return true;
 }
 
+OSStatus FindGenericPasswordItem(
+    const std::string& service,
+    const std::string& account,
+    UInt32* password_length,
+    void** password_data,
+    SecKeychainItemRef* item_ref) {
+  return SecKeychainFindGenericPassword(
+      nullptr,
+      ByteLength(service),
+      service.c_str(),
+      ByteLength(account),
+      account.c_str(),
+      password_length,
+      password_data,
+      item_ref);
+}
+
+OSStatus CreateTrustedAccess(SecAccessRef* access_ref) {
+  return SecAccessCreate(
+      (__bridge CFStringRef)kItemDescriptor,
+      nullptr,
+      access_ref);
+}
+
+OSStatus CreateTrustedGenericPasswordItem(
+    const std::string& service,
+    const std::string& account,
+    const std::string& value,
+    SecKeychainItemRef* item_ref) {
+  SecKeychainAttribute attributes[] = {
+      {
+          kSecServiceItemAttr,
+          ByteLength(service),
+          const_cast<char*>(service.c_str()),
+      },
+      {
+          kSecAccountItemAttr,
+          ByteLength(account),
+          const_cast<char*>(account.c_str()),
+      },
+  };
+  SecKeychainAttributeList attribute_list = {
+      sizeof(attributes) / sizeof(attributes[0]),
+      attributes,
+  };
+
+  ScopedCFRef<SecAccessRef> access_ref;
+  OSStatus status = CreateTrustedAccess(access_ref.out());
+  if (status != errSecSuccess) {
+    return status;
+  }
+
+  return SecKeychainItemCreateFromContent(
+      kSecGenericPasswordItemClass,
+      &attribute_list,
+      ByteLength(value),
+      value.data(),
+      nullptr,
+      access_ref.get(),
+      item_ref);
+}
+
+bool DecodeSecretOutput(
+    napi_env env,
+    const void* secret_data,
+    UInt32 secret_length,
+    napi_value* output) {
+  NSData* data = [NSData dataWithBytes:secret_data length:secret_length];
+  NSString* secret =
+      [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+  if (!secret) {
+    ThrowError(env, kCodeInternal, "keychain secret is not valid UTF-8");
+    return false;
+  }
+
+  napi_create_string_utf8(env, [secret UTF8String], NAPI_AUTO_LENGTH, output);
+  return true;
+}
+
 napi_value SetSecret(napi_env env, napi_callback_info info) {
   napi_value argv[3];
   if (!ReadNapiArgs(env, info, 3, argv)) {
@@ -124,27 +256,27 @@ napi_value SetSecret(napi_env env, napi_callback_info info) {
   }
 
   @autoreleasepool {
-    NSString* service =
-        [NSString stringWithUTF8String:service_utf8.c_str()];
-    NSString* account =
-        [NSString stringWithUTF8String:account_utf8.c_str()];
-    NSData* value = [NSData dataWithBytes:value_utf8.data()
-                                   length:value_utf8.size()];
+    ScopedCFRef<SecKeychainItemRef> item_ref;
+    OSStatus status = FindGenericPasswordItem(
+        service_utf8,
+        account_utf8,
+        nullptr,
+        nullptr,
+        item_ref.out());
 
-    NSDictionary* identity_query = @{
-      (__bridge id)kSecClass : (__bridge id)kSecClassGenericPassword,
-      (__bridge id)kSecAttrService : service,
-      (__bridge id)kSecAttrAccount : account,
-    };
-    SecItemDelete((__bridge CFDictionaryRef)identity_query);
-
-    NSDictionary* add_query = @{
-      (__bridge id)kSecClass : (__bridge id)kSecClassGenericPassword,
-      (__bridge id)kSecAttrService : service,
-      (__bridge id)kSecAttrAccount : account,
-      (__bridge id)kSecValueData : value,
-    };
-    OSStatus status = SecItemAdd((__bridge CFDictionaryRef)add_query, nullptr);
+    if (status == errSecSuccess) {
+      status = SecKeychainItemModifyAttributesAndData(
+          item_ref.get(),
+          nullptr,
+          ByteLength(value_utf8),
+          value_utf8.data());
+    } else if (status == errSecItemNotFound) {
+      status = CreateTrustedGenericPasswordItem(
+          service_utf8,
+          account_utf8,
+          value_utf8,
+          item_ref.out());
+    }
 
     if (status != errSecSuccess) {
       ThrowKeychainStatus(env, status, "set secret");
@@ -158,60 +290,37 @@ napi_value SetSecret(napi_env env, napi_callback_info info) {
 }
 
 napi_value GetSecret(napi_env env, napi_callback_info info) {
-  napi_value argv[3];
-  if (!ReadNapiArgs(env, info, 3, argv)) {
+  napi_value argv[2];
+  if (!ReadNapiArgs(env, info, 2, argv)) {
     return nullptr;
   }
 
   std::string service_utf8;
   std::string account_utf8;
-  std::string ignored_reason_utf8;
   if (!ReadUtf8(env, argv[0], service_utf8) ||
-      !ReadUtf8(env, argv[1], account_utf8) ||
-      !ReadUtf8(env, argv[2], ignored_reason_utf8)) {
+      !ReadUtf8(env, argv[1], account_utf8)) {
     ThrowError(env, kCodeInternal, "all arguments must be utf8 strings");
     return nullptr;
   }
 
   @autoreleasepool {
-    NSString* service =
-        [NSString stringWithUTF8String:service_utf8.c_str()];
-    NSString* account =
-        [NSString stringWithUTF8String:account_utf8.c_str()];
-
-    NSDictionary* query = @{
-      (__bridge id)kSecClass : (__bridge id)kSecClassGenericPassword,
-      (__bridge id)kSecAttrService : service,
-      (__bridge id)kSecAttrAccount : account,
-      (__bridge id)kSecReturnData : @YES,
-      (__bridge id)kSecMatchLimit : (__bridge id)kSecMatchLimitOne,
-    };
-
-    CFTypeRef result = nullptr;
-    OSStatus status =
-        SecItemCopyMatching((__bridge CFDictionaryRef)query, &result);
+    ScopedKeychainContent content;
+    OSStatus status = FindGenericPasswordItem(
+        service_utf8,
+        account_utf8,
+        content.length_out(),
+        content.data_out(),
+        nullptr);
     if (status != errSecSuccess) {
       ThrowKeychainStatus(env, status, "get secret");
       return nullptr;
     }
 
-    NSData* secret_data = CFBridgingRelease(result);
-    NSString* secret =
-        [[NSString alloc] initWithData:secret_data encoding:NSUTF8StringEncoding];
-    if (!secret) {
-      ThrowError(
-          env,
-          kCodeInternal,
-          "keychain secret is not valid UTF-8");
+    napi_value output;
+    if (!DecodeSecretOutput(env, content.data(), content.length(), &output)) {
       return nullptr;
     }
 
-    napi_value output;
-    napi_create_string_utf8(
-        env,
-        [secret UTF8String],
-        NAPI_AUTO_LENGTH,
-        &output);
     return output;
   }
 }
@@ -231,18 +340,25 @@ napi_value DeleteSecret(napi_env env, napi_callback_info info) {
   }
 
   @autoreleasepool {
-    NSString* service =
-        [NSString stringWithUTF8String:service_utf8.c_str()];
-    NSString* account =
-        [NSString stringWithUTF8String:account_utf8.c_str()];
+    ScopedCFRef<SecKeychainItemRef> item_ref;
+    OSStatus status = FindGenericPasswordItem(
+        service_utf8,
+        account_utf8,
+        nullptr,
+        nullptr,
+        item_ref.out());
+    if (status == errSecItemNotFound) {
+      napi_value undefined_value;
+      napi_get_undefined(env, &undefined_value);
+      return undefined_value;
+    }
 
-    NSDictionary* query = @{
-      (__bridge id)kSecClass : (__bridge id)kSecClassGenericPassword,
-      (__bridge id)kSecAttrService : service,
-      (__bridge id)kSecAttrAccount : account,
-    };
+    if (status != errSecSuccess) {
+      ThrowKeychainStatus(env, status, "delete secret");
+      return nullptr;
+    }
 
-    OSStatus status = SecItemDelete((__bridge CFDictionaryRef)query);
+    status = SecKeychainItemDelete(item_ref.get());
     if (status != errSecSuccess && status != errSecItemNotFound) {
       ThrowKeychainStatus(env, status, "delete secret");
       return nullptr;
@@ -270,5 +386,9 @@ napi_value Init(napi_env env, napi_value exports) {
 }
 
 }  // namespace
+
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#endif
 
 NAPI_MODULE(NODE_GYP_MODULE_NAME, Init)

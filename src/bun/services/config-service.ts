@@ -9,13 +9,11 @@ import {
   type ConfigData,
   DEFAULT_AGENT_PROVIDER,
   DEFAULT_BASE_THEME,
-  DEFAULT_REQUIRE_AUTH_ON_CONNECT,
   DEFAULT_THEME_MODE,
   DEFAULT_WINDOW_HEIGHT,
   DEFAULT_WINDOW_WIDTH,
   DEFAULT_WINDOW_X,
   DEFAULT_WINDOW_Y,
-  type SecuritySettings,
   type StoredConnectionProfile,
   storedConnectionProfileSchema,
   type ThemeSettings,
@@ -39,9 +37,6 @@ function getDefaultConfig(): ConfigData {
       x: DEFAULT_WINDOW_X,
       y: DEFAULT_WINDOW_Y,
       isMaximized: false,
-    },
-    security: {
-      requireAuthOnConnect: DEFAULT_REQUIRE_AUTH_ON_CONNECT,
     },
     agent: {
       provider: DEFAULT_AGENT_PROVIDER,
@@ -107,16 +102,6 @@ export class ConfigService {
     }
     if (loaded.window) {
       this.config.window = loaded.window;
-    }
-
-    if (
-      loaded.security &&
-      typeof loaded.security === "object" &&
-      typeof loaded.security.requireAuthOnConnect === "boolean"
-    ) {
-      this.config.security = {
-        requireAuthOnConnect: loaded.security.requireAuthOnConnect,
-      };
     }
 
     if (
@@ -232,19 +217,6 @@ export class ConfigService {
 
   saveWindowSettings(settings: WindowSettings): void {
     this.config.window = settings;
-    this.save();
-  }
-
-  getSecuritySettings(): SecuritySettings {
-    return {
-      requireAuthOnConnect:
-        this.config.security?.requireAuthOnConnect ??
-        DEFAULT_REQUIRE_AUTH_ON_CONNECT,
-    };
-  }
-
-  saveSecuritySettings(settings: SecuritySettings): void {
-    this.config.security = settings;
     this.save();
   }
 

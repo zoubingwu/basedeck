@@ -13,19 +13,8 @@ const ENCRYPTION_IV_BYTES = 12;
 const MASTER_KEY_BYTES = 32;
 const MASTER_KEY_SERVICE = APP_BUNDLE_IDENTIFIER;
 const MASTER_KEY_ACCOUNT = APP_DISPLAY_NAME;
-const DEFAULT_MASTER_KEY_REASON = "access BaseDeck master encryption key";
+const DEFAULT_AUTH_REASON = "Authenticate to access saved database credentials";
 const ENCRYPTED_PAYLOAD_VERSION = 1;
-
-type MasterKeyReadOptions = {
-  reason?: string;
-  requestAuthPrompt?: boolean;
-  forceRefresh?: boolean;
-};
-
-type DecryptOptions = {
-  reason?: string;
-  requestAuthPrompt?: boolean;
-};
 
 function createUnavailableError(message: string): SecretStoreError {
   return new SecretStoreError("SECRET_STORE_UNAVAILABLE", message);
@@ -62,8 +51,8 @@ function toSecretStoreError(error: unknown): SecretStoreError {
   );
 }
 
-function resolveReason(reason?: string): string {
-  return reason?.trim() || DEFAULT_MASTER_KEY_REASON;
+function resolveAuthorizationReason(reason: string): string {
+  return reason.trim() || DEFAULT_AUTH_REASON;
 }
 
 function decodeStoredKey(value: string): Buffer {
@@ -127,6 +116,8 @@ export class AppSecretCryptoService {
   private readonly secretStore: SecretStore | null;
   private masterKey: Buffer | null | undefined = undefined;
   private masterKeyPromise: Promise<Buffer> | null = null;
+  private authorizationGranted = false;
+  private authorizationPromise: Promise<void> | null = null;
 
   constructor(options: { secretStore?: SecretStore | null } = {}) {
     this.secretStore =
@@ -146,11 +137,38 @@ export class AppSecretCryptoService {
   }
 
   async authorize(reason: string): Promise<void> {
-    await this.readMasterKey({
-      reason,
-      requestAuthPrompt: true,
-      forceRefresh: true,
+    if (this.authorizationGranted) {
+      return;
+    }
+
+    if (!this.secretStore || !this.secretStore.isSupported()) {
+      throw createUnavailableError(
+        "macOS keychain is unavailable. Build native keychain module first.",
+      );
+    }
+
+    if (!this.secretStore.authorize) {
+      this.authorizationGranted = true;
+      return;
+    }
+
+    if (this.authorizationPromise) {
+      return this.authorizationPromise;
+    }
+
+    const authorize = this.secretStore
+      .authorize(resolveAuthorizationReason(reason))
+      .then(() => {
+        this.authorizationGranted = true;
+      });
+
+    this.authorizationPromise = authorize.finally(() => {
+      if (this.authorizationPromise === authorize) {
+        this.authorizationPromise = null;
+      }
     });
+
+    return this.authorizationPromise;
   }
 
   async encryptText(value: string): Promise<EncryptedPayload> {
@@ -166,11 +184,8 @@ export class AppSecretCryptoService {
     return encryptPlaintext(value, this.masterKey);
   }
 
-  async decryptText(
-    envelope: EncryptedPayload,
-    options: DecryptOptions = {},
-  ): Promise<string> {
-    const key = await this.readMasterKey(options);
+  async decryptText(envelope: EncryptedPayload): Promise<string> {
+    const key = await this.readMasterKey();
     return decryptPlaintext(envelope, key);
   }
 
@@ -182,22 +197,12 @@ export class AppSecretCryptoService {
     return this.encryptTextSync(JSON.stringify(value));
   }
 
-  async decryptJSON<T>(
-    envelope: EncryptedPayload,
-    options: DecryptOptions = {},
-  ): Promise<T> {
-    return JSON.parse(await this.decryptText(envelope, options)) as T;
+  async decryptJSON<T>(envelope: EncryptedPayload): Promise<T> {
+    return JSON.parse(await this.decryptText(envelope)) as T;
   }
 
-  private async readMasterKey(
-    options: MasterKeyReadOptions = {},
-  ): Promise<Buffer> {
-    const shouldPrompt = options.requestAuthPrompt === true;
-    if (
-      !shouldPrompt &&
-      !options.forceRefresh &&
-      this.masterKey instanceof Buffer
-    ) {
+  private async readMasterKey(): Promise<Buffer> {
+    if (this.masterKey instanceof Buffer) {
       return this.masterKey;
     }
 
@@ -207,11 +212,11 @@ export class AppSecretCryptoService {
       );
     }
 
-    if (!shouldPrompt && !options.forceRefresh && this.masterKeyPromise) {
+    if (this.masterKeyPromise) {
       return this.masterKeyPromise;
     }
 
-    const load = this.resolveMasterKey(options).finally(() => {
+    const load = this.resolveMasterKey().finally(() => {
       if (this.masterKeyPromise === load) {
         this.masterKeyPromise = null;
       }
@@ -220,9 +225,7 @@ export class AppSecretCryptoService {
     return load;
   }
 
-  private async resolveMasterKey(
-    options: MasterKeyReadOptions,
-  ): Promise<Buffer> {
+  private async resolveMasterKey(): Promise<Buffer> {
     const secretStore = this.secretStore;
     if (!secretStore || !secretStore.isSupported()) {
       throw createUnavailableError(
@@ -230,13 +233,10 @@ export class AppSecretCryptoService {
       );
     }
 
-    const reason = resolveReason(options.reason);
     try {
       const stored = await secretStore.getSecret({
         service: MASTER_KEY_SERVICE,
         account: MASTER_KEY_ACCOUNT,
-        reason,
-        requestAuthPrompt: options.requestAuthPrompt,
       });
       const decoded = decodeStoredKey(stored);
       this.masterKey = decoded;

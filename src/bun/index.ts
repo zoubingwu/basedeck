@@ -40,6 +40,8 @@ let appMenuListenerAttached = false;
 let beforeQuitListenerAttached = false;
 let updateCheckInProgress = false;
 
+process.title = APP_DISPLAY_NAME;
+
 function toErrorMessage(error: unknown): string {
   if (error instanceof Error) {
     return error.message;

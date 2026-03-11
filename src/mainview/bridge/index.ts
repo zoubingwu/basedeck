@@ -11,7 +11,6 @@ import {
   type ExecuteSQLInput,
   type ExtractMetadataInput,
   type ReadEntityInput,
-  type SecuritySettings,
   type StartAgentRunInput,
   type StartAgentRunOutput,
   type ThemeSettings,
@@ -261,14 +260,6 @@ export const api = {
     saveWindowSettings: (input: { settings: WindowSettings }) =>
       callRPC("saveWindowSettings", () =>
         getRPC().request.saveWindowSettings(input),
-      ),
-    getSecuritySettings: () =>
-      callRPC("getSecuritySettings", () =>
-        getRPC().request.getSecuritySettings({}),
-      ),
-    saveSecuritySettings: (input: { settings: SecuritySettings }) =>
-      callRPC("saveSecuritySettings", () =>
-        getRPC().request.saveSecuritySettings(input),
       ),
     getAgentSettings: () =>
       callRPC("getAgentSettings", () => getRPC().request.getAgentSettings({})),

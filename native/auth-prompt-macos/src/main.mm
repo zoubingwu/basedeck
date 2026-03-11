@@ -33,13 +33,14 @@ int MapAuthExitCode(NSError* error) {
 
 NSString* ReadPromptReason(int argc, const char* argv[]) {
   if (argc < 2 || !argv[1]) {
-    return @"authenticate to continue";
+    return @"Authenticate to continue";
   }
 
   NSString* reason = [NSString stringWithUTF8String:argv[1]];
   if (!reason || reason.length == 0) {
-    return @"authenticate to continue";
+    return @"Authenticate to continue";
   }
+
   return reason;
 }
 
@@ -51,6 +52,7 @@ void PrintError(NSString* message) {
   if (!message || message.length == 0) {
     return;
   }
+
   fprintf(stderr, "%s\n", [message UTF8String]);
 }
 

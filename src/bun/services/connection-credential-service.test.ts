@@ -18,8 +18,8 @@ import type {
 import { SecretStoreError } from "./secret-store";
 
 class MemorySecretStore implements SecretStore {
-  readonly authPromptReasons: string[] = [];
   private readonly values = new Map<string, string>();
+  private authorizeCalls = 0;
 
   isSupported(): boolean {
     return true;
@@ -29,14 +29,15 @@ class MemorySecretStore implements SecretStore {
     this.values.set(`${input.service}:${input.account}`, input.value);
   }
 
+  async authorize(_reason: string): Promise<void> {
+    this.authorizeCalls += 1;
+  }
+
   async getSecret(input: SecretGetInput): Promise<string> {
     const key = `${input.service}:${input.account}`;
     const value = this.values.get(key);
     if (!value) {
       throw new SecretStoreError("SECRET_NOT_FOUND", "not found");
-    }
-    if (input.requestAuthPrompt) {
-      this.authPromptReasons.push(input.reason);
     }
     return value;
   }
@@ -56,14 +57,15 @@ class MemorySecretStore implements SecretStore {
   keys(): string[] {
     return Array.from(this.values.keys()).sort();
   }
+
+  readAuthorizeCalls(): number {
+    return this.authorizeCalls;
+  }
 }
 
 class MemoryConfigService {
   private nextId = 1;
   private readonly connections = new Map<string, StoredConnectionProfile>();
-  private readonly security = {
-    requireAuthOnConnect: true,
-  };
 
   constructor(seed?: Record<string, StoredConnectionProfile>) {
     for (const [id, profile] of Object.entries(seed || {})) {
@@ -72,10 +74,6 @@ class MemoryConfigService {
         id: undefined,
       });
     }
-  }
-
-  getSecuritySettings(): { requireAuthOnConnect: boolean } {
-    return { ...this.security };
   }
 
   getAllConnections(): Record<string, StoredConnectionProfile> {
@@ -121,7 +119,7 @@ class StubConnectorGatewayService {
 }
 
 describe("connection credential service", () => {
-  it("stores saved secrets as encrypted payloads and keeps auth-on-connect", async () => {
+  it("stores saved secrets as encrypted payloads and restores them on connect", async () => {
     const configService = new MemoryConfigService();
     const connectorService = new StubConnectorGatewayService();
     const secretStore = new MemorySecretStore();
@@ -155,15 +153,12 @@ describe("connection credential service", () => {
 
     const connected = await service.resolveConnectionForConnect(connectionId);
     expect(connected.options.password).toBe("secret-1");
-    expect(secretStore.authPromptReasons).toEqual([
-      "authenticate to connect with this database",
-    ]);
 
     const savedForUi = service.getSavedConnectionsForUI()[connectionId];
     expect(savedForUi.options.password).toBe("");
   });
 
-  it("reuses stored secrets during test-connection with one auth gate", async () => {
+  it("reuses stored secrets during test-connection", async () => {
     const connectionId = "conn-2";
     const configService = new MemoryConfigService();
     const connectorService = new StubConnectorGatewayService();
@@ -187,7 +182,6 @@ describe("connection credential service", () => {
         password: "secret-2",
       },
     });
-    secretStore.authPromptReasons.length = 0;
 
     const resolved = await saveService.resolveProfileForTest({
       id: connectionId,
@@ -200,8 +194,47 @@ describe("connection credential service", () => {
     } satisfies ConnectionProfile);
 
     expect(resolved.options.password).toBe("secret-2");
-    expect(secretStore.authPromptReasons).toEqual([
-      "authenticate to test this database connection",
-    ]);
+  });
+
+  it("authorizes stored secret reuse only once per app launch", async () => {
+    const connectionId = "conn-3";
+    const configService = new MemoryConfigService();
+    const connectorService = new StubConnectorGatewayService();
+    const secretStore = new MemorySecretStore();
+    const cryptoService = new AppSecretCryptoService({ secretStore });
+    const service = new ConnectionCredentialService(
+      configService as never,
+      connectorService as never,
+      {
+        cryptoService,
+        platform: "darwin",
+      },
+    );
+
+    await service.saveConnection({
+      id: connectionId,
+      name: "prod",
+      kind: "postgres",
+      options: {
+        host: "db.internal",
+        password: "secret-3",
+      },
+    });
+
+    const connected = await service.resolveConnectionForConnect(connectionId);
+    expect(connected.options.password).toBe("secret-3");
+
+    const resolved = await service.resolveProfileForTest({
+      id: connectionId,
+      name: "prod",
+      kind: "postgres",
+      options: {
+        host: "db.internal",
+        password: "",
+      },
+    } satisfies ConnectionProfile);
+
+    expect(resolved.options.password).toBe("secret-3");
+    expect(secretStore.readAuthorizeCalls()).toBe(1);
   });
 });

@@ -9,7 +9,6 @@ import {
   useTheme,
 } from "@/components/ThemeProvider";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogClose,
@@ -40,9 +39,7 @@ function SettingsModal({ children }: SettingsModalProps) {
   const { baseTheme, mode, setBaseTheme, setMode } = useTheme();
   const [open, setOpen] = useState(false);
   const [agentProvider, setAgentProvider] = useState<AgentProvider>("codex");
-  const [requireAuthOnConnect, setRequireAuthOnConnect] = useState(true);
   const [isSavingAgent, setIsSavingAgent] = useState(false);
-  const [isSavingSecurity, setIsSavingSecurity] = useState(false);
   const clearAgentSession = useWorkspaceStore(
     (state) => state.clearAgentSession,
   );
@@ -56,24 +53,11 @@ function SettingsModal({ children }: SettingsModalProps) {
     refetchOnWindowFocus: false,
   });
 
-  const { data: securitySettings } = useQuery({
-    queryKey: ["securitySettings"],
-    queryFn: () => api.settings.getSecuritySettings(),
-    refetchOnWindowFocus: false,
-  });
-
   useEffect(() => {
     return onEvent(APP_EVENTS.appSettingsRequested, () => {
       setOpen(true);
     });
   }, []);
-
-  useEffect(() => {
-    if (!securitySettings) {
-      return;
-    }
-    setRequireAuthOnConnect(securitySettings.requireAuthOnConnect);
-  }, [securitySettings]);
 
   useEffect(() => {
     if (!agentSettings) {
@@ -111,25 +95,6 @@ function SettingsModal({ children }: SettingsModalProps) {
       });
     } finally {
       setIsSavingAgent(false);
-    }
-  };
-
-  const handleRequireAuthOnConnectChange = async (nextValue: boolean) => {
-    const previousValue = requireAuthOnConnect;
-    setRequireAuthOnConnect(nextValue);
-    setIsSavingSecurity(true);
-    try {
-      await api.settings.saveSecuritySettings({
-        settings: { requireAuthOnConnect: nextValue },
-      });
-    } catch (error) {
-      setRequireAuthOnConnect(previousValue);
-      toast.error("Failed to save security settings", {
-        description:
-          error instanceof Error ? error.message : "Please try again.",
-      });
-    } finally {
-      setIsSavingSecurity(false);
     }
   };
 
@@ -239,36 +204,6 @@ function SettingsModal({ children }: SettingsModalProps) {
             <p className="text-xs text-muted-foreground">
               Changing the provider starts a fresh AI conversation.
               {isAgentRunning ? " Stop the current run before switching." : ""}
-            </p>
-          </div>
-        </fieldset>
-
-        <fieldset
-          data-testid="settings-modal-security-field"
-          className="grid grid-cols-4 items-start gap-4"
-        >
-          <Label htmlFor="require-auth-on-connect" className="text-right pt-1">
-            Security
-          </Label>
-          <div className="col-span-3 space-y-2">
-            <div className="flex items-center gap-2">
-              <Checkbox
-                id="require-auth-on-connect"
-                data-testid="settings-modal-security-toggle"
-                checked={requireAuthOnConnect}
-                disabled={isSavingSecurity}
-                onCheckedChange={(checked) =>
-                  typeof checked === "boolean" &&
-                  void handleRequireAuthOnConnectChange(checked)
-                }
-              />
-              <Label htmlFor="require-auth-on-connect" className="font-normal">
-                Require authentication before each saved connection
-              </Label>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Turn this off to reconnect without seeing the local auth prompt
-              each time.
             </p>
           </div>
         </fieldset>

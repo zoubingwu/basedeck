@@ -28,8 +28,6 @@ const CACHE_FLUSH_DELAY_MS = 750;
 const CACHE_ENTITY_LIMIT = 5;
 const CACHE_SAMPLE_ROW_LIMIT = 5;
 const CACHE_SAMPLE_CELL_CHAR_LIMIT = 120;
-const CACHE_ACCESS_REASON = "access BaseDeck schema context cache";
-
 const SENSITIVE_COLUMN_RE =
   /(^|[_-])(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|refresh[_-]?token|authorization|auth|cookie|session|credential|private[_-]?key|client[_-]?secret|email|phone|mobile|ssn)([_-]|$)/i;
 const SCHEMA_MUTATION_RE =
@@ -726,10 +724,6 @@ export class SchemaContextCacheService {
     const parsed =
       await this.cryptoService.decryptJSON<ConnectionSchemaContextSnapshot>(
         envelope,
-        {
-          reason: CACHE_ACCESS_REASON,
-          requestAuthPrompt: false,
-        },
       );
 
     if (

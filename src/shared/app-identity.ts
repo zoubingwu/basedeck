@@ -3,7 +3,6 @@ export const APP_SLUG = "basedeck";
 export const APP_BUNDLE_IDENTIFIER = "com.zoubingwu.basedeck";
 export const CONFIG_DIR_NAME = ".basedeck";
 export const LOG_FILE_NAME = "basedeck.log";
-export const AUTH_PROMPT_BINARY_NAME = "BaseDeck";
 
 export const DEFAULT_SOURCE_REPOSITORY = "zoubingwu/basedeck";
 export const DEFAULT_PUBLIC_RELEASE_REPOSITORY = "zoubingwu/basedeck-releases";
@@ -14,6 +13,7 @@ export const APP_RELEASE_BASE_URL_ENV = `${APP_ENV_PREFIX}_RELEASE_BASE_URL`;
 export const APP_CODEX_PATH_ENV = `${APP_ENV_PREFIX}_CODEX_PATH`;
 export const APP_CLAUDE_PATH_ENV = `${APP_ENV_PREFIX}_CLAUDE_PATH`;
 export const APP_KEYCHAIN_NODE_PATH_ENV = `${APP_ENV_PREFIX}_KEYCHAIN_NODE_PATH`;
+export const AUTH_PROMPT_BINARY_NAME = APP_DISPLAY_NAME;
 export const APP_AUTH_PROMPT_PATH_ENV = `${APP_ENV_PREFIX}_AUTH_PROMPT_PATH`;
 
 export const APP_MCP_SERVER_NAME = `${APP_SLUG}_sql`;

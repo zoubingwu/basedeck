@@ -17,7 +17,7 @@ import {
 
 type KeychainNativeBinding = {
   setSecret: (service: string, account: string, value: string) => void;
-  getSecret: (service: string, account: string, reason: string) => string;
+  getSecret: (service: string, account: string) => string;
   deleteSecret: (service: string, account: string) => void;
 };
 
@@ -154,18 +154,18 @@ function candidateAuthPromptPaths(): string[] {
 
 function resolveAuthPromptPath(): string {
   const checked: string[] = [];
+
   for (const candidate of candidateAuthPromptPaths()) {
+    checked.push(candidate);
     if (!existsSync(candidate)) {
       continue;
     }
-    checked.push(candidate);
+
     return candidate;
   }
 
   throw createUnavailableError(
-    `macOS auth prompt helper not found (checked: ${
-      checked.length > 0 ? checked.join(", ") : "no existing candidate files"
-    })`,
+    `macOS auth prompt helper not found (checked: ${checked.join(", ")})`,
   );
 }
 
@@ -263,6 +263,7 @@ export class MacOSKeychainSecretStore implements SecretStore {
         )
       );
     }
+
     return {
       binding: this.binding,
       authPromptPath: this.authPromptPath,
@@ -302,6 +303,16 @@ export class MacOSKeychainSecretStore implements SecretStore {
     );
   }
 
+  async authorize(reason: string): Promise<void> {
+    try {
+      const normalizedReason =
+        reason.trim() || "Authenticate to access saved database credentials";
+      this.runAuthPrompt(normalizedReason);
+    } catch (error) {
+      throw coerceSecretStoreError(error);
+    }
+  }
+
   async setSecret(input: SecretSetInput): Promise<void> {
     try {
       const { binding } = this.assertSupport();
@@ -314,13 +325,7 @@ export class MacOSKeychainSecretStore implements SecretStore {
   async getSecret(input: SecretGetInput): Promise<string> {
     try {
       const { binding } = this.assertSupport();
-      const shouldPrompt = input.requestAuthPrompt !== false;
-      const reason =
-        input.reason?.trim() || "authenticate to access saved secret";
-      if (shouldPrompt) {
-        this.runAuthPrompt(reason);
-      }
-      return binding.getSecret(input.service, input.account, reason);
+      return binding.getSecret(input.service, input.account);
     } catch (error) {
       throw coerceSecretStoreError(error);
     }

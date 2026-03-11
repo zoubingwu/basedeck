@@ -35,11 +35,9 @@ clang++ \
   -I"$NODE_INCLUDE" \
   -framework Foundation \
   -framework Security \
-  -framework LocalAuthentication \
   -bundle \
   -undefined dynamic_lookup \
   "$SRC_FILE" \
   -o "$OUT_FILE"
 
 echo "built $OUT_FILE"
-
