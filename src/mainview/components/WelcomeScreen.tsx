@@ -3,7 +3,7 @@ import type { ConnectionProfile, ConnectorManifest } from "@shared/contracts";
 import { useMount } from "ahooks";
 import { formatDistanceToNow } from "date-fns";
 import { Loader, PlusCircleIcon, SettingsIcon } from "lucide-react";
-import { memo, useCallback, useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/bridge";
 import { Button } from "@/components/ui/button";
@@ -29,6 +29,7 @@ const WelcomeScreen = () => {
   const [isLoadingConnections, setIsLoadingConnections] = useState(true);
   const [isLoadingConnectors, setIsLoadingConnectors] = useState(true);
   const [connectingId, setConnectingId] = useState<string | null>(null);
+  const connectInFlightRef = useRef(false);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [editingConnection, setEditingConnection] = useState<{
@@ -79,6 +80,11 @@ const WelcomeScreen = () => {
   });
 
   const handleConnect = async (connectionId: string) => {
+    if (connectInFlightRef.current) {
+      return;
+    }
+
+    connectInFlightRef.current = true;
     setConnectingId(connectionId);
     try {
       const profile = await api.connection.connectUsingSaved({ connectionId });
@@ -88,6 +94,7 @@ const WelcomeScreen = () => {
       console.error(`Connect using ${connectionId} error:`, error);
       toast.error("Connection Failed", { description: error?.message });
     } finally {
+      connectInFlightRef.current = false;
       setConnectingId(null);
     }
   };

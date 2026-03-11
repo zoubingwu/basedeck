@@ -7,7 +7,7 @@ import type {
 import { isConnectorKind } from "@shared/contracts";
 import { readBooleanOption, readStringOption } from "@shared/options";
 import { Loader } from "lucide-react";
-import { type FormEvent, useEffect, useMemo, useState } from "react";
+import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/bridge";
 import { Button } from "@/components/ui/button";
@@ -220,6 +220,7 @@ export function ConnectionFormDialog({
   const [isImportPopoverOpen, setIsImportPopoverOpen] = useState(false);
   const [isTesting, setIsTesting] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const testInFlightRef = useRef(false);
 
   useEffect(() => {
     if (!isOpen) {
@@ -326,6 +327,11 @@ export function ConnectionFormDialog({
   };
 
   const handleTestConnection = async () => {
+    if (testInFlightRef.current) {
+      return;
+    }
+
+    testInFlightRef.current = true;
     setIsTesting(true);
     try {
       const success = await api.connection.testConnection({
@@ -350,6 +356,7 @@ export function ConnectionFormDialog({
               : "An unknown error occurred.",
       });
     } finally {
+      testInFlightRef.current = false;
       setIsTesting(false);
     }
   };
