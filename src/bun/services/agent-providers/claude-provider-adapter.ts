@@ -15,6 +15,7 @@ import {
   formatClaudeMCPToolName,
   normalizeAgentToolName,
 } from "../../../shared/contracts";
+import { resolveAgentExecutable } from "../agent-cli-env";
 import { MCP_TOOL_NAMES } from "../agent-mcp-tooling";
 import {
   type AgentProviderAdapter,
@@ -533,19 +534,10 @@ export class ClaudeProviderAdapter implements AgentProviderAdapter {
   private resolveExecutable(): string {
     const overridePath = process.env[APP_CLAUDE_PATH_ENV]?.trim();
     if (overridePath) {
-      return overridePath;
-    }
-
-    const detected = Bun.which("claude");
-    if (detected) {
-      return detected;
+      return resolveAgentExecutable(overridePath) || overridePath;
     }
 
     const fallback = join(homedir(), ".local", "bin", "claude");
-    if (existsSync(fallback)) {
-      return fallback;
-    }
-
-    return "claude";
+    return resolveAgentExecutable("claude", [fallback]) || "claude";
   }
 }

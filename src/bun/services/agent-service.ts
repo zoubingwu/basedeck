@@ -24,6 +24,7 @@ import {
   readBooleanOption as readBoolOpt,
   readStringOption,
 } from "../utils/connector-options";
+import { resolveAgentPATH } from "./agent-cli-env";
 import type { AgentMCPService } from "./agent-mcp-service";
 import {
   getScopeArgKeys,
@@ -395,6 +396,11 @@ export class AgentService {
     const env: Record<string, string> = {};
     for (const [key, value] of Object.entries(process.env)) {
       env[key] = String(value ?? "");
+    }
+
+    const agentPATH = resolveAgentPATH();
+    if (agentPATH) {
+      env.PATH = agentPATH;
     }
 
     env[APP_MCP_BEARER_ENV] = mcpToken;

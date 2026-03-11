@@ -13,6 +13,7 @@ import type {
   AgentToolOutput,
 } from "../../../shared/contracts";
 import { normalizeAgentToolName } from "../../../shared/contracts";
+import { resolveAgentExecutable } from "../agent-cli-env";
 import {
   type AgentProviderAdapter,
   type AgentProviderEventParser,
@@ -361,19 +362,10 @@ export class CodexProviderAdapter implements AgentProviderAdapter {
   private resolveExecutable(): string {
     const overridePath = process.env[APP_CODEX_PATH_ENV]?.trim();
     if (overridePath) {
-      return overridePath;
-    }
-
-    const detected = Bun.which("codex");
-    if (detected) {
-      return detected;
+      return resolveAgentExecutable(overridePath) || overridePath;
     }
 
     const fallback = join(homedir(), ".bun", "bin", "codex");
-    if (existsSync(fallback)) {
-      return fallback;
-    }
-
-    return "codex";
+    return resolveAgentExecutable("codex", [fallback]) || "codex";
   }
 }
