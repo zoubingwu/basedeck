@@ -47,9 +47,8 @@ map_arch() {
 download_previous_patch_inputs() {
   local base_url="$1"
   local platform_prefix="$2"
-  local tarball_name="$3"
-  local prev_update_path="$4"
-  local prev_tarball_path="$5"
+  local prev_update_path="$3"
+  local prev_tarball_path="$4"
 
   [[ -n "${base_url}" ]] || return 1
 
@@ -70,7 +69,17 @@ download_previous_patch_inputs() {
     return 1
   fi
 
-  local tarball_url="${base_url%/}/${platform_prefix}-${tarball_name}"
+  local previous_hash
+  previous_hash="$(
+    bun -e '
+      const file = process.argv[1];
+      const data = JSON.parse(await Bun.file(file).text());
+      process.stdout.write(typeof data.hash === "string" ? data.hash : "");
+    ' "${prev_update_path}"
+  )"
+  [[ -n "${previous_hash}" ]] || return 1
+
+  local tarball_url="${base_url%/}/${platform_prefix}-${previous_hash}.app.tar.zst"
   if ! curl --fail --silent --show-error --location \
     --output "${prev_tarball_path}" \
     "${tarball_url}?$(date +%s)"; then
@@ -169,9 +178,8 @@ CURRENT_TAR_FOR_PATCH_PATH="${WORK_DIR}/current.tar"
 PATCH_OUTPUT_PATH=""
 
 if download_previous_patch_inputs \
-  "${BASEDECK_RELEASE_BASE_URL:-}" \
+  "${BASEDECK_PREVIOUS_RELEASE_BASE_URL:-}" \
   "${PLATFORM_PREFIX}" \
-  "$(basename "${ARTIFACT_TARBALL_PATH}")" \
   "${PREV_UPDATE_JSON_PATH}" \
   "${PREV_TARBALL_PATH}"; then
   PREVIOUS_HASH="$(bun -e 'const data = JSON.parse(await Bun.file(process.argv[1]).text()); process.stdout.write(data.hash ?? "");' "${PREV_UPDATE_JSON_PATH}")"
