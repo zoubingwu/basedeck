@@ -11,7 +11,7 @@ Today it supports MySQL, TiDB, PostgreSQL, SQLite, BigQuery, and Cloudflare D1. 
 - Run SQL directly against the active connection.
 - Hand SQL and exploration tasks to a local AI agent through a BaseDeck-managed MCP bridge.
 - Require explicit UI approval before write SQL executes from the AI panel.
-- Persist connection profiles, window state, theme, security settings, and preferred agent provider.
+- Persist connection profiles, window state, theme, and preferred agent provider.
 - Warm metadata in the background after connect and reuse encrypted schema-aware prompt context across sessions.
 
 ## Supported Connectors
@@ -95,7 +95,6 @@ Node is required because the macOS Keychain addon locates Node-API headers from 
 - Theme mode: `light`, `dark`, or `system`
 - Base theme: selectable renderer theme pack
 - Agent provider: `codex` or `claude`
-- Security: require auth on connect
 
 Changing the agent provider clears the current AI conversation by design.
 
@@ -120,10 +119,10 @@ Changing the agent provider clears the current AI conversation by design.
 
 ### Security model
 
-- On macOS, BaseDeck stores one master AES-256-GCM key in Keychain and encrypts all persisted sensitive data before writing it to disk.
+- On macOS, BaseDeck stores one master AES-256-GCM key in the macOS Keychain and encrypts all persisted sensitive data before writing it to disk.
 - Saved connection secrets are encrypted into `config.json`; schema-context snapshots are encrypted on disk with the same master key.
+- The first time a saved connection needs stored secrets after app launch, BaseDeck asks macOS to verify the user with Touch ID or device password, then reuses the in-memory master key for later reconnects in that app session.
 - Write SQL initiated by the AI panel requires explicit approval.
-- `requireAuthOnConnect` can force an explicit auth gate before BaseDeck decrypts saved connection secrets for a connection.
 
 For non-macOS development environments, secret storage falls back to inline plaintext because the native keychain path is macOS-specific.
 
@@ -221,7 +220,7 @@ bun run build:mac:stable
 - `src/mainview/components/`: explorer, tables, tabs, settings, AI panel, status UI
 - `src/mainview/stores/`: Zustand state for shell and workspace
 - `src/shared/`: contracts, RPC schema, and cross-runtime helpers
-- `native/`: macOS Keychain addon and biometric auth helper
+- `native/`: macOS Keychain addon and local-auth helper build scripts
 - `docs/plans/`: design and implementation plans
 
 ## Architecture Notes
@@ -270,7 +269,7 @@ These are useful when developing locally or debugging packaged builds.
 | `BASEDECK_CODEX_PATH` | Override the `codex` executable path |
 | `BASEDECK_CLAUDE_PATH` | Override the `claude` executable path |
 | `BASEDECK_KEYCHAIN_NODE_PATH` | Override the native macOS keychain addon path |
-| `BASEDECK_AUTH_PROMPT_PATH` | Override the biometric auth helper path |
+| `BASEDECK_AUTH_PROMPT_PATH` | Override the local-auth helper path |
 | `BASEDECK_RELEASE_BASE_URL` | Override Electrobun updater base URL |
 | `GOOGLE_OAUTH_ACCESS_TOKEN` | Supply a BigQuery ADC token directly |
 | `GOOGLE_APPLICATION_CREDENTIALS` | Point BigQuery ADC at a service account JSON file |

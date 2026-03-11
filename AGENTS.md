@@ -71,10 +71,10 @@
 - `src/bun/index.ts`: main Electrobun bootstrap, window creation, and lifecycle persistence
 - `src/bun/rpc.ts`: Bun-side RPC handlers and service wiring
 - `src/bun/services/`: config, sessions, connectors, metadata, updater, logging, provider adapters, and agent/MCP orchestration
-- `src/bun/services/app-secret-crypto-service.ts`: shared master-key encryption and explicit auth gate for persisted sensitive data
+- `src/bun/services/app-secret-crypto-service.ts`: shared master-key encryption plus the once-per-launch local-auth gate before saved secret reuse
 - `src/bun/services/agent-provider-adapter.ts`: Bun-side provider adapter contract for local CLI agents
 - `src/bun/services/agent-providers/`: Codex and Claude CLI launch/parsing adapters that normalize provider event streams
-- `src/bun/services/connection-credential-service.ts`: saved connection persistence, secret migration, and decrypt-on-connect/test flow
+- `src/bun/services/connection-credential-service.ts`: saved connection persistence, stored secret resolution, and decrypt-on-connect/test flow
 - `src/bun/services/schema-context-cache-service.ts`: encrypted per-connection schema/sample cache used to inject schema-aware Markdown context into agent runs
 - `src/bun/connectors/`: manifest-backed connector implementations for supported backends
 - `src/bun/utils/`: shared connector and SQL helper utilities
@@ -97,8 +97,8 @@
 - `src/shared/coercion.ts`: shared unknown-to-record/string coercion helpers used by Bun and renderer
 - `src/shared/options.ts`: shared pure option-reading helpers for `Record<string, unknown>` payloads, including string/boolean reads
 - `src/shared/string-utils.ts`: shared pure string helpers safe across Bun and renderer
+- `native/auth-prompt-macos/`: standalone macOS local-auth helper executable and build scripts
 - `native/keychain-macos/`: Node-API macOS Keychain addon and build scripts
-- `native/auth-prompt-macos/`: standalone macOS biometric auth helper executable and build scripts
 - `scripts/`: local developer utility scripts, including disposable database bootstrap helpers
 - `scripts/macos-finalize-release.sh`: finalizes stable macOS release artifacts after Electrobun packaging by re-signing inner and outer app bundles, rebuilding the DMG, and regenerating finalized patch assets
 - `website/`: Astro marketing website used for the public landing and pricing pages
