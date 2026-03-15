@@ -36,47 +36,15 @@ import {
   </section>
 
   <section class="section" data-testid="landing-preview">
-    <div class="preview-shell">
-      <div class="preview-toolbar">
-        <div class="preview-dots" aria-hidden="true">
-          <span></span>
-          <span></span>
-          <span></span>
-        </div>
-        <div class="preview-title">BaseDeck workspace</div>
-      </div>
-
-      <div class="preview-grid">
-        <aside class="preview-sidebar">
-          <div class="preview-label">Schema Explorer</div>
-          <div class="preview-node">users</div>
-          <div class="preview-node active">orders</div>
-          <div class="preview-node">subscriptions</div>
-          <div class="preview-node">events</div>
-        </aside>
-
-        <div class="preview-main">
-          <div class="preview-panel">
-            <div class="preview-heading">Agent prompt</div>
-            <div class="preview-copy">
-              Calculate weekly revenue by customer and draft the SQL.
-            </div>
-          </div>
-
-          <div class="preview-panel">
-            <div class="preview-heading">SQL draft</div>
-            <pre class="code-sample"><span class="code-keyword">WITH</span> weekly_revenue <span class="code-keyword">AS</span> (
-  <span class="code-keyword">SELECT</span> customer_id, date_trunc('week', created_at) <span class="code-keyword">AS</span> revenue_week,
-         <span class="code-keyword">SUM</span>(amount) <span class="code-keyword">AS</span> total_revenue
-  <span class="code-keyword">FROM</span> orders
-  <span class="code-keyword">GROUP BY</span> customer_id, revenue_week
-)
-<span class="code-keyword">SELECT</span> customer_id, total_revenue
-<span class="code-keyword">FROM</span> weekly_revenue
-<span class="code-keyword">ORDER BY</span> total_revenue <span class="code-keyword">DESC</span>;</pre>
-          </div>
-        </div>
-      </div>
+    <div class="preview-shell" data-testid="landing-preview-image-shell">
+      <img
+        src="/screenshot.jpg"
+        alt="BaseDeck desktop workspace screenshot"
+        width="2748"
+        height="1772"
+        class="preview-image"
+        data-testid="landing-preview-image"
+      />
     </div>
   </section>
 
