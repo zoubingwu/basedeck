@@ -74,10 +74,10 @@ export const pricingPlans = [
   },
   {
     name: "Pro License",
-    price: "$39",
+    price: "$0",
     originalPrice: "$59",
     priceNote: "Early bird",
-    badge: "One-time purchase",
+    badge: "Free for now",
     description:
       "Unlock the full workspace for daily use across multiple databases and projects.",
     features: [
@@ -86,12 +86,12 @@ export const pricingPlans = [
       "Lifetime access to the version you purchased",
       "1 year of updates included",
     ],
-    ctaLabel: "Buy Pro License",
+    ctaLabel: "Get Pro Access",
     ctaHref: "#",
     ctaExternal: false,
     ctaVariant: "primary" as const,
     helperText:
-      "Early bird launch pricing for developers and data teams who want BaseDeck in daily rotation.",
+      "Temporary early-bird access while checkout is being finalized.",
   },
 ] as const;
 
