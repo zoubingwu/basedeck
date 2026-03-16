@@ -1,0 +1,27 @@
+---
+import MarketingLayout from "../../layouts/MarketingLayout.astro";
+---
+
+<MarketingLayout
+  title="Checkout canceled"
+  description="Your BaseDeck Pro checkout was not completed."
+  activePage="pricing"
+>
+  <section class="section section-tight hero" data-testid="billing-cancel-page">
+    <p class="eyebrow">Checkout canceled</p>
+    <h1>No charge was completed.</h1>
+    <p class="hero-lead">
+      You can return to pricing any time and start the checkout again. The
+      Community tier remains available if you want to keep evaluating BaseDeck
+      first.
+    </p>
+    <div class="hero-actions" data-testid="billing-cancel-actions">
+      <a href="/pricing" class="btn btn-primary" data-testid="billing-cancel-pricing-button">
+        Return to pricing
+      </a>
+      <a href="/download" class="btn btn-secondary" data-testid="billing-cancel-download-button">
+        Download Community
+      </a>
+    </div>
+  </section>
+</MarketingLayout>

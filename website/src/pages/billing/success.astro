@@ -1,0 +1,28 @@
+---
+import MarketingLayout from "../../layouts/MarketingLayout.astro";
+import { downloadUrl } from "../../lib/marketing-content";
+---
+
+<MarketingLayout
+  title="Purchase complete"
+  description="Your BaseDeck Pro checkout is complete."
+  activePage="pricing"
+>
+  <section class="section section-tight hero" data-testid="billing-success-page">
+    <p class="eyebrow">Purchase complete</p>
+    <h1>Your BaseDeck Pro order is confirmed.</h1>
+    <p class="hero-lead">
+      Lemon Squeezy should email your receipt and license key. Keep that key for
+      desktop activation. Your existing version remains valid forever, and this
+      purchase includes one year of updates from the purchase date.
+    </p>
+    <div class="hero-actions" data-testid="billing-success-actions">
+      <a href={downloadUrl} class="btn btn-primary" data-testid="billing-success-download-button">
+        Download BaseDeck
+      </a>
+      <a href="/pricing" class="btn btn-secondary" data-testid="billing-success-pricing-button">
+        Back to pricing
+      </a>
+    </div>
+  </section>
+</MarketingLayout>

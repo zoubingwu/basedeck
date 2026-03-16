@@ -74,7 +74,7 @@ export const pricingPlans = [
   },
   {
     name: "Pro License",
-    price: "$0",
+    price: "$39",
     originalPrice: "$59",
     priceNote: "Early bird",
     badge: "Free for now",
@@ -87,11 +87,10 @@ export const pricingPlans = [
       "1 year of updates included",
     ],
     ctaLabel: "Get Pro Access",
-    ctaHref: "#",
+    ctaHref: "/api/lemonsqueezy/checkout",
     ctaExternal: false,
     ctaVariant: "primary" as const,
-    helperText:
-      "Temporary early-bird access while checkout is being finalized.",
+    helperText: "Perpetual use, with one year of updates included.",
   },
 ] as const;
 
