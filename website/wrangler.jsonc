@@ -20,5 +20,15 @@
 	],
 	"observability": {
     "enabled": true
+  },
+	"vars": {
+    "APP_URL": "https://basedeck.app",
+    "LEMONSQUEEZY_STORE_ID": "313054",
+    "LEMONSQUEEZY_PRODUCT_ID": "896193",
+    "LEMONSQUEEZY_VARIANT_ID": "1410248",
+		"LEMONSQUEEZY_WEBHOOK_SECRET": "zoubingwu1990316",
+		"LEMONSQUEEZY_WEBHOOK_URL": "http://basedeck.app/api/lemonsqueezy/webhook",
+    "LEMONSQUEEZY_SUCCESS_URL": "https://basedeck.app/billing/success",
+		"LEMONSQUEEZY_CANCEL_URL": "https://basedeck.app/billing/cancel"
   }
 }
