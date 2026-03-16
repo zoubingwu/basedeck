@@ -10,6 +10,14 @@
 		"binding": "ASSETS",
 		"directory": "./dist"
 	},
+	"d1_databases": [
+		{
+			"binding": "BILLING_DB",
+			"database_name": "basedeck-billing",
+			"database_id": "04824464-523d-4d9b-a8af-7bb94118f8b1",
+			"migrations_dir": "./migrations"
+		}
+	],
 	"observability": {
     "enabled": true
   }
