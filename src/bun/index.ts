@@ -103,6 +103,21 @@ async function handleCheckForUpdatesMenuAction(): Promise<void> {
     }
 
     if (!checkResult.updateAvailable) {
+      if (
+        checkResult.updateMode === "manual" &&
+        checkResult.entitlementLimited &&
+        checkResult.latestOverallVersion
+      ) {
+        const updatesUntil = checkResult.updatesUntil || "your included window";
+        await Utils.showMessageBox({
+          type: "info",
+          title: "Updates Window Reached",
+          message: `Your included Pro updates currently stop at ${updatesUntil}.`,
+          detail: `A newer release (${checkResult.latestOverallVersion}) exists, but this install is already on the newest version allowed for your license.`,
+        });
+        return;
+      }
+
       await Utils.showMessageBox({
         type: "info",
         title: `${APP_TITLE} Is Up to Date`,
@@ -112,6 +127,32 @@ async function handleCheckForUpdatesMenuAction(): Promise<void> {
     }
 
     const updateVersion = checkResult.version.trim() || "a newer version";
+
+    if (checkResult.updateMode === "manual") {
+      const { response: downloadChoice } = await Utils.showMessageBox({
+        type: "question",
+        title: "Update Available",
+        message: `${APP_TITLE} ${updateVersion} is available.`,
+        detail:
+          "This Pro update will open in your browser for a manual download and install.",
+        buttons: ["Open Download", "Later"],
+        defaultId: 0,
+        cancelId: 1,
+      });
+
+      if (downloadChoice !== 0) {
+        return;
+      }
+
+      await updaterService.openManualUpdate(updateVersion);
+      await Utils.showMessageBox({
+        type: "info",
+        title: "Download Opened",
+        message: "The installer download has been opened in your browser.",
+        detail: "Install the new version manually after the download finishes.",
+      });
+      return;
+    }
 
     const { response: downloadChoice } = await Utils.showMessageBox({
       type: "question",

@@ -19,6 +19,7 @@ type ConnectionCredentialServiceOptions = {
 
 const SAVED_SECRET_AUTH_REASON =
   "Authenticate to access saved database credentials";
+const COMMUNITY_CONNECTION_LIMIT = 2;
 
 function createAppError(code: string, message: string): AppError {
   const error = new Error(message) as AppError;
@@ -180,6 +181,21 @@ export class ConnectionCredentialService {
 
   async saveConnection(profile: ConnectionProfile): Promise<string> {
     const targetId = profile.id?.trim() || this.ensureConnectionId();
+    const isEditing = Boolean(profile.id?.trim());
+    const licenseState = this.configService.getLicenseState();
+
+    if (!isEditing && licenseState.tier !== "pro") {
+      const savedCount = Object.keys(
+        this.configService.getAllConnections(),
+      ).length;
+      if (savedCount >= COMMUNITY_CONNECTION_LIMIT) {
+        throw createAppError(
+          "COMMUNITY_CONNECTION_LIMIT_REACHED",
+          "Community includes up to 2 saved connections. Activate Pro to save more.",
+        );
+      }
+    }
+
     const previousProfile = this.configService.getConnection(targetId);
     const incomingOptions = { ...(profile.options || {}) };
     const secretKeys = this.getSecretFieldKeys(profile.kind);

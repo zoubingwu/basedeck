@@ -5,8 +5,11 @@ import {
 } from "../../shared/app-identity";
 import type {
   ConnectionProfile,
+  DesktopLicenseState,
+  LicenseSettings,
   StoredConnectionProfile,
 } from "../../shared/contracts";
+import { toDesktopLicenseState } from "../../shared/contracts";
 import { AppSecretCryptoService } from "./app-secret-crypto-service";
 import { ConnectionCredentialService } from "./connection-credential-service";
 import type {
@@ -66,14 +69,19 @@ class MemorySecretStore implements SecretStore {
 class MemoryConfigService {
   private nextId = 1;
   private readonly connections = new Map<string, StoredConnectionProfile>();
+  private license: LicenseSettings = {};
 
-  constructor(seed?: Record<string, StoredConnectionProfile>) {
+  constructor(
+    seed?: Record<string, StoredConnectionProfile>,
+    options: { license?: LicenseSettings } = {},
+  ) {
     for (const [id, profile] of Object.entries(seed || {})) {
       this.connections.set(id, {
         ...profile,
         id: undefined,
       });
     }
+    this.license = { ...(options.license || {}) };
   }
 
   getAllConnections(): Record<string, StoredConnectionProfile> {
@@ -109,6 +117,14 @@ class MemoryConfigService {
 
   deleteConnection(connectionId: string): void {
     this.connections.delete(connectionId);
+  }
+
+  getLicenseSettings(): LicenseSettings {
+    return { ...this.license };
+  }
+
+  getLicenseState(): DesktopLicenseState {
+    return toDesktopLicenseState(this.license);
   }
 }
 
@@ -236,5 +252,79 @@ describe("connection credential service", () => {
 
     expect(resolved.options.password).toBe("secret-3");
     expect(secretStore.readAuthorizeCalls()).toBe(1);
+  });
+
+  it("blocks a third saved connection for community users", async () => {
+    const configService = new MemoryConfigService({
+      "conn-1": {
+        name: "one",
+        kind: "mysql",
+        options: {},
+      },
+      "conn-2": {
+        name: "two",
+        kind: "mysql",
+        options: {},
+      },
+    });
+    const connectorService = new StubConnectorGatewayService();
+    const service = new ConnectionCredentialService(
+      configService as never,
+      connectorService as never,
+      {
+        platform: "linux",
+      },
+    );
+
+    await expect(
+      service.saveConnection({
+        name: "three",
+        kind: "mysql",
+        options: {},
+      }),
+    ).rejects.toMatchObject({
+      code: "COMMUNITY_CONNECTION_LIMIT_REACHED",
+    });
+  });
+
+  it("allows more than two saved connections for pro users", async () => {
+    const configService = new MemoryConfigService(
+      {
+        "conn-1": {
+          name: "one",
+          kind: "mysql",
+          options: {},
+        },
+        "conn-2": {
+          name: "two",
+          kind: "mysql",
+          options: {},
+        },
+      },
+      {
+        license: {
+          email: "pro@example.com",
+          licenseKey: "key",
+          status: "active",
+          currentVersionAllowed: true,
+        },
+      },
+    );
+    const connectorService = new StubConnectorGatewayService();
+    const service = new ConnectionCredentialService(
+      configService as never,
+      connectorService as never,
+      {
+        platform: "linux",
+      },
+    );
+
+    const connectionId = await service.saveConnection({
+      name: "three",
+      kind: "mysql",
+      options: {},
+    });
+
+    expect(connectionId).toBeTruthy();
   });
 });

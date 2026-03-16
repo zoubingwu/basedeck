@@ -8,6 +8,7 @@ import {
   type CancelAgentRunInput,
   type ConnectionProfile,
   type DataEntityRef,
+  type DesktopLicenseState,
   type ExecuteSQLInput,
   type ExtractMetadataInput,
   type ReadEntityInput,
@@ -42,6 +43,10 @@ function toFriendlyErrorByCode(code: string): string | null {
       return "Keychain is unavailable in the current environment. Ensure native keychain module is built and run inside the desktop app.";
     case "SECRET_STORE_INTERNAL":
       return "Failed to access Keychain due to an internal error.";
+    case "COMMUNITY_CONNECTION_LIMIT_REACHED":
+      return "Community includes up to 2 saved connections. Activate Pro to save more.";
+    case "LICENSE_NOT_ACTIVATED":
+      return "Activate Pro with your email and license key first.";
     default:
       return null;
   }
@@ -268,6 +273,22 @@ export const api = {
         getRPC().request.saveAgentSettings(input),
       ),
   },
+  license: {
+    getState: (): Promise<DesktopLicenseState> =>
+      callRPC("getLicenseState", () => getRPC().request.getLicenseState({})),
+    activate: (input: { email: string; licenseKey: string }) =>
+      callRPC("activateDesktopLicense", () =>
+        getRPC().request.activateDesktopLicense(input),
+      ),
+    validate: (): Promise<DesktopLicenseState> =>
+      callRPC("validateDesktopLicense", () =>
+        getRPC().request.validateDesktopLicense({}),
+      ),
+    clear: (): Promise<DesktopLicenseState> =>
+      callRPC("clearDesktopLicense", () =>
+        getRPC().request.clearDesktopLicense({}),
+      ),
+  },
   updater: {
     getLocalInfo: () =>
       callRPC("getAppUpdateLocalInfo", () =>
@@ -301,6 +322,8 @@ export const api = {
       callRPC("clipboardGetText", () => getRPC().request.clipboardGetText({})),
     pickSQLiteFile: (input: { currentPath?: string }) =>
       callRPC("pickSQLiteFile", () => getRPC().request.pickSQLiteFile(input)),
+    openExternalUrl: (input: { url: string }) =>
+      callRPC("openExternalUrl", () => getRPC().request.openExternalUrl(input)),
   },
   agent: {
     startRun: (input: StartAgentRunInput): Promise<StartAgentRunOutput> =>
