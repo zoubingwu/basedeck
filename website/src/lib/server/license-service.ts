@@ -30,7 +30,6 @@ import {
   type LemonLicenseApiResult,
 } from "./lemonsqueezy";
 import {
-  ensureReleasesSynced,
   findReleaseByVersion,
   getReleaseSnapshot,
   normalizeVersion,
@@ -117,10 +116,20 @@ async function ensureLocalLicenseFromRemote(
 ): Promise<LicenseRecord | null> {
   const db = getBillingDb(context);
   const config = getBillingConfig(context);
+  const remoteOrder = toOrderInputFromLicenseApi(remote);
+  const existingLicense = remote.licenseKey
+    ? await getLicenseByKey(db, remote.licenseKey.key)
+    : null;
+  const existingOrder =
+    remoteOrder?.lemonOrderId !== undefined
+      ? await getOrderRecord(db, remoteOrder.lemonOrderId)
+      : null;
   const remoteLicense = toLicenseInputFromLicenseApi(
     remote,
     deriveLocalStatus({
-      refunded: false,
+      refunded:
+        existingLicense?.local_status === "refunded" ||
+        existingOrder?.refunded === 1,
       lemonStatus: remote.licenseKey?.status ?? "inactive",
       disabled: remote.licenseKey?.disabled ?? false,
     }),
@@ -135,7 +144,6 @@ async function ensureLocalLicenseFromRemote(
     variantId: config.variantId,
   });
 
-  const remoteOrder = toOrderInputFromLicenseApi(remote);
   if (remoteOrder) {
     await upsertOrderRecord(db, {
       lemon_order_id: remoteOrder.lemonOrderId,
@@ -243,8 +251,6 @@ async function resolveCurrentVersionEligibility(
   }
 
   const db = getBillingDb(context);
-  const config = getBillingConfig(context);
-  await ensureReleasesSynced(db, config.releaseSyncWindowMs);
   const release = await findReleaseByVersion(db, currentVersion);
 
   return {
@@ -563,7 +569,6 @@ export async function checkForUpdates(
   },
 ): Promise<unknown> {
   const db = getBillingDb(context);
-  const config = getBillingConfig(context);
   const licenseLookup = await getRequiredLicense(context, {
     licenseKey: input.licenseKey,
     instanceId: input.instanceId ?? undefined,
@@ -578,8 +583,6 @@ export async function checkForUpdates(
       `License is ${licenseLookup.license.local_status}.`,
     );
   }
-
-  await ensureReleasesSynced(db, config.releaseSyncWindowMs);
 
   const currentRelease = await findReleaseByVersion(db, input.currentVersion);
   const { latestAllowed, latestOverall } = await getReleaseSnapshot(
@@ -639,7 +642,6 @@ export async function authorizeDownload(
   },
 ): Promise<unknown> {
   const db = getBillingDb(context);
-  const config = getBillingConfig(context);
   const licenseLookup = await getRequiredLicense(context, {
     licenseKey: input.licenseKey,
     instanceId: input.instanceId ?? undefined,
@@ -654,8 +656,6 @@ export async function authorizeDownload(
       `License is ${licenseLookup.license.local_status}.`,
     );
   }
-
-  await ensureReleasesSynced(db, config.releaseSyncWindowMs);
 
   const release = await findReleaseByVersion(db, input.version);
   if (!release) {

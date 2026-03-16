@@ -1,27 +1,23 @@
 import {
   getLatestAllowedRelease,
   getLatestRelease,
-  getLatestReleaseSyncAt,
   getReleaseByVersion,
   type AppReleaseRecord,
   type ReleaseAssetRecord,
   type StoredRelease,
-  upsertAppRelease,
+  upsertAppReleases,
 } from "./billing-db";
-
-const RELEASES_API_URL =
-  "https://api.github.com/repos/zoubingwu/basedeck-releases/releases?per_page=100";
 
 export type ReleaseAssetKind = "installer" | "update-manifest";
 
-interface GitHubReleaseAsset {
+export interface GitHubReleaseAsset {
   name?: string;
   browser_download_url?: string;
   size?: number;
   content_type?: string;
 }
 
-interface GitHubRelease {
+export interface GitHubRelease {
   tag_name?: string;
   name?: string | null;
   body?: string | null;
@@ -43,20 +39,7 @@ export function normalizeVersion(version: string): string {
   return version.trim().replace(/^v/i, "");
 }
 
-function isStale(lastSyncedAt: string | null, staleAfterMs: number): boolean {
-  if (!lastSyncedAt) {
-    return true;
-  }
-
-  const lastSyncedTime = new Date(lastSyncedAt).getTime();
-  if (Number.isNaN(lastSyncedTime)) {
-    return true;
-  }
-
-  return Date.now() - lastSyncedTime >= staleAfterMs;
-}
-
-function toStoredReleaseRecord(
+export function toStoredReleaseRecord(
   release: GitHubRelease,
   syncedAt: string,
 ): AppReleaseRecord | null {
@@ -91,36 +74,17 @@ function toStoredReleaseRecord(
   };
 }
 
-export async function ensureReleasesSynced(
+export async function syncReleasePayloads(
   db: D1Database,
-  staleAfterMs: number,
-): Promise<void> {
-  const lastSyncedAt = await getLatestReleaseSyncAt(db);
-  if (!isStale(lastSyncedAt, staleAfterMs)) {
-    return;
-  }
-
-  const response = await fetch(RELEASES_API_URL, {
-    headers: {
-      accept: "application/vnd.github+json",
-      "user-agent": "basedeck-website",
-    },
-  });
-
-  if (!response.ok) {
-    throw new Error(`GitHub releases sync failed with ${response.status}.`);
-  }
-
-  const payload = (await response.json()) as GitHubRelease[];
+  releases: GitHubRelease[],
+): Promise<number> {
   const syncedAt = new Date().toISOString();
+  const records = releases
+    .map((release) => toStoredReleaseRecord(release, syncedAt))
+    .filter((record): record is AppReleaseRecord => record !== null);
 
-  for (const release of payload) {
-    const record = toStoredReleaseRecord(release, syncedAt);
-    if (!record) {
-      continue;
-    }
-    await upsertAppRelease(db, record);
-  }
+  await upsertAppReleases(db, records);
+  return records.length;
 }
 
 export async function getReleaseSnapshot(

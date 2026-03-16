@@ -448,23 +448,11 @@ export async function touchLicenseInstanceValidation(
     .run();
 }
 
-export async function getLatestReleaseSyncAt(
-  db: D1Database,
-): Promise<string | null> {
-  const row =
-    (await db
-      .prepare(
-        "SELECT MAX(last_synced_at) AS last_synced_at FROM app_releases",
-      )
-      .first<{ last_synced_at: string | null }>()) ?? null;
-  return row?.last_synced_at ?? null;
-}
-
-export async function upsertAppRelease(
+export function buildUpsertAppReleaseStatement(
   db: D1Database,
   release: AppReleaseRecord,
-): Promise<void> {
-  await db
+): D1PreparedStatement {
+  return db
     .prepare(
       `INSERT INTO app_releases (
         tag_name,
@@ -506,8 +494,20 @@ export async function upsertAppRelease(
       release.source_created_at,
       release.source_updated_at,
       release.last_synced_at,
-    )
-    .run();
+    );
+}
+
+export async function upsertAppReleases(
+  db: D1Database,
+  releases: AppReleaseRecord[],
+): Promise<void> {
+  if (releases.length === 0) {
+    return;
+  }
+
+  await db.batch(
+    releases.map((release) => buildUpsertAppReleaseStatement(db, release)),
+  );
 }
 
 export async function getReleaseByVersion(

@@ -31,7 +31,7 @@
 - Public release build: companion repo workflow `.github/workflows/release.yml` checks out the source repo and publishes GitHub Releases
 - Stable macOS release finalization: `scripts/macos-finalize-release.sh` re-signs the inner update tar app bundle and the outer self-extracting wrapper with a single final ad-hoc signing pass, then rebuilds the DMG and patch artifacts from the finalized tarball
 - Stable updater URL: `BASEDECK_RELEASE_BASE_URL` should resolve to the public repo `releases/latest/download` endpoint
-- Paid-update entitlement metadata is synced from GitHub Releases `published_at` into `BILLING_DB.app_releases`; do not rely on GitHub `/releases/latest` ordering for billing decisions
+- Paid-update entitlement metadata is pushed by CI into `BILLING_DB.app_releases` through the website internal release-sync endpoint; do not rely on GitHub `/releases/latest` ordering for billing decisions
 
 ## RPC and Events
 
@@ -103,13 +103,14 @@
 - `native/keychain-macos/`: Node-API macOS Keychain addon and build scripts
 - `scripts/`: local developer utility scripts, including disposable database bootstrap helpers
 - `scripts/macos-finalize-release.sh`: finalizes stable macOS release artifacts after Electrobun packaging by re-signing inner and outer app bundles, rebuilding the DMG, and regenerating finalized patch assets
+- `scripts/sync-release-metadata.mjs`: posts GitHub Release payloads from CI to the website internal release-sync endpoint
 - `website/`: Astro marketing website used for the public landing and pricing pages
 - `website/migrations/`: Cloudflare D1 SQL migrations for website billing and entitlement state
 - `website/src/layouts/MarketingLayout.astro`: shared marketing shell with global nav and footer
 - `website/src/lib/marketing-content.ts`: shared landing-page, pricing, and FAQ copy data
-- `website/src/lib/server/`: server-only website utilities for runtime env access, D1 billing persistence, Lemon Squeezy API/webhook handling, and GitHub release sync
+- `website/src/lib/server/`: server-only website utilities for runtime env access, D1 billing persistence, Lemon Squeezy API/webhook handling, and CI-driven release metadata sync
 - `website/src/styles/marketing.css`: shared marketing-site styles
-- `website/src/pages/api/`: Astro API routes for Lemon checkout/webhooks, license activate/validate, update checks, and release download authorization
+- `website/src/pages/api/`: Astro API routes for Lemon checkout/webhooks, internal release sync, license activate/validate, update checks, and release download authorization
 - `website/src/pages/index.astro`: public landing page
 - `website/src/pages/download.astro`: download relay page that forwards visitors to the latest packaged release asset
 - `website/src/pages/pricing.astro`: pricing page with FAQ

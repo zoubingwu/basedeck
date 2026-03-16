@@ -22,7 +22,6 @@ export interface BillingConfig {
   productId: number;
   variantId: number;
   successUrl: string;
-  releaseSyncWindowMs: number;
 }
 
 export class HttpError extends Error {
@@ -101,7 +100,6 @@ export function getBillingConfig(context: APIContext): BillingConfig {
     productId: requireNumber(context, "LEMONSQUEEZY_PRODUCT_ID"),
     variantId: requireNumber(context, "LEMONSQUEEZY_VARIANT_ID"),
     successUrl,
-    releaseSyncWindowMs: 15 * 60 * 1000,
   };
 }
 
