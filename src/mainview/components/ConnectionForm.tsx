@@ -28,6 +28,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { useAppShellStore } from "@/stores/app-shell-store";
 
 type ConnectionFormDialogProps = {
   isOpen: boolean;
@@ -205,6 +206,10 @@ export function ConnectionFormDialog({
   savedConnections,
   connectorManifests,
 }: ConnectionFormDialogProps) {
+  const licenseState = useAppShellStore((state) => state.licenseState);
+  const openUpgradePrompt = useAppShellStore(
+    (state) => state.openUpgradePrompt,
+  );
   const initialProfile = useMemo(
     () =>
       defaultValues?.profile ||
@@ -246,6 +251,10 @@ export function ConnectionFormDialog({
       null,
     [connectorManifests, formState.kind],
   );
+  const communityConnectionLimitReached =
+    licenseState.tier !== "pro" &&
+    !isEditing &&
+    Object.keys(savedConnections).length >= 2;
 
   const handleKindChange = (kind: string) => {
     if (!isConnectorKind(kind)) {
@@ -374,6 +383,11 @@ export function ConnectionFormDialog({
       return;
     }
 
+    if (communityConnectionLimitReached) {
+      openUpgradePrompt("connections");
+      return;
+    }
+
     setIsSaving(true);
     try {
       const isNameTaken = Object.entries(savedConnections).some(
@@ -412,6 +426,14 @@ export function ConnectionFormDialog({
       });
       onOpenChange(false);
     } catch (error: unknown) {
+      if (
+        error instanceof Error &&
+        error.message.includes("up to 2 saved connections")
+      ) {
+        openUpgradePrompt("connections");
+        return;
+      }
+
       toast.error("Save Error", {
         description:
           typeof error === "string"
@@ -669,6 +691,16 @@ export function ConnectionFormDialog({
             {(selectedManifest?.formFields || []).map((field) =>
               renderField(field),
             )}
+
+            {communityConnectionLimitReached ? (
+              <div
+                data-testid="connection-form-license-limit-note"
+                className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-foreground"
+              >
+                Community mode includes up to 2 saved connections. Activate Pro
+                in Preferences to save more.
+              </div>
+            ) : null}
           </div>
 
           <DialogFooter className="sm:justify-between">

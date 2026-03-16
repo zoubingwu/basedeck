@@ -46,6 +46,29 @@ export function useUpdaterState({
 
       const checkResult = await api.updater.checkForUpdate();
       if (checkResult.error || !checkResult.updateAvailable) {
+        if (checkResult.updateMode === "manual" && !silent) {
+          if (
+            checkResult.entitlementLimited &&
+            checkResult.latestOverallVersion
+          ) {
+            appendActivityLog(
+              `A newer Pro release (${checkResult.latestOverallVersion}) exists, but this install is already on the newest version allowed for your license.`,
+            );
+          } else if (checkResult.version) {
+            appendActivityLog(
+              `Pro update ${checkResult.version} is available. Use Check for Updates from the app menu to download it.`,
+            );
+          }
+        }
+        return;
+      }
+
+      if (checkResult.updateMode === "manual") {
+        if (!silent && checkResult.version) {
+          appendActivityLog(
+            `Pro update ${checkResult.version} is available. Use Check for Updates from the app menu to download it.`,
+          );
+        }
         return;
       }
 

@@ -18,8 +18,10 @@ import {
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
+import { useAppShellStore } from "@/stores/app-shell-store";
 import {
   type AgentSQLToolCall,
+  makeSQLSnapshotTabId,
   useWorkspaceStore,
   type WorkspaceChatMessage,
 } from "@/stores/workspace-store";
@@ -232,7 +234,12 @@ export const AIPanel = ({
   );
   const isComposingRef = useRef(false);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
+  const licenseState = useAppShellStore((state) => state.licenseState);
+  const openUpgradePrompt = useAppShellStore(
+    (state) => state.openUpgradePrompt,
+  );
   const messages = useWorkspaceStore((state) => state.agentSession.messages);
+  const tabs = useWorkspaceStore((state) => state.tabs);
   const toolCallsById = useWorkspaceStore(
     (state) => state.agentSession.toolCallsById,
   );
@@ -259,6 +266,16 @@ export const AIPanel = ({
     (state) => state.setAgentCurrentRun,
   );
   const setAgentIdle = useWorkspaceStore((state) => state.setAgentIdle);
+  const handleOpenSQLSnapshot = (toolCallId: string) => {
+    const tabId = makeSQLSnapshotTabId(toolCallId);
+    const alreadyOpen = tabs.some((tab) => tab.id === tabId);
+    if (!alreadyOpen && licenseState.tier !== "pro" && tabs.length >= 2) {
+      openUpgradePrompt("tabs");
+      return;
+    }
+
+    openSQLSnapshotTab(toolCallId);
+  };
 
   const renderedMessages = useMemo(
     () =>
@@ -343,16 +360,18 @@ export const AIPanel = ({
                   }
                 })();
               }}
-              onOpenSnapshot={openSQLSnapshotTab}
+              onOpenSnapshot={handleOpenSQLSnapshot}
             />
           ),
         };
       }),
     [
       appendChatMessage,
+      handleOpenSQLSnapshot,
+      licenseState.tier,
       messages,
-      openSQLSnapshotTab,
       resolvingApprovalId,
+      tabs,
       toolCallsById,
     ],
   );

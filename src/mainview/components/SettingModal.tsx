@@ -1,4 +1,5 @@
-import type { AgentProvider } from "@shared/contracts";
+import { DEFAULT_WEBSITE_URL } from "@shared/app-identity";
+import type { AgentProvider, DesktopLicenseState } from "@shared/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { memo, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -18,6 +19,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
@@ -29,10 +31,37 @@ import {
 } from "@/components/ui/select";
 import { TooltipTrigger } from "@/components/ui/tooltip";
 import { capitalize } from "@/lib/utils";
+import { useAppShellStore } from "@/stores/app-shell-store";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 
 interface SettingsModalProps {
   children: React.ReactNode;
+}
+
+function formatLicenseDate(value: string): string {
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(new Date(value));
+}
+
+function formatLicenseSummary(licenseState: DesktopLicenseState): string {
+  if (licenseState.tier === "pro") {
+    return "Pro is active on this desktop.";
+  }
+
+  switch (licenseState.status) {
+    case "refunded":
+      return "Community mode. This Pro license was refunded.";
+    case "disabled":
+      return "Community mode. This Pro license is disabled.";
+    case "invalid":
+      return "Community mode. Re-enter a valid Pro license to unlock more.";
+    case "active":
+      return "Community mode. This version is outside your saved Pro update window.";
+    default:
+      return "Community mode. Activate Pro to unlock more.";
+  }
 }
 
 function SettingsModal({ children }: SettingsModalProps) {
@@ -40,12 +69,17 @@ function SettingsModal({ children }: SettingsModalProps) {
   const [open, setOpen] = useState(false);
   const [agentProvider, setAgentProvider] = useState<AgentProvider>("codex");
   const [isSavingAgent, setIsSavingAgent] = useState(false);
+  const [licenseEmail, setLicenseEmail] = useState("");
+  const [licenseKey, setLicenseKey] = useState("");
+  const [isSavingLicense, setIsSavingLicense] = useState(false);
   const clearAgentSession = useWorkspaceStore(
     (state) => state.clearAgentSession,
   );
   const isAgentRunning = useWorkspaceStore(
     (state) => state.agentSession.isRunning,
   );
+  const licenseState = useAppShellStore((state) => state.licenseState);
+  const setLicenseState = useAppShellStore((state) => state.setLicenseState);
 
   const { data: agentSettings } = useQuery({
     queryKey: ["agentSettings"],
@@ -65,6 +99,11 @@ function SettingsModal({ children }: SettingsModalProps) {
     }
     setAgentProvider(agentSettings.provider);
   }, [agentSettings]);
+
+  useEffect(() => {
+    setLicenseEmail(licenseState.email);
+    setLicenseKey(licenseState.licenseKey);
+  }, [licenseState.email, licenseState.licenseKey]);
 
   const handleBaseThemeChange = (newBaseTheme: string) => {
     setBaseTheme(newBaseTheme);
@@ -95,6 +134,83 @@ function SettingsModal({ children }: SettingsModalProps) {
       });
     } finally {
       setIsSavingAgent(false);
+    }
+  };
+
+  const refreshLocalLicenseState = async () => {
+    const nextState = await api.license.getState();
+    setLicenseState(nextState);
+    return nextState;
+  };
+
+  const handleActivateLicense = async () => {
+    if (!licenseEmail.trim() || !licenseKey.trim()) {
+      toast.error("Missing Pro license details", {
+        description: "Enter both your purchase email and license key.",
+      });
+      return;
+    }
+
+    setIsSavingLicense(true);
+    try {
+      const nextState = await api.license.activate({
+        email: licenseEmail.trim(),
+        licenseKey: licenseKey.trim(),
+      });
+      setLicenseState(nextState);
+      toast.success("Pro activated", {
+        description: "This desktop install now has Pro access.",
+      });
+    } catch (error) {
+      await refreshLocalLicenseState().catch(() => null);
+      toast.error("Activation failed", {
+        description:
+          error instanceof Error ? error.message : "Please try again.",
+      });
+    } finally {
+      setIsSavingLicense(false);
+    }
+  };
+
+  const handleValidateLicense = async () => {
+    setIsSavingLicense(true);
+    try {
+      const nextState = await api.license.validate();
+      setLicenseState(nextState);
+      toast.success("License validated", {
+        description:
+          nextState.tier === "pro"
+            ? "Pro access is active on this desktop."
+            : "This install is currently using Community limits.",
+      });
+    } catch (error) {
+      await refreshLocalLicenseState().catch(() => null);
+      toast.error("Validation failed", {
+        description:
+          error instanceof Error ? error.message : "Please try again.",
+      });
+    } finally {
+      setIsSavingLicense(false);
+    }
+  };
+
+  const handleClearLicense = async () => {
+    setIsSavingLicense(true);
+    try {
+      const nextState = await api.license.clear();
+      setLicenseState(nextState);
+      setLicenseEmail("");
+      setLicenseKey("");
+      toast.success("Pro activation cleared", {
+        description: "This desktop install is back on Community limits.",
+      });
+    } catch (error) {
+      toast.error("Could not clear activation", {
+        description:
+          error instanceof Error ? error.message : "Please try again.",
+      });
+    } finally {
+      setIsSavingLicense(false);
     }
   };
 
@@ -204,6 +320,130 @@ function SettingsModal({ children }: SettingsModalProps) {
             <p className="text-xs text-muted-foreground">
               Changing the provider starts a fresh AI conversation.
               {isAgentRunning ? " Stop the current run before switching." : ""}
+            </p>
+          </div>
+        </fieldset>
+
+        <fieldset
+          data-testid="settings-modal-license-field"
+          className="grid grid-cols-4 items-start gap-4"
+        >
+          <Label htmlFor="license-email" className="text-right pt-2">
+            License
+          </Label>
+          <div className="col-span-3 space-y-3">
+            <div
+              data-testid="settings-modal-license-status"
+              className="rounded-md border border-border/70 bg-muted/40 px-3 py-2 text-sm"
+            >
+              <div className="font-medium">
+                {formatLicenseSummary(licenseState)}
+              </div>
+              <div className="mt-1 text-xs text-muted-foreground">
+                Community includes up to 2 saved connections and 2 open tabs.
+              </div>
+              {licenseState.updatesUntil ? (
+                <div className="mt-1 text-xs text-muted-foreground">
+                  Updates until {formatLicenseDate(licenseState.updatesUntil)}
+                </div>
+              ) : null}
+              {licenseState.lastValidatedAt ? (
+                <div className="mt-1 text-xs text-muted-foreground">
+                  Last validated{" "}
+                  {formatLicenseDate(licenseState.lastValidatedAt)}
+                </div>
+              ) : null}
+              {licenseState.status === "active" &&
+              licenseState.currentVersionAllowed === false ? (
+                <div className="mt-1 text-xs text-amber-600 dark:text-amber-400">
+                  This app version is newer than your included Pro update
+                  window.
+                </div>
+              ) : null}
+            </div>
+
+            <div className="space-y-2">
+              <Label
+                htmlFor="license-email"
+                className="text-xs uppercase tracking-wide text-muted-foreground"
+              >
+                Purchase email
+              </Label>
+              <Input
+                id="license-email"
+                data-testid="settings-modal-license-email-input"
+                value={licenseEmail}
+                onChange={(event) => setLicenseEmail(event.target.value)}
+                autoComplete="email"
+                placeholder="you@example.com"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label
+                htmlFor="license-key"
+                className="text-xs uppercase tracking-wide text-muted-foreground"
+              >
+                License key
+              </Label>
+              <Input
+                id="license-key"
+                data-testid="settings-modal-license-key-input"
+                value={licenseKey}
+                onChange={(event) => setLicenseKey(event.target.value)}
+                className="font-mono"
+                autoComplete="off"
+                placeholder="XXXX-XXXX-XXXX-XXXX"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                onClick={() => void handleActivateLicense()}
+                disabled={isSavingLicense}
+                data-testid="settings-modal-license-activate-button"
+              >
+                Activate Pro
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => void handleValidateLicense()}
+                disabled={
+                  isSavingLicense ||
+                  !licenseState.email ||
+                  !licenseState.licenseKey
+                }
+                data-testid="settings-modal-license-validate-button"
+              >
+                Revalidate
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => void handleClearLicense()}
+                disabled={
+                  isSavingLicense ||
+                  (!licenseState.email && !licenseState.licenseKey)
+                }
+                data-testid="settings-modal-license-clear-button"
+              >
+                Clear
+              </Button>
+            </div>
+
+            <p className="text-xs text-muted-foreground">
+              Buy or renew Pro at{" "}
+              <a
+                href={`${DEFAULT_WEBSITE_URL}/pricing`}
+                target="_blank"
+                rel="noreferrer"
+                className="underline underline-offset-2"
+              >
+                basedeck.app/pricing
+              </a>
+              .
             </p>
           </div>
         </fieldset>

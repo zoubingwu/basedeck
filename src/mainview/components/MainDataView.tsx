@@ -24,6 +24,7 @@ import {
   DEFAULT_PAGE_SIZE,
   MAX_AI_PANEL_WIDTH,
   MIN_AI_PANEL_WIDTH,
+  makeEntityTabId,
   useActiveEntityTab,
   useActiveWorkspaceTab,
   useWorkspaceStore,
@@ -37,6 +38,10 @@ const MainDataView = () => {
 
   const connectionProfile = useAppShellStore(
     (state) => state.connectionProfile,
+  );
+  const licenseState = useAppShellStore((state) => state.licenseState);
+  const openUpgradePrompt = useAppShellStore(
+    (state) => state.openUpgradePrompt,
   );
   const activeTab = useActiveWorkspaceTab();
   const activeEntityTab = useActiveEntityTab();
@@ -119,6 +124,13 @@ const MainDataView = () => {
 
   const handleSelectEntity = useMemoizedFn(
     (entity: DataEntityRef, nodeId: string) => {
+      const tabId = makeEntityTabId(entity);
+      const alreadyOpen = tabs.some((tab) => tab.id === tabId);
+      if (!alreadyOpen && licenseState.tier !== "pro" && tabs.length >= 2) {
+        openUpgradePrompt("tabs");
+        return;
+      }
+
       openEntityTab(entity, nodeId);
     },
   );

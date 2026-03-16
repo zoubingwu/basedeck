@@ -18,6 +18,10 @@ type SavedConnectionsMap = Record<string, ConnectionProfile>;
 
 const WelcomeScreen = () => {
   const enterMain = useAppShellStore((state) => state.enterMain);
+  const licenseState = useAppShellStore((state) => state.licenseState);
+  const openUpgradePrompt = useAppShellStore(
+    (state) => state.openUpgradePrompt,
+  );
   const resetRuntime = useWorkspaceStore((state) => state.resetRuntime);
   const [savedConnections, setSavedConnections] = useState<SavedConnectionsMap>(
     {},
@@ -26,6 +30,8 @@ const WelcomeScreen = () => {
     ConnectorManifest[]
   >([]);
   const hasConnections = Object.keys(savedConnections).length > 0;
+  const communityConnectionLimitReached =
+    licenseState.tier !== "pro" && Object.keys(savedConnections).length >= 2;
   const [isLoadingConnections, setIsLoadingConnections] = useState(true);
   const [isLoadingConnectors, setIsLoadingConnectors] = useState(true);
   const [connectingId, setConnectingId] = useState<string | null>(null);
@@ -115,6 +121,11 @@ const WelcomeScreen = () => {
   };
 
   const handleAddNewConnection = () => {
+    if (communityConnectionLimitReached) {
+      openUpgradePrompt("connections");
+      return;
+    }
+
     setIsEditing(false);
     setEditingConnection(null);
     setIsFormOpen(true);
