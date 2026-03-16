@@ -14,9 +14,13 @@ import {
   DEFAULT_WINDOW_WIDTH,
   DEFAULT_WINDOW_X,
   DEFAULT_WINDOW_Y,
+  type DesktopLicenseState,
+  type LicenseSettings,
+  licenseSettingsSchema,
   type StoredConnectionProfile,
   storedConnectionProfileSchema,
   type ThemeSettings,
+  toDesktopLicenseState,
   type WindowSettings,
 } from "../../shared/contracts";
 
@@ -41,6 +45,7 @@ function getDefaultConfig(): ConfigData {
     agent: {
       provider: DEFAULT_AGENT_PROVIDER,
     },
+    license: undefined,
   };
 }
 
@@ -112,6 +117,14 @@ export class ConfigService {
       this.config.agent = {
         provider: loaded.agent.provider,
       };
+    }
+
+    if (loaded.license && typeof loaded.license === "object") {
+      try {
+        this.config.license = licenseSettingsSchema.parse(loaded.license);
+      } catch {
+        // Break compatibility by design: ignore invalid license settings.
+      }
     }
   }
 
@@ -229,5 +242,30 @@ export class ConfigService {
   saveAgentSettings(settings: AgentSettings): void {
     this.config.agent = settings;
     this.save();
+  }
+
+  getLicenseSettings(): LicenseSettings {
+    return {
+      ...(this.config.license || {}),
+    };
+  }
+
+  getLicenseState(): DesktopLicenseState {
+    return toDesktopLicenseState(this.config.license);
+  }
+
+  saveLicenseSettings(settings: LicenseSettings): void {
+    this.config.license = {
+      ...settings,
+    };
+    this.save();
+  }
+
+  clearLicenseSettings(): DesktopLicenseState {
+    this.config.license = {
+      deviceFingerprint: this.config.license?.deviceFingerprint,
+    };
+    this.save();
+    return toDesktopLicenseState(this.config.license);
   }
 }

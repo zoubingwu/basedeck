@@ -3,6 +3,7 @@ export const APP_SLUG = "basedeck";
 export const APP_BUNDLE_IDENTIFIER = "com.zoubingwu.basedeck";
 export const CONFIG_DIR_NAME = ".basedeck";
 export const LOG_FILE_NAME = "basedeck.log";
+export const DEFAULT_WEBSITE_URL = "https://basedeck.app";
 
 export const DEFAULT_SOURCE_REPOSITORY = "zoubingwu/basedeck";
 export const DEFAULT_PUBLIC_RELEASE_REPOSITORY = "zoubingwu/basedeck-releases";

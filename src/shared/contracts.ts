@@ -130,6 +130,37 @@ export interface AgentSettings {
   provider: AgentProvider;
 }
 
+export type LicenseTier = "community" | "pro";
+export type LicenseStatus =
+  | "none"
+  | "active"
+  | "invalid"
+  | "disabled"
+  | "refunded";
+
+export interface LicenseSettings {
+  email?: string;
+  licenseKey?: string;
+  instanceId?: string;
+  deviceFingerprint?: string;
+  status?: LicenseStatus;
+  updatesUntil?: string;
+  lastValidatedAt?: string;
+  currentVersionAllowed?: boolean;
+}
+
+export interface DesktopLicenseState {
+  tier: LicenseTier;
+  status: LicenseStatus;
+  email: string;
+  licenseKey: string;
+  instanceId: string;
+  deviceFingerprint: string;
+  updatesUntil: string | null;
+  lastValidatedAt: string | null;
+  currentVersionAllowed: boolean | null;
+}
+
 export interface ConnectorFormFieldOption {
   label: string;
   value: string;
@@ -293,6 +324,7 @@ export interface ConfigData {
   appearance?: ThemeSettings;
   window?: WindowSettings;
   agent?: AgentSettings;
+  license?: LicenseSettings;
 }
 
 export interface DescriptionTarget {
@@ -440,6 +472,10 @@ export interface AppUpdateInfo {
   updateAvailable: boolean;
   updateReady: boolean;
   error: string;
+  updateMode?: "auto" | "manual";
+  entitlementLimited?: boolean;
+  latestOverallVersion?: string | null;
+  updatesUntil?: string | null;
 }
 
 export interface AppUpdateLocalInfo {
@@ -499,6 +535,25 @@ export const agentSettingsSchema = z.object({
   provider: agentProviderSchema.default(DEFAULT_AGENT_PROVIDER),
 });
 
+export const licenseStatusSchema = z.enum([
+  "none",
+  "active",
+  "invalid",
+  "disabled",
+  "refunded",
+]);
+
+export const licenseSettingsSchema = z.object({
+  email: z.string().email().optional(),
+  licenseKey: z.string().min(1).optional(),
+  instanceId: z.string().min(1).optional(),
+  deviceFingerprint: z.string().min(1).optional(),
+  status: licenseStatusSchema.optional(),
+  updatesUntil: z.string().datetime().optional(),
+  lastValidatedAt: z.string().datetime().optional(),
+  currentVersionAllowed: z.boolean().optional(),
+});
+
 const baseConnectionSchema = z.object({
   id: z.string().optional(),
   name: z.string().optional(),
@@ -519,6 +574,52 @@ export const encryptedPayloadSchema = z.object({
 export const storedConnectionProfileSchema = baseConnectionSchema.extend({
   encryptedOptions: z.record(encryptedPayloadSchema).optional(),
 });
+
+export function createEmptyDesktopLicenseState(): DesktopLicenseState {
+  return {
+    tier: "community",
+    status: "none",
+    email: "",
+    licenseKey: "",
+    instanceId: "",
+    deviceFingerprint: "",
+    updatesUntil: null,
+    lastValidatedAt: null,
+    currentVersionAllowed: null,
+  };
+}
+
+export function toDesktopLicenseState(
+  settings?: LicenseSettings | null,
+): DesktopLicenseState {
+  const state = createEmptyDesktopLicenseState();
+  if (!settings) {
+    return state;
+  }
+
+  const status = settings.status ?? "none";
+  const currentVersionAllowed =
+    typeof settings.currentVersionAllowed === "boolean"
+      ? settings.currentVersionAllowed
+      : null;
+  const hasSavedLicense = Boolean(settings.email && settings.licenseKey);
+  const tier =
+    hasSavedLicense && status === "active" && currentVersionAllowed !== false
+      ? "pro"
+      : "community";
+
+  return {
+    tier,
+    status,
+    email: settings.email?.trim() ?? "",
+    licenseKey: settings.licenseKey?.trim() ?? "",
+    instanceId: settings.instanceId?.trim() ?? "",
+    deviceFingerprint: settings.deviceFingerprint?.trim() ?? "",
+    updatesUntil: settings.updatesUntil ?? null,
+    lastValidatedAt: settings.lastValidatedAt ?? null,
+    currentVersionAllowed,
+  };
+}
 
 export const executeSQLSchema = z.object({
   query: z.string().min(1),

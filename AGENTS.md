@@ -15,6 +15,7 @@
 
 - Config file (settings, non-sensitive connection fields, and encrypted connection secret payloads): `~/.basedeck/config.json`
 - Global agent provider preference (`codex` or `claude`) is stored in `~/.basedeck/config.json`
+- Desktop license activation state (email, license key, instance id, validation timestamps, and update entitlement state) is stored in `~/.basedeck/config.json`
 - macOS Keychain stores one shared master encryption key under service `com.zoubingwu.basedeck` and fixed account `BaseDeck`
 - Encrypted schema-aware agent context cache: `~/.basedeck/schema-context/<connectionId>.json.enc`, encrypted with the shared app master key
 - Website billing/entitlement state (Lemon webhook events, orders, licenses, activations, and GitHub release metadata): Cloudflare D1 binding `BILLING_DB`
@@ -77,6 +78,7 @@
 - `src/bun/services/agent-provider-adapter.ts`: Bun-side provider adapter contract for local CLI agents
 - `src/bun/services/agent-providers/`: Codex and Claude CLI launch/parsing adapters that normalize provider event streams
 - `src/bun/services/connection-credential-service.ts`: saved connection persistence, stored secret resolution, and decrypt-on-connect/test flow
+- `src/bun/services/desktop-license-service.ts`: local Pro license persistence plus website activation/validation/update-authorization bridge for the desktop app
 - `src/bun/services/schema-context-cache-service.ts`: encrypted per-connection schema/sample cache used to inject schema-aware Markdown context into agent runs
 - `src/bun/connectors/`: manifest-backed connector implementations for supported backends
 - `src/bun/utils/`: shared connector and SQL helper utilities
@@ -86,6 +88,7 @@
 - `src/mainview/components/`: renderer UI surfaces for welcome, workspace, title bar, tabs, tables, settings, and AI panel
 - `src/mainview/components/MainDataView.tsx`: main workspace shell with explorer, center pane, status bar, and AI sidebar split layout
 - `src/mainview/components/AIPanel.tsx`: AI chat panel with SQL approval controls and SQL snapshot links
+- `src/mainview/components/SettingModal.tsx`: desktop preferences for theme, AI provider, and Pro license activation/validation
 - `src/mainview/components/TitleBar.tsx`: custom draggable title bar with double-click maximize toggle
 - `src/mainview/hooks/`: renderer data/query composition hooks for explorer, entity data, table state, updater state, and agent session bridging
 - `src/mainview/lib/`: renderer-only helpers for explorer tree shaping, agent UI context generation, and agent event/session normalization

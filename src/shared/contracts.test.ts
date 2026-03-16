@@ -1,8 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import {
   connectionProfileSchema,
+  createEmptyDesktopLicenseState,
   getSQLFormatterLanguage,
   isConnectorKind,
+  toDesktopLicenseState,
 } from "./contracts";
 
 describe("isConnectorKind", () => {
@@ -34,5 +36,57 @@ describe("connectionProfileSchema", () => {
         options: {},
       }),
     ).toThrow();
+  });
+});
+
+describe("desktop license state helpers", () => {
+  it("defaults to community", () => {
+    expect(createEmptyDesktopLicenseState()).toEqual({
+      tier: "community",
+      status: "none",
+      email: "",
+      licenseKey: "",
+      instanceId: "",
+      deviceFingerprint: "",
+      updatesUntil: null,
+      lastValidatedAt: null,
+      currentVersionAllowed: null,
+    });
+  });
+
+  it("marks an active and entitled saved license as pro", () => {
+    expect(
+      toDesktopLicenseState({
+        email: "pro@example.com",
+        licenseKey: "license-key",
+        instanceId: "instance-1",
+        status: "active",
+        updatesUntil: "2026-03-17T00:00:00.000Z",
+        lastValidatedAt: "2026-03-17T00:00:00.000Z",
+        currentVersionAllowed: true,
+      }),
+    ).toMatchObject({
+      tier: "pro",
+      status: "active",
+      email: "pro@example.com",
+      licenseKey: "license-key",
+      instanceId: "instance-1",
+      currentVersionAllowed: true,
+    });
+  });
+
+  it("falls back to community when the current version is outside the update window", () => {
+    expect(
+      toDesktopLicenseState({
+        email: "pro@example.com",
+        licenseKey: "license-key",
+        status: "active",
+        currentVersionAllowed: false,
+      }),
+    ).toMatchObject({
+      tier: "community",
+      status: "active",
+      currentVersionAllowed: false,
+    });
   });
 });

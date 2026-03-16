@@ -1,4 +1,4 @@
-import { BrowserView } from "electrobun/bun";
+import { BrowserView, Utils } from "electrobun/bun";
 import {
   APP_EVENTS,
   type AppRpcError,
@@ -26,6 +26,7 @@ import { AppSecretCryptoService } from "./services/app-secret-crypto-service";
 import { ConfigService } from "./services/config-service";
 import { ConnectionCredentialService } from "./services/connection-credential-service";
 import { ConnectorGatewayService } from "./services/connector-gateway-service";
+import { DesktopLicenseService } from "./services/desktop-license-service";
 import { logger } from "./services/logger-service";
 import { MetadataService } from "./services/metadata-service";
 import { SchemaContextCacheService } from "./services/schema-context-cache-service";
@@ -44,6 +45,9 @@ export const metadataService = new MetadataService(
   configService,
   connectorService,
 );
+export const desktopLicenseService = new DesktopLicenseService(configService, {
+  openExternal: Utils.openExternal,
+});
 export const schemaContextCacheService = new SchemaContextCacheService({
   cryptoService: secretCryptoService,
 });
@@ -62,7 +66,7 @@ export const agentService = new AgentService(
   configService,
   schemaContextCacheService,
 );
-export const updaterService = new UpdaterService(events);
+export const updaterService = new UpdaterService(events, desktopLicenseService);
 updaterService.initializeStatusForwarding();
 
 export type WindowController = {
@@ -423,6 +427,70 @@ export function createBunRPC(windowController: WindowController) {
           }
         },
 
+        async getLicenseState(_payload: unknown) {
+          try {
+            return desktopLicenseService.getState();
+          } catch (error) {
+            throw toRpcError(error, "GET_LICENSE_STATE_FAILED");
+          }
+        },
+
+        async activateDesktopLicense(payload: unknown) {
+          try {
+            const input = asRecord(payload);
+            const email = input.email;
+            const licenseKey = input.licenseKey;
+            if (typeof email !== "string" || !email.trim()) {
+              throw new Error("email cannot be empty");
+            }
+            if (typeof licenseKey !== "string" || !licenseKey.trim()) {
+              throw new Error("license key cannot be empty");
+            }
+
+            let currentVersion: string | null = null;
+            try {
+              const localInfo = await updaterService.getLocalInfo();
+              currentVersion = localInfo.version || null;
+            } catch {
+              currentVersion = null;
+            }
+
+            return await desktopLicenseService.activateLicense({
+              email,
+              licenseKey,
+              currentVersion,
+            });
+          } catch (error) {
+            throw toRpcError(error, "ACTIVATE_LICENSE_FAILED");
+          }
+        },
+
+        async validateDesktopLicense(_payload: unknown) {
+          try {
+            let currentVersion: string | null = null;
+            try {
+              const localInfo = await updaterService.getLocalInfo();
+              currentVersion = localInfo.version || null;
+            } catch {
+              currentVersion = null;
+            }
+
+            return await desktopLicenseService.validateSavedLicense({
+              currentVersion,
+            });
+          } catch (error) {
+            throw toRpcError(error, "VALIDATE_LICENSE_FAILED");
+          }
+        },
+
+        async clearDesktopLicense(_payload: unknown) {
+          try {
+            return desktopLicenseService.clearLicenseState();
+          } catch (error) {
+            throw toRpcError(error, "CLEAR_LICENSE_FAILED");
+          }
+        },
+
         async getAppUpdateLocalInfo(_payload: unknown) {
           try {
             return await updaterService.getLocalInfo();
@@ -583,6 +651,20 @@ export function createBunRPC(windowController: WindowController) {
             return await windowController.pickSQLiteFile(input.currentPath);
           } catch (error) {
             throw toRpcError(error, "PICK_SQLITE_FILE_FAILED");
+          }
+        },
+
+        async openExternalUrl(payload: unknown): Promise<boolean> {
+          try {
+            const input = asRecord(payload);
+            const url = input.url;
+            if (typeof url !== "string" || !url.trim()) {
+              throw new Error("url cannot be empty");
+            }
+
+            return Utils.openExternal(url.trim());
+          } catch (error) {
+            throw toRpcError(error, "OPEN_EXTERNAL_URL_FAILED");
           }
         },
       },

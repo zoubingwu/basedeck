@@ -11,6 +11,7 @@ import type {
   ConnectorCapabilities,
   ConnectorManifest,
   DataEntityRef,
+  DesktopLicenseState,
   EntityDataPage,
   EntitySchema,
   ExecuteSQLInput,
@@ -114,6 +115,22 @@ type BunRequests = {
     params: { settings: AgentSettings };
     response: void;
   };
+  getLicenseState: {
+    params: EmptyParams;
+    response: DesktopLicenseState;
+  };
+  activateDesktopLicense: {
+    params: { email: string; licenseKey: string };
+    response: DesktopLicenseState;
+  };
+  validateDesktopLicense: {
+    params: EmptyParams;
+    response: DesktopLicenseState;
+  };
+  clearDesktopLicense: {
+    params: EmptyParams;
+    response: DesktopLicenseState;
+  };
   getAppUpdateLocalInfo: {
     params: EmptyParams;
     response: AppUpdateLocalInfo;
@@ -173,6 +190,10 @@ type BunRequests = {
   pickSQLiteFile: {
     params: { currentPath?: string };
     response: string;
+  };
+  openExternalUrl: {
+    params: { url: string };
+    response: boolean;
   };
 };
 
