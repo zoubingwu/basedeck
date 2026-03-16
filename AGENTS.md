@@ -5,7 +5,7 @@
 - Desktop shell: Electrobun (`src/bun/index.ts`)
 - Backend services: Bun + TypeScript with manifest-driven connector gateway and agent provider adapters (`src/bun/services`)
 - Frontend: React + Vite (`src/mainview`)
-- Marketing website: Astro static site (`website/`)
+- Marketing website: Astro + Cloudflare Pages Functions (`website/`)
 - Frontend UI state: Zustand app-shell/workspace stores (`src/mainview/stores`)
 - Shared app identity: `src/shared/app-identity.ts`
 - Shared contracts: `src/shared/contracts.ts`
@@ -17,6 +17,7 @@
 - Global agent provider preference (`codex` or `claude`) is stored in `~/.basedeck/config.json`
 - macOS Keychain stores one shared master encryption key under service `com.zoubingwu.basedeck` and fixed account `BaseDeck`
 - Encrypted schema-aware agent context cache: `~/.basedeck/schema-context/<connectionId>.json.enc`, encrypted with the shared app master key
+- Website billing/entitlement state (Lemon webhook events, orders, licenses, activations, and GitHub release metadata): Cloudflare D1 binding `BILLING_DB`
 - Metadata schema index cache: in-memory per process (rebuilt after reconnect/restart)
 - Log file: `~/.basedeck/basedeck.log`
 - Codex managed project MCP config: `~/.basedeck/.codex/config.toml`
@@ -30,6 +31,7 @@
 - Public release build: companion repo workflow `.github/workflows/release.yml` checks out the source repo and publishes GitHub Releases
 - Stable macOS release finalization: `scripts/macos-finalize-release.sh` re-signs the inner update tar app bundle and the outer self-extracting wrapper with a single final ad-hoc signing pass, then rebuilds the DMG and patch artifacts from the finalized tarball
 - Stable updater URL: `BASEDECK_RELEASE_BASE_URL` should resolve to the public repo `releases/latest/download` endpoint
+- Paid-update entitlement metadata is synced from GitHub Releases `published_at` into `BILLING_DB.app_releases`; do not rely on GitHub `/releases/latest` ordering for billing decisions
 
 ## RPC and Events
 
@@ -102,12 +104,16 @@
 - `scripts/`: local developer utility scripts, including disposable database bootstrap helpers
 - `scripts/macos-finalize-release.sh`: finalizes stable macOS release artifacts after Electrobun packaging by re-signing inner and outer app bundles, rebuilding the DMG, and regenerating finalized patch assets
 - `website/`: Astro marketing website used for the public landing and pricing pages
+- `website/migrations/`: Cloudflare D1 SQL migrations for website billing and entitlement state
 - `website/src/layouts/MarketingLayout.astro`: shared marketing shell with global nav and footer
 - `website/src/lib/marketing-content.ts`: shared landing-page, pricing, and FAQ copy data
+- `website/src/lib/server/`: server-only website utilities for runtime env access, D1 billing persistence, Lemon Squeezy API/webhook handling, and GitHub release sync
 - `website/src/styles/marketing.css`: shared marketing-site styles
+- `website/src/pages/api/`: Astro API routes for Lemon checkout/webhooks, license activate/validate, update checks, and release download authorization
 - `website/src/pages/index.astro`: public landing page
 - `website/src/pages/download.astro`: download relay page that forwards visitors to the latest packaged release asset
 - `website/src/pages/pricing.astro`: pricing page with FAQ
+- `website/src/pages/billing/`: purchase success/cancel landing pages
 
 ## Frontend Testing Convention
 
