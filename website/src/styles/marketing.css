@@ -171,6 +171,24 @@ img {
   transform: translateY(-1px);
 }
 
+.btn[aria-busy="true"] {
+  cursor: progress;
+  pointer-events: none;
+  transform: none;
+  opacity: 0.78;
+}
+
+.btn[aria-busy="true"]::after {
+  content: "";
+  width: 0.95rem;
+  height: 0.95rem;
+  margin-left: 0.55rem;
+  border-radius: 999px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: button-spin 0.7s linear infinite;
+}
+
 .btn-primary {
   color: #fff9f4;
   border-color: transparent;
@@ -189,6 +207,16 @@ img {
 
 .btn-secondary:hover {
   border-color: rgba(34, 24, 17, 0.22);
+}
+
+@keyframes button-spin {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .page-main {

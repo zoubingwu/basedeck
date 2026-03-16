@@ -53,6 +53,8 @@ import {
             rel={plan.ctaExternal ? "noreferrer" : undefined}
             data-testid="pricing-plan-button"
             data-plan-name={plan.name}
+            data-checkout-trigger={plan.ctaHref === "/api/lemonsqueezy/checkout" ? "true" : undefined}
+            data-loading-label={plan.ctaHref === "/api/lemonsqueezy/checkout" ? "Opening checkout..." : undefined}
           >
             {plan.ctaLabel}
           </a>
@@ -129,4 +131,42 @@ import {
       ))}
     </div>
   </section>
+
+  <script is:inline>
+    const checkoutButtons = document.querySelectorAll('[data-checkout-trigger="true"]');
+
+    for (const button of checkoutButtons) {
+      button.addEventListener("click", (event) => {
+        if (!(button instanceof HTMLAnchorElement)) {
+          return;
+        }
+
+        if (button.getAttribute("aria-busy") === "true") {
+          event.preventDefault();
+          return;
+        }
+
+        if (
+          event.defaultPrevented ||
+          event.button !== 0 ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey
+        ) {
+          return;
+        }
+
+        const loadingLabel = button.dataset.loadingLabel?.trim();
+        if (!loadingLabel) {
+          return;
+        }
+
+        button.dataset.originalLabel = button.textContent?.trim() ?? "";
+        button.textContent = loadingLabel;
+        button.setAttribute("aria-busy", "true");
+        button.setAttribute("aria-disabled", "true");
+      });
+    }
+  </script>
 </MarketingLayout>
