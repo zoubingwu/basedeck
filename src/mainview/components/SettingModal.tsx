@@ -1,6 +1,6 @@
 import { DEFAULT_WEBSITE_URL } from "@shared/app-identity";
 import type { AgentProvider, DesktopLicenseState } from "@shared/contracts";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { memo, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { APP_EVENTS, api, onEvent } from "@/bridge";
@@ -66,6 +66,7 @@ function formatLicenseSummary(licenseState: DesktopLicenseState): string {
 
 function SettingsModal({ children }: SettingsModalProps) {
   const { baseTheme, mode, setBaseTheme, setMode } = useTheme();
+  const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [agentProvider, setAgentProvider] = useState<AgentProvider>("codex");
   const [isSavingAgent, setIsSavingAgent] = useState(false);
@@ -125,6 +126,7 @@ function SettingsModal({ children }: SettingsModalProps) {
       await api.settings.saveAgentSettings({
         settings: { provider: nextValue },
       });
+      queryClient.setQueryData(["agentSettings"], { provider: nextValue });
       clearAgentSession();
     } catch (error) {
       setAgentProvider(previousValue);
