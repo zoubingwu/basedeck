@@ -627,19 +627,6 @@ export const AIPanel = ({
             />
             <div className="flex items-center justify-between gap-2 border-t border-border/70 px-2 py-1.5">
               <div className="flex items-center gap-1.5">
-                {!isLoading && messages.length > 0 ? (
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    onClick={clearAgentSession}
-                    aria-label="Clear messages"
-                    className="size-6 text-muted-foreground hover:text-foreground"
-                    data-testid="ai-panel-clear-button"
-                  >
-                    <EraserIcon className="size-3" />
-                  </Button>
-                ) : null}
-
                 <Select
                   value={agentProvider}
                   onValueChange={(value) => {
@@ -665,29 +652,43 @@ export const AIPanel = ({
                 </Select>
               </div>
 
-              <Button
-                type="submit"
-                size="icon"
-                variant="ghost"
-                disabled={!isLoading && !inputValue.trim()}
-                aria-label="Send message"
-                data-testid="ai-panel-submit-button"
-                data-action={isLoading ? "stop" : "send"}
-                onClick={() => {
-                  if (isLoading) {
-                    void handleStop();
-                    return;
-                  }
+              <div className="flex items-center gap-1">
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  onClick={clearAgentSession}
+                  aria-label="Clear messages"
+                  disabled={isLoading || messages.length === 0}
+                  className="size-6 text-muted-foreground hover:text-foreground"
+                  data-testid="ai-panel-clear-button"
+                >
+                  <EraserIcon className="size-3" />
+                </Button>
 
-                  void handleSubmit();
-                }}
-              >
-                {isLoading ? (
-                  <StopCircleIcon className="size-3.5" />
-                ) : (
-                  <SendHorizonal className="size-3.5" />
-                )}
-              </Button>
+                <Button
+                  type="submit"
+                  size="icon"
+                  variant="ghost"
+                  disabled={!isLoading && !inputValue.trim()}
+                  aria-label="Send message"
+                  data-testid="ai-panel-submit-button"
+                  data-action={isLoading ? "stop" : "send"}
+                  onClick={() => {
+                    if (isLoading) {
+                      void handleStop();
+                      return;
+                    }
+
+                    void handleSubmit();
+                  }}
+                >
+                  {isLoading ? (
+                    <StopCircleIcon className="size-3.5" />
+                  ) : (
+                    <SendHorizonal className="size-3.5" />
+                  )}
+                </Button>
+              </div>
             </div>
           </div>
         </div>
