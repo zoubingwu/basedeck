@@ -23,7 +23,7 @@
 - Log file: `~/.basedeck/basedeck.log`
 - Codex managed project MCP config: `~/.basedeck/.codex/config.toml`
 - Claude MCP config is injected at launch with `--mcp-config`
-- AI provider transcript restore reads local Codex sessions from `~/.codex/sessions` and Claude project logs from `~/.claude/projects`, with legacy `~/.velodeck` transcript paths still considered for restore
+- AI provider transcript restore reads local Codex sessions from `~/.codex/sessions` and Claude project logs from `~/.claude/projects`
 
 ## Release Topology
 

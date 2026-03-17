@@ -15,7 +15,6 @@ import {
   CONFIG_DIR_NAME,
 } from "../../shared/contracts";
 
-const LEGACY_CONFIG_DIR_NAMES = [".velodeck"] as const;
 const MAX_SESSION_FILES_PER_PROVIDER = 40;
 
 type SessionFile = {
@@ -203,10 +202,7 @@ export class AgentHistoryService {
 
   constructor(options: AgentHistoryServiceOptions = {}) {
     this.homeDir = options.homeDir || homedir();
-    this.allowedConfigDirs = [
-      join(this.homeDir, CONFIG_DIR_NAME),
-      ...LEGACY_CONFIG_DIR_NAMES.map((name) => join(this.homeDir, name)),
-    ];
+    this.allowedConfigDirs = [join(this.homeDir, CONFIG_DIR_NAME)];
     this.allowedConfigDirSet = new Set(this.allowedConfigDirs);
     this.codexSessionsDir = join(this.homeDir, ".codex", "sessions");
     this.claudeProjectsDir = join(this.homeDir, ".claude", "projects");
