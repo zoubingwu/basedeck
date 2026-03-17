@@ -300,6 +300,7 @@ export const AIPanel = ({
   );
   const setAgentIdle = useWorkspaceStore((state) => state.setAgentIdle);
   const attemptedRestoreProvidersRef = useRef<Set<AgentProvider>>(new Set());
+  const restoreAttemptIdRef = useRef(0);
   const currentProviderRef = useRef(agentProvider);
   const previousProviderRef = useRef(agentProvider);
   const { data: agentSettings } = useQuery({
@@ -481,14 +482,15 @@ export const AIPanel = ({
     }
 
     attemptedRestoreProvidersRef.current.add(agentProvider);
-    let cancelled = false;
+    const attemptId = restoreAttemptIdRef.current + 1;
+    restoreAttemptIdRef.current = attemptId;
 
     void (async () => {
       try {
         const snapshot = await api.agent.getLatestConversationSnapshot({
           provider: agentProvider,
         });
-        if (cancelled || !snapshot) {
+        if (attemptId !== restoreAttemptIdRef.current || !snapshot) {
           return;
         }
 
@@ -506,10 +508,6 @@ export const AIPanel = ({
         // Keep panel usable even if local transcript parsing fails.
       }
     })();
-
-    return () => {
-      cancelled = true;
-    };
   }, [
     agentProvider,
     agentSettings,
