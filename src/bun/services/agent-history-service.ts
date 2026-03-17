@@ -43,24 +43,10 @@ function encodeClaudeProjectDir(path: string): string {
   return path.replaceAll("/", "-").replaceAll(".", "");
 }
 
-function looksLikeAppPrompt(text: string): boolean {
-  const trimmed = text.trim();
-  return (
-    trimmed.includes("You are running inside the ") &&
-    trimmed.includes("desktop app.") &&
-    trimmed.includes("Runtime context:") &&
-    trimmed.includes("User request:")
-  );
-}
-
 function extractVisibleUserMessage(text: string): string {
   const trimmed = text.trim();
   if (!trimmed) {
     return "";
-  }
-
-  if (!looksLikeAppPrompt(trimmed)) {
-    return trimmed;
   }
 
   const marker = "User request:";
@@ -120,7 +106,6 @@ function collectFilesRecursively(
 function readCodexMessageText(payload: Record<string, unknown>): {
   kind: AgentConversationSnapshotMessage["kind"];
   content: string;
-  isAppPrompt: boolean;
 } | null {
   if (asString(payload.type) !== "message") {
     return null;
@@ -159,7 +144,6 @@ function readCodexMessageText(payload: Record<string, unknown>): {
   }
 
   const rawText = textParts.join("\n\n");
-  const isAppPrompt = role === "user" && looksLikeAppPrompt(rawText);
   const contentText =
     role === "user" ? extractVisibleUserMessage(rawText) : rawText.trim();
   if (!contentText) {
@@ -169,7 +153,6 @@ function readCodexMessageText(payload: Record<string, unknown>): {
   return {
     kind: role,
     content: contentText,
-    isAppPrompt,
   };
 }
 
@@ -293,7 +276,6 @@ export class AgentHistoryService {
 
     const sessionId = asString(payload.id) || basename(filePath, ".jsonl");
     const messages: AgentConversationSnapshotMessage[] = [];
-    let matchedAppPrompt = false;
 
     for (const [index, line] of lines.entries()) {
       const record = parseJSONLine(line);
@@ -311,13 +293,6 @@ export class AgentHistoryService {
         continue;
       }
 
-      if (message.kind === "user" && message.isAppPrompt) {
-        matchedAppPrompt = true;
-      }
-      if (!matchedAppPrompt) {
-        continue;
-      }
-
       messages.push({
         id: asString(messagePayload.id) || `${message.kind}:${index}`,
         kind: message.kind,
@@ -326,16 +301,21 @@ export class AgentHistoryService {
       });
     }
 
-    if (!matchedAppPrompt || messages.length === 0) {
+    if (messages.length === 0) {
       return null;
     }
+
+    const normalizedMessages =
+      messages.length > 1 && messages[0]?.kind === "user"
+        ? messages.slice(1)
+        : messages;
 
     return {
       conversation: {
         provider: "codex",
         sessionId,
       },
-      messages,
+      messages: normalizedMessages,
     };
   }
 
@@ -349,7 +329,6 @@ export class AgentHistoryService {
 
     const messages: AgentConversationSnapshotMessage[] = [];
     let matchedAllowedCwd = false;
-    let matchedAppPrompt = false;
 
     for (const [index, line] of lines.entries()) {
       const payload = parseJSONLine(line);
@@ -375,13 +354,6 @@ export class AgentHistoryService {
           continue;
         }
 
-        if (looksLikeAppPrompt(content)) {
-          matchedAppPrompt = true;
-        }
-        if (!matchedAppPrompt) {
-          continue;
-        }
-
         messages.push({
           id: asString(payload.uuid) || `user:${index}`,
           kind: "user",
@@ -392,9 +364,6 @@ export class AgentHistoryService {
       }
 
       if (type !== "assistant") {
-        continue;
-      }
-      if (!matchedAppPrompt) {
         continue;
       }
 
@@ -415,7 +384,7 @@ export class AgentHistoryService {
       });
     }
 
-    if (!matchedAllowedCwd || !matchedAppPrompt || messages.length === 0) {
+    if (!matchedAllowedCwd || messages.length === 0) {
       return null;
     }
 
