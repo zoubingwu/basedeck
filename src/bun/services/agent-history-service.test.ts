@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import type { ConnectionProfile } from "../../shared/contracts";
 import { AgentHistoryService } from "./agent-history-service";
 
 function encodeClaudeProjectDir(path: string): string {
@@ -26,6 +27,12 @@ function writeFileWithMtime(
 
 describe("agent history service", () => {
   let homeDir = "";
+  const sqliteConnection: ConnectionProfile = {
+    kind: "sqlite",
+    options: {
+      filePath: "/Users/zou/workspace/shushan/data/runtime/shushan.db",
+    },
+  };
 
   beforeEach(() => {
     homeDir = mkdtempSync(join(tmpdir(), "basedeck-agent-history-"));
@@ -38,6 +45,15 @@ describe("agent history service", () => {
   it("restores the latest Codex app session and strips injected prompt context", () => {
     const service = new AgentHistoryService({ homeDir });
     const appConfigDir = join(homeDir, ".basedeck");
+    const latestWrongConnectionPath = join(
+      homeDir,
+      ".codex",
+      "sessions",
+      "2026",
+      "03",
+      "17",
+      "rollout-wrong-connection.jsonl",
+    );
     const appSessionPath = join(
       homeDir,
       ".codex",
@@ -47,14 +63,34 @@ describe("agent history service", () => {
       "17",
       "rollout-app.jsonl",
     );
-    const repoSessionPath = join(
-      homeDir,
-      ".codex",
-      "sessions",
-      "2026",
-      "03",
-      "17",
-      "rollout-repo.jsonl",
+
+    writeFileWithMtime(
+      latestWrongConnectionPath,
+      [
+        JSON.stringify({
+          type: "session_meta",
+          payload: {
+            id: "wrong-connection-session",
+            cwd: appConfigDir,
+          },
+        }),
+        JSON.stringify({
+          timestamp: "2026-03-17T12:04:59.000Z",
+          type: "response_item",
+          payload: {
+            id: "user-wrong-1",
+            type: "message",
+            role: "user",
+            content: [
+              {
+                type: "input_text",
+                text: "You are running inside the BaseDeck desktop app.\n\nRuntime context:\n- Connection: sqlite file=/Users/zou/workspace/other/data/runtime/other.db\n\nUser request:\nwrong db",
+              },
+            ],
+          },
+        }),
+      ].join("\n"),
+      Date.parse("2026-03-17T12:05:00.000Z"),
     );
 
     writeFileWithMtime(
@@ -92,7 +128,7 @@ describe("agent history service", () => {
             content: [
               {
                 type: "input_text",
-                text: "You are running inside the BaseDeck desktop app.\n\nRuntime context:\n- Connection: d1\n\nUser request:\nhi",
+                text: "You are running inside the BaseDeck desktop app.\n\nRuntime context:\n- Connection: sqlite file=/Users/zou/workspace/shushan/data/runtime/shushan.db\n\nUser request:\nhi",
               },
             ],
           },
@@ -116,21 +152,9 @@ describe("agent history service", () => {
       Date.parse("2026-03-17T12:00:02.000Z"),
     );
 
-    writeFileWithMtime(
-      repoSessionPath,
-      [
-        JSON.stringify({
-          type: "session_meta",
-          payload: {
-            id: "repo-session",
-            cwd: "/Users/zou/workspace/velodeck",
-          },
-        }),
-      ].join("\n"),
-      Date.parse("2026-03-17T12:05:00.000Z"),
-    );
-
-    expect(service.getLatestConversationSnapshot("codex")).toEqual({
+    expect(
+      service.getLatestConversationSnapshot("codex", sqliteConnection),
+    ).toEqual({
       conversation: {
         provider: "codex",
         sessionId: "codex-session",
@@ -179,7 +203,7 @@ describe("agent history service", () => {
           message: {
             role: "user",
             content:
-              "You are running inside the BaseDeck desktop app.\n\nRuntime context:\n- Connection: sqlite\n\nUser request:\nshow me the last run",
+              "You are running inside the BaseDeck desktop app.\n\nRuntime context:\n- Connection: sqlite file=/Users/zou/workspace/shushan/data/runtime/shushan.db\n\nUser request:\nshow me the last run",
           },
           uuid: "user-1",
         }),
@@ -220,7 +244,9 @@ describe("agent history service", () => {
       Date.parse("2026-03-07T16:52:13.000Z"),
     );
 
-    expect(service.getLatestConversationSnapshot("claude")).toEqual({
+    expect(
+      service.getLatestConversationSnapshot("claude", sqliteConnection),
+    ).toEqual({
       conversation: {
         provider: "claude",
         sessionId: "claude-session",

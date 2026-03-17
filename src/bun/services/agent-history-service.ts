@@ -13,7 +13,9 @@ import {
   type AgentConversationSnapshotMessage,
   type AgentProvider,
   CONFIG_DIR_NAME,
+  type ConnectionProfile,
 } from "../../shared/contracts";
+import { readStringOption } from "../utils/connector-options";
 
 const MAX_SESSION_FILES_PER_PROVIDER = 40;
 
@@ -57,6 +59,42 @@ function extractVisibleUserMessage(text: string): string {
 
   const extracted = trimmed.slice(index + marker.length).trim();
   return extracted || trimmed;
+}
+
+function describeConnection(
+  activeConnection: ConnectionProfile | null,
+): string {
+  if (!activeConnection) {
+    return "none";
+  }
+
+  const host = readStringOption(activeConnection.options, "host");
+  const port = readStringOption(activeConnection.options, "port");
+  const user = readStringOption(activeConnection.options, "user");
+  const dbName = readStringOption(activeConnection.options, "dbName");
+  const filePath = readStringOption(activeConnection.options, "filePath");
+  const projectId = readStringOption(activeConnection.options, "projectId");
+
+  if (host || port) {
+    return `${activeConnection.kind} ${user}@${host}:${port}/${dbName}`;
+  }
+
+  if (filePath) {
+    return `${activeConnection.kind} file=${filePath}`;
+  }
+
+  if (projectId) {
+    return `${activeConnection.kind} project=${projectId}`;
+  }
+
+  return activeConnection.kind;
+}
+
+function matchesConnectionSummary(
+  rawText: string,
+  connectionSummary: string,
+): boolean {
+  return rawText.includes(`- Connection: ${connectionSummary}`);
 }
 
 function pickNewestFiles(files: SessionFile[]): SessionFile[] {
@@ -106,6 +144,7 @@ function collectFilesRecursively(
 function readCodexMessageText(payload: Record<string, unknown>): {
   kind: AgentConversationSnapshotMessage["kind"];
   content: string;
+  rawText: string;
 } | null {
   if (asString(payload.type) !== "message") {
     return null;
@@ -153,6 +192,7 @@ function readCodexMessageText(payload: Record<string, unknown>): {
   return {
     kind: role,
     content: contentText,
+    rawText,
   };
 }
 
@@ -193,15 +233,23 @@ export class AgentHistoryService {
 
   getLatestConversationSnapshot(
     provider: AgentProvider,
+    activeConnection: ConnectionProfile | null,
   ): AgentConversationSnapshot | null {
-    if (provider === "codex") {
-      return this.getLatestCodexConversationSnapshot();
+    const connectionSummary = describeConnection(activeConnection);
+    if (connectionSummary === "none") {
+      return null;
     }
 
-    return this.getLatestClaudeConversationSnapshot();
+    if (provider === "codex") {
+      return this.getLatestCodexConversationSnapshot(connectionSummary);
+    }
+
+    return this.getLatestClaudeConversationSnapshot(connectionSummary);
   }
 
-  private getLatestCodexConversationSnapshot(): AgentConversationSnapshot | null {
+  private getLatestCodexConversationSnapshot(
+    connectionSummary: string,
+  ): AgentConversationSnapshot | null {
     const candidates = pickNewestFiles(
       collectFilesRecursively(
         this.codexSessionsDir,
@@ -211,7 +259,10 @@ export class AgentHistoryService {
     );
 
     for (const candidate of candidates) {
-      const snapshot = this.readCodexSnapshot(candidate.path);
+      const snapshot = this.readCodexSnapshot(
+        candidate.path,
+        connectionSummary,
+      );
       if (snapshot) {
         return snapshot;
       }
@@ -220,7 +271,9 @@ export class AgentHistoryService {
     return null;
   }
 
-  private getLatestClaudeConversationSnapshot(): AgentConversationSnapshot | null {
+  private getLatestClaudeConversationSnapshot(
+    connectionSummary: string,
+  ): AgentConversationSnapshot | null {
     const files: SessionFile[] = [];
 
     for (const configDir of this.allowedConfigDirs) {
@@ -246,7 +299,10 @@ export class AgentHistoryService {
     }
 
     for (const candidate of pickNewestFiles(files)) {
-      const snapshot = this.readClaudeSnapshot(candidate.path);
+      const snapshot = this.readClaudeSnapshot(
+        candidate.path,
+        connectionSummary,
+      );
       if (snapshot) {
         return snapshot;
       }
@@ -257,6 +313,7 @@ export class AgentHistoryService {
 
   private readCodexSnapshot(
     filePath: string,
+    connectionSummary: string,
   ): AgentConversationSnapshot | null {
     const lines = readFileSync(filePath, "utf8").split(/\r?\n/).filter(Boolean);
     if (lines.length === 0) {
@@ -276,6 +333,7 @@ export class AgentHistoryService {
 
     const sessionId = asString(payload.id) || basename(filePath, ".jsonl");
     const messages: AgentConversationSnapshotMessage[] = [];
+    let matchedConnection = false;
 
     for (const [index, line] of lines.entries()) {
       const record = parseJSONLine(line);
@@ -293,6 +351,13 @@ export class AgentHistoryService {
         continue;
       }
 
+      if (
+        message.kind === "user" &&
+        matchesConnectionSummary(message.rawText, connectionSummary)
+      ) {
+        matchedConnection = true;
+      }
+
       messages.push({
         id: asString(messagePayload.id) || `${message.kind}:${index}`,
         kind: message.kind,
@@ -301,7 +366,7 @@ export class AgentHistoryService {
       });
     }
 
-    if (messages.length === 0) {
+    if (!matchedConnection || messages.length === 0) {
       return null;
     }
 
@@ -321,6 +386,7 @@ export class AgentHistoryService {
 
   private readClaudeSnapshot(
     filePath: string,
+    connectionSummary: string,
   ): AgentConversationSnapshot | null {
     const lines = readFileSync(filePath, "utf8").split(/\r?\n/).filter(Boolean);
     if (lines.length === 0) {
@@ -329,6 +395,7 @@ export class AgentHistoryService {
 
     const messages: AgentConversationSnapshotMessage[] = [];
     let matchedAllowedCwd = false;
+    let matchedConnection = false;
 
     for (const [index, line] of lines.entries()) {
       const payload = parseJSONLine(line);
@@ -352,6 +419,10 @@ export class AgentHistoryService {
         const text = extractVisibleUserMessage(content);
         if (!text) {
           continue;
+        }
+
+        if (matchesConnectionSummary(content, connectionSummary)) {
+          matchedConnection = true;
         }
 
         messages.push({
@@ -384,7 +455,7 @@ export class AgentHistoryService {
       });
     }
 
-    if (!matchedAllowedCwd || messages.length === 0) {
+    if (!matchedAllowedCwd || !matchedConnection || messages.length === 0) {
       return null;
     }
 

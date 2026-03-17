@@ -617,6 +617,7 @@ export function createBunRPC(windowController: WindowController) {
               getLatestAgentConversationSnapshotSchema.parse(payload);
             return agentHistoryService.getLatestConversationSnapshot(
               input.provider,
+              sessionService.getActiveConnection(),
             );
           } catch (error) {
             throw toRpcError(
