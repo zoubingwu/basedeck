@@ -649,7 +649,7 @@ export const AIPanel = ({
                 >
                   <SelectTrigger
                     size="sm"
-                    className="h-6 min-w-[7.5rem] gap-1.5 rounded-sm border-none px-2 text-xs shadow-none"
+                    className="h-6 gap-1.5 rounded-sm border-none px-2 text-xs shadow-none"
                     data-testid="ai-panel-provider-select"
                     aria-label="Agent provider"
                   >
