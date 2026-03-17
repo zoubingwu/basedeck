@@ -6,6 +6,7 @@ import { useImmer } from "use-immer";
 import { api } from "@/bridge";
 import { shouldAutoExpandRootExplorerNode } from "@/lib/explorer-default-expansion";
 import type { ExplorerTreeNode } from "@/lib/explorer-tree";
+import { queryKeys } from "@/lib/query-keys";
 
 const ROOT_PARENT_KEY = "__root__";
 
@@ -85,9 +86,12 @@ export function useExplorerState({
     isLoading: isLoadingRootNodes,
     error: rootNodesError,
   } = useQuery<ExplorerNode[], Error>({
-    queryKey: ["explorer", "root", connectionId],
+    queryKey: queryKeys.explorer.root(connectionId),
     queryFn: () => api.query.listExplorerNodes({ parentNodeId: null }),
     enabled: Boolean(connectionId),
+    meta: {
+      errorMode: "inline",
+    },
     staleTime: 15 * 60 * 1000,
     refetchOnWindowFocus: false,
   });

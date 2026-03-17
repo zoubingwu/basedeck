@@ -1,7 +1,7 @@
 import type { DataEntityRef, EntityDataPage } from "@shared/contracts";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { toast } from "sonner";
 import { api } from "@/bridge";
+import { queryKeys } from "@/lib/query-keys";
 
 export type TableViewState = "init" | "loading" | "data" | "empty";
 
@@ -18,8 +18,22 @@ function entityTitle(entity: DataEntityRef | null): string {
   return entity.name;
 }
 
+function entityCacheKey(entity: DataEntityRef | null): string {
+  if (!entity) {
+    return "";
+  }
+
+  return [
+    entity.connectorKind,
+    entity.entityType,
+    entity.namespace || "",
+    entity.name,
+  ].join(":");
+}
+
 type UseEntityDataQueryInput = {
   appendActivityLog: (log: string) => void;
+  connectionId?: string | null;
   isInitializing: boolean;
   pageIndex: number;
   pageSize: number;
@@ -28,6 +42,7 @@ type UseEntityDataQueryInput = {
 
 export function useEntityDataQuery({
   appendActivityLog,
+  connectionId,
   isInitializing,
   pageIndex,
   pageSize,
@@ -35,11 +50,17 @@ export function useEntityDataQuery({
 }: UseEntityDataQueryInput) {
   const {
     data: entityData,
+    error: entityDataError,
     isFetching: isFetchingEntityData,
     refetch: refetchEntityData,
   } = useQuery<EntityDataPage, Error>({
     enabled: Boolean(selectedEntity),
-    queryKey: ["entityData", selectedEntity, pageSize, pageIndex],
+    queryKey: queryKeys.entityData(
+      connectionId,
+      entityCacheKey(selectedEntity),
+      pageSize,
+      pageIndex,
+    ),
     queryFn: async () => {
       if (!selectedEntity) {
         throw new Error("entity selection is required");
@@ -62,12 +83,11 @@ export function useEntityDataQuery({
             error instanceof Error ? error.message : String(error)
           }`,
         );
-        toast.error("Error fetching entity data", {
-          description:
-            error instanceof Error ? error.message : String(error ?? "unknown"),
-        });
         throw error;
       }
+    },
+    meta: {
+      errorMode: "inline",
     },
     placeholderData: keepPreviousData,
   });
@@ -97,6 +117,7 @@ export function useEntityDataQuery({
 
   return {
     entityData,
+    entityDataError,
     isRefreshingCurrentPage: isFetchingEntityData && hasSelectedEntityData,
     refetchCurrentPage: refetchEntityData,
     tableViewState,

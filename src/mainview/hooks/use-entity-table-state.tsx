@@ -8,6 +8,7 @@ import { useEntityTableModel } from "./use-entity-table-model";
 
 type UseEntityTableStateInput = {
   appendActivityLog: (log: string) => void;
+  connectionId?: string | null;
   isInitializing: boolean;
   pageIndex: number;
   pageSize: number;
@@ -17,12 +18,14 @@ type UseEntityTableStateInput = {
 
 export function useEntityTableState({
   appendActivityLog,
+  connectionId,
   isInitializing,
   pageIndex,
   pageSize,
   selectedEntity,
   setPagination,
 }: UseEntityTableStateInput): {
+  entityDataError: Error | null;
   isRefreshingCurrentPage: boolean;
   refetchCurrentPage: () => Promise<unknown>;
   table: ReactTable<Record<string, any>>;
@@ -31,12 +34,14 @@ export function useEntityTableState({
 } {
   const {
     entityData,
+    entityDataError,
     isRefreshingCurrentPage,
     refetchCurrentPage,
     tableViewState,
     totalRowCount,
   } = useEntityDataQuery({
     appendActivityLog,
+    connectionId,
     isInitializing,
     pageIndex,
     pageSize,
@@ -51,6 +56,7 @@ export function useEntityTableState({
   });
 
   return {
+    entityDataError,
     isRefreshingCurrentPage,
     refetchCurrentPage,
     table,

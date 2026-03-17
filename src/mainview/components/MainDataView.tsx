@@ -102,6 +102,7 @@ const MainDataView = () => {
     updateStatus,
   });
   const {
+    entityDataError,
     isRefreshingCurrentPage,
     refetchCurrentPage,
     table,
@@ -109,6 +110,7 @@ const MainDataView = () => {
     totalRowCount,
   } = useEntityTableState({
     appendActivityLog,
+    connectionId: connectionProfile?.id,
     isInitializing: isLoadingRootNodes,
     pageIndex: activeEntityTab?.pageIndex ?? 0,
     pageSize: activeEntityTab?.pageSize ?? DEFAULT_PAGE_SIZE,
@@ -254,9 +256,18 @@ const MainDataView = () => {
                           {tableViewState === "data" ? (
                             <DataTable table={table} />
                           ) : activeEntityTab ? (
-                            <TablePlaceholder
-                              animate={tableViewState === "loading"}
-                            />
+                            entityDataError ? (
+                              <div
+                                data-testid="main-data-view-entity-error"
+                                className="flex h-full items-center justify-center px-6 text-center text-sm text-destructive"
+                              >
+                                {entityDataError.message}
+                              </div>
+                            ) : (
+                              <TablePlaceholder
+                                animate={tableViewState === "loading"}
+                              />
+                            )
                           ) : (
                             <WorkspaceEmptyState />
                           )}
