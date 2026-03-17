@@ -1,3 +1,5 @@
+import type { AgentProvider } from "@shared/contracts";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CheckIcon,
   EraserIcon,
@@ -10,13 +12,35 @@ import { KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import TextareaAutosize from "react-textarea-autosize";
 import remarkGfm from "remark-gfm";
+import { toast } from "sonner";
 import { api, type DataEntityRef } from "@/bridge";
 import {
   sqlToolCallStatusBadgeClasses,
   sqlToolCallStatusTextClasses,
 } from "@/components/sql-tool-call-status";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  AI_PANEL_AGENT_PROVIDER_OPTIONS,
+  getAgentProviderLabel,
+  requiresNewSessionForProviderChange,
+} from "@/lib/agent-provider";
 import { cn } from "@/lib/utils";
 import { useAppShellStore } from "@/stores/app-shell-store";
 import {
@@ -227,8 +251,14 @@ export const AIPanel = ({
   opened,
   selectedEntity,
 }: AIPanelProps) => {
+  const queryClient = useQueryClient();
   const [inputValue, setInputValue] = useState("");
   const [maxRows, setMaxRows] = useState(2);
+  const [agentProvider, setAgentProvider] = useState<AgentProvider>("codex");
+  const [isSavingAgentProvider, setIsSavingAgentProvider] = useState(false);
+  const [blockedProvider, setBlockedProvider] = useState<AgentProvider | null>(
+    null,
+  );
   const [resolvingApprovalId, setResolvingApprovalId] = useState<string | null>(
     null,
   );
@@ -266,6 +296,20 @@ export const AIPanel = ({
     (state) => state.setAgentCurrentRun,
   );
   const setAgentIdle = useWorkspaceStore((state) => state.setAgentIdle);
+  const { data: agentSettings } = useQuery({
+    queryKey: ["agentSettings"],
+    queryFn: () => api.settings.getAgentSettings(),
+    refetchOnWindowFocus: false,
+  });
+
+  useEffect(() => {
+    if (!agentSettings) {
+      return;
+    }
+
+    setAgentProvider(agentSettings.provider);
+  }, [agentSettings]);
+
   const handleOpenSQLSnapshot = (toolCallId: string) => {
     const tabId = makeSQLSnapshotTabId(toolCallId);
     const alreadyOpen = tabs.some((tab) => tab.id === tabId);
@@ -408,6 +452,43 @@ export const AIPanel = ({
     });
   }, [opened]);
 
+  const handleAgentProviderChange = async (nextProvider: AgentProvider) => {
+    if (nextProvider === agentProvider || isSavingAgentProvider) {
+      return;
+    }
+
+    if (
+      requiresNewSessionForProviderChange({
+        currentProvider: agentProvider,
+        nextProvider,
+        messageCount: messages.length,
+      })
+    ) {
+      setBlockedProvider(nextProvider);
+      return;
+    }
+
+    const previousProvider = agentProvider;
+    setAgentProvider(nextProvider);
+    setIsSavingAgentProvider(true);
+
+    try {
+      await api.settings.saveAgentSettings({
+        settings: { provider: nextProvider },
+      });
+      queryClient.setQueryData(["agentSettings"], { provider: nextProvider });
+      clearAgentSession();
+    } catch (error) {
+      setAgentProvider(previousProvider);
+      toast.error("Failed to save agent provider", {
+        description:
+          error instanceof Error ? error.message : "Please try again.",
+      });
+    } finally {
+      setIsSavingAgentProvider(false);
+    }
+  };
+
   const handleSubmit = async () => {
     if (!inputValue.trim() || isLoading) {
       return;
@@ -485,106 +566,164 @@ export const AIPanel = ({
   };
 
   return (
-    <div
-      data-testid="ai-panel"
-      className="flex h-full flex-col border-l border-border/70 bg-[color-mix(in_srgb,var(--sidebar)_90%,var(--background))]"
-    >
+    <>
       <div
-        ref={scrollAreaRef}
-        data-testid="ai-panel-scroll"
-        className="flex-1 overflow-auto px-3 py-3"
+        data-testid="ai-panel"
+        className="flex h-full flex-col border-l border-border/70 bg-[color-mix(in_srgb,var(--sidebar)_90%,var(--background))]"
       >
-        {renderedMessages.length > 0 || showRunningSkeleton ? (
-          <div data-testid="ai-panel-message-list">
-            {renderedMessages.map((message) => (
-              <div
-                key={message.id}
-                data-testid="ai-panel-message"
-                data-message-id={message.id}
-                data-message-kind={message.kind}
-              >
-                {message.content}
-              </div>
-            ))}
-            {showRunningSkeleton ? <RunningMessageSkeleton /> : null}
-          </div>
-        ) : (
-          <div
-            data-testid="ai-panel-empty-state"
-            className="flex h-full items-center justify-center text-center text-sm text-muted-foreground"
-          >
-            Ask the agent to inspect schema, explain data, or execute SQL.
-          </div>
-        )}
-      </div>
+        <div
+          ref={scrollAreaRef}
+          data-testid="ai-panel-scroll"
+          className="flex-1 overflow-auto px-3 py-3"
+        >
+          {renderedMessages.length > 0 || showRunningSkeleton ? (
+            <div data-testid="ai-panel-message-list">
+              {renderedMessages.map((message) => (
+                <div
+                  key={message.id}
+                  data-testid="ai-panel-message"
+                  data-message-id={message.id}
+                  data-message-kind={message.kind}
+                >
+                  {message.content}
+                </div>
+              ))}
+              {showRunningSkeleton ? <RunningMessageSkeleton /> : null}
+            </div>
+          ) : (
+            <div
+              data-testid="ai-panel-empty-state"
+              className="flex h-full items-center justify-center text-center text-sm text-muted-foreground"
+            >
+              Ask the agent to inspect schema, explain data, or execute SQL.
+            </div>
+          )}
+        </div>
 
-      <div
-        data-testid="ai-panel-composer"
-        className="mt-2 flex-shrink-0 px-3 pb-3"
-      >
-        <div className="overflow-hidden rounded-md border border-border/70 bg-background text-sm">
-          <TextareaAutosize
-            data-testid="ai-panel-input"
-            value={inputValue}
-            onChange={(event) => setInputValue(event.target.value)}
-            onCompositionStart={() => {
-              isComposingRef.current = true;
-            }}
-            onCompositionEnd={() => {
-              isComposingRef.current = false;
-            }}
-            placeholder="Ask anything..."
-            disabled={isLoading}
-            className="w-full resize-none px-3 py-2.5 outline-0 placeholder:text-neutral-400"
-            autoComplete="off"
-            autoCorrect="off"
-            minRows={2}
-            maxRows={maxRows}
-            onKeyDown={handleKeyDown}
-            autoFocus
-          />
-          <div className="flex items-center justify-between border-t border-border/70 px-2 py-1.5">
-            {!isLoading && messages.length > 0 ? (
+        <div
+          data-testid="ai-panel-composer"
+          className="mt-2 flex-shrink-0 px-3 pb-3"
+        >
+          <div className="overflow-hidden rounded-md border border-border/70 bg-background text-sm">
+            <TextareaAutosize
+              data-testid="ai-panel-input"
+              value={inputValue}
+              onChange={(event) => setInputValue(event.target.value)}
+              onCompositionStart={() => {
+                isComposingRef.current = true;
+              }}
+              onCompositionEnd={() => {
+                isComposingRef.current = false;
+              }}
+              placeholder="Ask anything..."
+              disabled={isLoading}
+              className="w-full resize-none px-3 py-2.5 outline-0 placeholder:text-neutral-400"
+              autoComplete="off"
+              autoCorrect="off"
+              minRows={2}
+              maxRows={maxRows}
+              onKeyDown={handleKeyDown}
+              autoFocus
+            />
+            <div className="flex items-center justify-between gap-2 border-t border-border/70 px-2 py-1.5">
+              <div className="flex items-center gap-1.5">
+                {!isLoading && messages.length > 0 ? (
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    onClick={clearAgentSession}
+                    aria-label="Clear messages"
+                    className="size-6 text-muted-foreground hover:text-foreground"
+                    data-testid="ai-panel-clear-button"
+                  >
+                    <EraserIcon className="size-3" />
+                  </Button>
+                ) : null}
+
+                <Select
+                  value={agentProvider}
+                  onValueChange={(value) => {
+                    void handleAgentProviderChange(value as AgentProvider);
+                  }}
+                  disabled={isLoading || isSavingAgentProvider}
+                >
+                  <SelectTrigger
+                    size="sm"
+                    className="h-6 min-w-[7.5rem] gap-1.5 rounded-sm border-none px-2 text-xs shadow-none"
+                    data-testid="ai-panel-provider-select"
+                    aria-label="Agent provider"
+                  >
+                    <SelectValue placeholder="Agent" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {AI_PANEL_AGENT_PROVIDER_OPTIONS.map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
               <Button
+                type="submit"
                 size="icon"
                 variant="ghost"
-                onClick={clearAgentSession}
-                aria-label="Clear messages"
-                className="size-6 text-muted-foreground hover:text-foreground"
-                data-testid="ai-panel-clear-button"
+                disabled={!isLoading && !inputValue.trim()}
+                aria-label="Send message"
+                data-testid="ai-panel-submit-button"
+                data-action={isLoading ? "stop" : "send"}
+                onClick={() => {
+                  if (isLoading) {
+                    void handleStop();
+                    return;
+                  }
+
+                  void handleSubmit();
+                }}
               >
-                <EraserIcon className="size-3" />
+                {isLoading ? (
+                  <StopCircleIcon className="size-3.5" />
+                ) : (
+                  <SendHorizonal className="size-3.5" />
+                )}
               </Button>
-            ) : (
-              <div />
-            )}
-
-            <Button
-              type="submit"
-              size="icon"
-              variant="ghost"
-              disabled={!isLoading && !inputValue.trim()}
-              aria-label="Send message"
-              data-testid="ai-panel-submit-button"
-              data-action={isLoading ? "stop" : "send"}
-              onClick={() => {
-                if (isLoading) {
-                  void handleStop();
-                  return;
-                }
-
-                void handleSubmit();
-              }}
-            >
-              {isLoading ? (
-                <StopCircleIcon className="size-3.5" />
-              ) : (
-                <SendHorizonal className="size-3.5" />
-              )}
-            </Button>
+            </div>
           </div>
         </div>
       </div>
-    </div>
+
+      <AlertDialog
+        open={blockedProvider !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setBlockedProvider(null);
+          }
+        }}
+      >
+        <AlertDialogContent data-testid="ai-panel-provider-blocked-dialog">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Start a new conversation first</AlertDialogTitle>
+            <AlertDialogDescription>
+              Switch to{" "}
+              {blockedProvider
+                ? getAgentProviderLabel(blockedProvider)
+                : "another provider"}{" "}
+              only after clearing the current chat. Existing conversations stay
+              on the provider they started with.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogAction
+              onClick={() => {
+                setBlockedProvider(null);
+              }}
+            >
+              Got it
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 };
