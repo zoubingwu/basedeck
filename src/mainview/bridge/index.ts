@@ -1,3 +1,4 @@
+import { APP_ERROR_CODES } from "@shared/app-errors";
 import {
   type AgentConversationSnapshot,
   type AgentSettings,
@@ -36,18 +37,50 @@ function isTimeoutError(message: string): boolean {
 
 function toFriendlyErrorByCode(code: string): string | null {
   switch (code) {
-    case "SECRET_AUTH_CANCELLED":
+    case APP_ERROR_CODES.SECRET_AUTH_CANCELLED:
       return "Authentication was cancelled. Please authenticate to continue.";
-    case "SECRET_NOT_FOUND":
+    case APP_ERROR_CODES.SECRET_NOT_FOUND:
       return "Saved secret was not found in Keychain. Re-enter credentials and save again.";
-    case "SECRET_STORE_UNAVAILABLE":
+    case APP_ERROR_CODES.SECRET_STORE_UNAVAILABLE:
       return "Keychain is unavailable in the current environment. Ensure native keychain module is built and run inside the desktop app.";
-    case "SECRET_STORE_INTERNAL":
+    case APP_ERROR_CODES.SECRET_STORE_INTERNAL:
       return "Failed to access Keychain due to an internal error.";
-    case "COMMUNITY_CONNECTION_LIMIT_REACHED":
+    case APP_ERROR_CODES.COMMUNITY_CONNECTION_LIMIT_REACHED:
       return "Community includes up to 2 saved connections. Activate Pro to save more.";
-    case "LICENSE_NOT_ACTIVATED":
+    case APP_ERROR_CODES.CONNECTION_NAME_REQUIRED:
+      return "Connection name cannot be empty.";
+    case APP_ERROR_CODES.CONNECTION_NAME_ALREADY_EXISTS:
+      return "A saved connection with this name already exists. Please use a different name.";
+    case APP_ERROR_CODES.CONNECTION_ID_REQUIRED:
+      return "Connection ID is required.";
+    case APP_ERROR_CODES.ACTIVE_CONNECTION_REQUIRED:
+      return "No active database connection. Please connect first.";
+    case APP_ERROR_CODES.CONNECTOR_NOT_REGISTERED:
+      return "The selected connector is not available.";
+    case APP_ERROR_CODES.CONNECTOR_SQL_NOT_SUPPORTED:
+      return "This connector does not support SQL execution.";
+    case APP_ERROR_CODES.LICENSE_NOT_ACTIVATED:
       return "Activate Pro with your email and license key first.";
+    case APP_ERROR_CODES.LICENSE_NETWORK_ERROR:
+      return "Cannot reach the license server. Check your network and try again.";
+    case APP_ERROR_CODES.LICENSE_BAD_RESPONSE:
+      return "License server returned an invalid response. Please try again later.";
+    case APP_ERROR_CODES.LICENSE_DOWNLOAD_URL_MISSING:
+      return "No installer download is available for this release.";
+    case APP_ERROR_CODES.LICENSE_DOWNLOAD_OPEN_FAILED:
+      return "Could not open the installer download link. Copy the URL and open it manually.";
+    case APP_ERROR_CODES.LICENSE_ACTIVATION_REQUEST_FAILED:
+      return "License activation failed. Please verify your email/license key and try again.";
+    case APP_ERROR_CODES.LICENSE_VALIDATION_REQUEST_FAILED:
+      return "License validation failed. Please try again in a moment.";
+    case APP_ERROR_CODES.LICENSE_UPDATE_CHECK_REQUEST_FAILED:
+      return "Update check failed. Please try again later.";
+    case APP_ERROR_CODES.LICENSE_DOWNLOAD_AUTHORIZE_REQUEST_FAILED:
+      return "Could not authorize installer download. Please try again later.";
+    case APP_ERROR_CODES.METADATA_CONNECTION_NOT_FOUND:
+      return "Connection was not found. Please reconnect or select a valid saved connection.";
+    case APP_ERROR_CODES.METADATA_NOT_FOUND_IN_MEMORY:
+      return "Metadata is not loaded yet. Please refresh metadata and try again.";
     default:
       return null;
   }

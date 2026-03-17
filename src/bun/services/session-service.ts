@@ -1,3 +1,4 @@
+import { APP_ERROR_CODES, createAppError } from "../../shared/app-errors";
 import type { ConnectionProfile } from "../../shared/contracts";
 
 export class SessionService {
@@ -27,7 +28,8 @@ export class SessionService {
 
   ensureActiveConnection(): { id: string; profile: ConnectionProfile } {
     if (!this.activeConnection || !this.activeConnectionId) {
-      throw new Error(
+      throw createAppError(
+        APP_ERROR_CODES.ACTIVE_CONNECTION_REQUIRED,
         "no active database connection established for this session",
       );
     }

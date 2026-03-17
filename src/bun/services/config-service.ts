@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { APP_ERROR_CODES, createAppError } from "../../shared/app-errors";
 import {
   type AgentSettings,
   CONFIG_DIR_NAME,
@@ -149,7 +150,10 @@ export class ConfigService {
   addOrUpdateConnection(profile: StoredConnectionProfile): string {
     const name = profile.name?.trim();
     if (!name) {
-      throw new Error("connection name cannot be empty");
+      throw createAppError(
+        APP_ERROR_CODES.CONNECTION_NAME_REQUIRED,
+        "connection name cannot be empty",
+      );
     }
 
     const targetId = profile.id?.trim() || generateConnectionId();
@@ -159,7 +163,10 @@ export class ConfigService {
         continue;
       }
       if (existing.name === name) {
-        throw new Error(`connection name '${name}' already exists`);
+        throw createAppError(
+          APP_ERROR_CODES.CONNECTION_NAME_ALREADY_EXISTS,
+          `connection name '${name}' already exists`,
+        );
       }
     }
 
@@ -175,7 +182,10 @@ export class ConfigService {
 
   deleteConnection(connectionId: string): void {
     if (!connectionId) {
-      throw new Error("connection ID cannot be empty");
+      throw createAppError(
+        APP_ERROR_CODES.CONNECTION_ID_REQUIRED,
+        "connection ID cannot be empty",
+      );
     }
     delete this.config.connections[connectionId];
     this.save();

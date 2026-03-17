@@ -1,5 +1,6 @@
 import type { SqlLanguage } from "sql-formatter";
 import { z } from "zod";
+import type { AppErrorCode } from "./app-errors";
 
 export { CONFIG_DIR_NAME } from "./app-identity";
 export const CONFIG_FILE_NAME = "config.json";
@@ -345,7 +346,7 @@ export interface ExecuteSQLInput {
 }
 
 export interface AppRpcError {
-  code: string;
+  code: AppErrorCode | string;
   message: string;
   details?: unknown;
 }

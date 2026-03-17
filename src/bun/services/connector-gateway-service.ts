@@ -1,3 +1,4 @@
+import { APP_ERROR_CODES, createAppError } from "../../shared/app-errors";
 import type {
   ConnectionProfile,
   ConnectorCapabilities,
@@ -26,7 +27,10 @@ export class ConnectorGatewayService {
 
   getSecretFieldKeys(kind: string): string[] {
     if (!isConnectorKind(kind)) {
-      throw new Error(`connector '${kind}' is not registered`);
+      throw createAppError(
+        APP_ERROR_CODES.CONNECTOR_NOT_REGISTERED,
+        `connector '${kind}' is not registered`,
+      );
     }
 
     const connector = this.registry.getByKind(kind);
@@ -53,7 +57,8 @@ export class ConnectorGatewayService {
   ): Promise<SQLResult> {
     const connector = this.registry.getByProfile(profile);
     if (!isSQLConnector(connector)) {
-      throw new Error(
+      throw createAppError(
+        APP_ERROR_CODES.CONNECTOR_SQL_NOT_SUPPORTED,
         `connector '${profile.kind}' does not support SQL execution`,
       );
     }

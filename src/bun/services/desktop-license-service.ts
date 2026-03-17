@@ -1,5 +1,10 @@
 import { randomBytes } from "node:crypto";
 import { hostname } from "node:os";
+import {
+  APP_ERROR_CODES,
+  createAppError,
+  isAppError,
+} from "../../shared/app-errors";
 import { DEFAULT_WEBSITE_URL } from "../../shared/app-identity";
 import type {
   DesktopLicenseState,
@@ -8,7 +13,6 @@ import type {
 } from "../../shared/contracts";
 import { ConfigService } from "./config-service";
 
-type AppError = Error & { code: string };
 type FetchImpl = (input: string, init?: RequestInit) => Promise<Response>;
 
 type DesktopLicenseServiceOptions = {
@@ -53,12 +57,6 @@ type DownloadAuthorizeResponse = {
   downloadUrl?: string | null;
   updatesUntil?: string | null;
 };
-
-function createAppError(code: string, message: string): AppError {
-  const error = new Error(message) as AppError;
-  error.code = code;
-  return error;
-}
 
 function normalizePlatform(
   platform: NodeJS.Platform,
@@ -106,10 +104,10 @@ function mapBlockedLicenseStatus(message: string): LicenseStatus {
 
 function shouldPersistLicenseFailure(code: string): boolean {
   return (
-    code === "license_not_found" ||
-    code === "license_invalid" ||
-    code === "license_blocked" ||
-    code === "activation_failed"
+    code === APP_ERROR_CODES.LICENSE_NOT_FOUND ||
+    code === APP_ERROR_CODES.LICENSE_INVALID ||
+    code === APP_ERROR_CODES.LICENSE_BLOCKED ||
+    code === APP_ERROR_CODES.LICENSE_ACTIVATION_REQUEST_FAILED
   );
 }
 
@@ -126,7 +124,7 @@ function assertSavedLicense(settings: LicenseSettings): {
   const licenseKey = settings.licenseKey?.trim() || "";
   if (!email || !licenseKey) {
     throw createAppError(
-      "LICENSE_NOT_ACTIVATED",
+      APP_ERROR_CODES.LICENSE_NOT_ACTIVATED,
       "Activate Pro with your email and license key first.",
     );
   }
@@ -144,7 +142,7 @@ async function parseResponseJson(response: Response): Promise<unknown> {
     return JSON.parse(text) as unknown;
   } catch {
     throw createAppError(
-      "LICENSE_BAD_RESPONSE",
+      APP_ERROR_CODES.LICENSE_BAD_RESPONSE,
       "The website returned an invalid response.",
     );
   }
@@ -324,7 +322,7 @@ export class DesktopLicenseService {
       const downloadUrl = payload.downloadUrl?.trim() || "";
       if (!downloadUrl) {
         throw createAppError(
-          "LICENSE_DOWNLOAD_URL_MISSING",
+          APP_ERROR_CODES.LICENSE_DOWNLOAD_URL_MISSING,
           "No installer URL was returned for this release.",
         );
       }
@@ -339,7 +337,7 @@ export class DesktopLicenseService {
 
       if (!this.openExternal(downloadUrl)) {
         throw createAppError(
-          "LICENSE_DOWNLOAD_OPEN_FAILED",
+          APP_ERROR_CODES.LICENSE_DOWNLOAD_OPEN_FAILED,
           "Could not open the download URL.",
         );
       }
@@ -367,7 +365,7 @@ export class DesktopLicenseService {
     this.configService.saveLicenseSettings({
       ...current,
       status:
-        code === "license_blocked"
+        code === APP_ERROR_CODES.LICENSE_BLOCKED
           ? mapBlockedLicenseStatus(toErrorMessage(error))
           : "invalid",
       currentVersionAllowed: false,
@@ -390,7 +388,7 @@ export class DesktopLicenseService {
       });
     } catch (error) {
       throw createAppError(
-        "LICENSE_NETWORK_ERROR",
+        APP_ERROR_CODES.LICENSE_NETWORK_ERROR,
         `Could not reach ${this.websiteUrl}. ${toErrorMessage(error)}`,
       );
     }
@@ -407,12 +405,19 @@ export class DesktopLicenseService {
         }
       ).error;
       if (errorPayload?.code && errorPayload.message) {
-        throw createAppError(errorPayload.code, errorPayload.message);
+        if (isAppError(errorPayload)) {
+          throw errorPayload;
+        }
+
+        throw createAppError(
+          APP_ERROR_CODES.LICENSE_REQUEST_FAILED,
+          errorPayload.message,
+        );
       }
     }
 
     throw createAppError(
-      "LICENSE_REQUEST_FAILED",
+      APP_ERROR_CODES.LICENSE_REQUEST_FAILED,
       `The website rejected the request with HTTP ${response.status}.`,
     );
   }

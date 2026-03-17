@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { APP_ERROR_CODES, createAppError } from "../../shared/app-errors";
 import type {
   ConnectionProfile,
   EncryptedPayload,
@@ -10,8 +11,6 @@ import { ConnectorGatewayService } from "./connector-gateway-service";
 import { logger } from "./logger-service";
 import { SecretStoreError } from "./secret-store";
 
-type AppError = Error & { code: string };
-
 type ConnectionCredentialServiceOptions = {
   cryptoService?: AppSecretCryptoService;
   platform?: NodeJS.Platform;
@@ -20,12 +19,6 @@ type ConnectionCredentialServiceOptions = {
 const SAVED_SECRET_AUTH_REASON =
   "Authenticate to access saved database credentials";
 const COMMUNITY_CONNECTION_LIMIT = 2;
-
-function createAppError(code: string, message: string): AppError {
-  const error = new Error(message) as AppError;
-  error.code = code;
-  return error;
-}
 
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.length > 0;
@@ -63,7 +56,7 @@ export class ConnectionCredentialService {
     }
 
     throw createAppError(
-      "SECRET_STORE_UNAVAILABLE",
+      APP_ERROR_CODES.SECRET_STORE_UNAVAILABLE,
       "macOS keychain is unavailable. Build native keychain module first.",
     );
   }
@@ -88,7 +81,7 @@ export class ConnectionCredentialService {
       throw createAppError(error.code, error.message);
     }
 
-    throw createAppError("SECRET_STORE_INTERNAL", String(error));
+    throw createAppError(APP_ERROR_CODES.SECRET_STORE_INTERNAL, String(error));
   }
 
   private sanitizeProfile(
@@ -190,7 +183,7 @@ export class ConnectionCredentialService {
       ).length;
       if (savedCount >= COMMUNITY_CONNECTION_LIMIT) {
         throw createAppError(
-          "COMMUNITY_CONNECTION_LIMIT_REACHED",
+          APP_ERROR_CODES.COMMUNITY_CONNECTION_LIMIT_REACHED,
           "Community includes up to 2 saved connections. Activate Pro to save more.",
         );
       }
@@ -321,7 +314,7 @@ export class ConnectionCredentialService {
     const profile = this.configService.getConnection(connectionId);
     if (!profile) {
       throw createAppError(
-        "CONNECT_FAILED",
+        APP_ERROR_CODES.CONNECT_FAILED,
         `saved connection '${connectionId}' not found`,
       );
     }

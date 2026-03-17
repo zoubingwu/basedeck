@@ -1,3 +1,4 @@
+import { APP_ERROR_CODES, createAppError } from "../../shared/app-errors";
 import type {
   ConnectionMetadata,
   ConnectionProfile,
@@ -82,7 +83,10 @@ export class MetadataService {
     const profile =
       profileOverride || this.configService.getConnection(connectionId);
     if (!profile) {
-      throw new Error(`connection not found: ${connectionId}`);
+      throw createAppError(
+        APP_ERROR_CODES.METADATA_CONNECTION_NOT_FOUND,
+        `connection not found: ${connectionId}`,
+      );
     }
     return profile;
   }
@@ -286,14 +290,18 @@ export class MetadataService {
   ): void {
     const entry = this.entries.get(connectionId);
     if (!entry) {
-      throw new Error(
+      throw createAppError(
+        APP_ERROR_CODES.METADATA_NOT_FOUND_IN_MEMORY,
         `metadata not found in memory for connection: ${connectionId}`,
       );
     }
 
     const entity = entry.metadata.entities[target.entityKey];
     if (!entity) {
-      throw new Error(`entity ${target.entityKey} not found in metadata`);
+      throw createAppError(
+        APP_ERROR_CODES.METADATA_ENTITY_NOT_FOUND,
+        `entity ${target.entityKey} not found in metadata`,
+      );
     }
 
     if (target.type === "entity") {
@@ -303,7 +311,8 @@ export class MetadataService {
 
     const field = entity.fields.find((item) => item.name === target.fieldName);
     if (!field) {
-      throw new Error(
+      throw createAppError(
+        APP_ERROR_CODES.METADATA_FIELD_NOT_FOUND,
         `field ${target.fieldName} not found in entity ${target.entityKey}`,
       );
     }

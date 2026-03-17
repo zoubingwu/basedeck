@@ -1,5 +1,10 @@
 import { BrowserView, Utils } from "electrobun/bun";
 import {
+  APP_ERROR_CODES,
+  createAppError,
+  isAppError,
+} from "../shared/app-errors";
+import {
   APP_EVENTS,
   type AppRpcError,
   agentSettingsSchema,
@@ -82,17 +87,10 @@ export type WindowController = {
 
 function toRpcError(
   error: unknown,
-  fallbackCode = "INTERNAL_ERROR",
+  fallbackCode: AppRpcError["code"] = APP_ERROR_CODES.INTERNAL_ERROR,
 ): AppRpcError {
-  if (
-    error &&
-    typeof error === "object" &&
-    "code" in error &&
-    "message" in error &&
-    typeof (error as { code: unknown }).code === "string" &&
-    typeof (error as { message: unknown }).message === "string"
-  ) {
-    return error as AppRpcError;
+  if (isAppError(error)) {
+    return error;
   }
 
   if (error instanceof Error) {
@@ -163,7 +161,10 @@ function requireConnectionId(inputConnectionId?: string): string {
     return activeId;
   }
 
-  throw new Error("connection ID is required");
+  throw createAppError(
+    APP_ERROR_CODES.CONNECTION_ID_REQUIRED,
+    "connection ID is required",
+  );
 }
 
 export function disconnectCurrentSession(): void {
@@ -184,7 +185,7 @@ export function createBunRPC(windowController: WindowController) {
               await credentialService.resolveProfileForTest(rawProfile);
             return await connectorService.testConnection(profile);
           } catch (error) {
-            throw toRpcError(error, "TEST_CONNECTION_FAILED");
+            throw toRpcError(error, APP_ERROR_CODES.TEST_CONNECTION_FAILED);
           }
         },
 
@@ -236,7 +237,7 @@ export function createBunRPC(windowController: WindowController) {
 
             return credentialService.sanitizeConnectedProfile(activeProfile);
           } catch (error) {
-            throw toRpcError(error, "CONNECT_FAILED");
+            throw toRpcError(error, APP_ERROR_CODES.CONNECT_FAILED);
           }
         },
 
@@ -267,7 +268,7 @@ export function createBunRPC(windowController: WindowController) {
             const profile = connectionProfileSchema.parse(input.profile);
             return await credentialService.saveConnection(profile);
           } catch (error) {
-            throw toRpcError(error, "SAVE_CONNECTION_FAILED");
+            throw toRpcError(error, APP_ERROR_CODES.SAVE_CONNECTION_FAILED);
           }
         },
 
@@ -287,7 +288,7 @@ export function createBunRPC(windowController: WindowController) {
               disconnectCurrentSession();
             }
           } catch (error) {
-            throw toRpcError(error, "DELETE_CONNECTION_FAILED");
+            throw toRpcError(error, APP_ERROR_CODES.DELETE_CONNECTION_FAILED);
           }
         },
 
@@ -322,7 +323,7 @@ export function createBunRPC(windowController: WindowController) {
 
             return result;
           } catch (error) {
-            throw toRpcError(error, "EXECUTE_SQL_FAILED");
+            throw toRpcError(error, APP_ERROR_CODES.EXECUTE_SQL_FAILED);
           }
         },
 
@@ -331,7 +332,7 @@ export function createBunRPC(windowController: WindowController) {
             const { profile } = assertActiveConnection();
             return await getVersionForConnection(profile);
           } catch (error) {
-            throw toRpcError(error, "GET_VERSION_FAILED");
+            throw toRpcError(error, APP_ERROR_CODES.GET_VERSION_FAILED);
           }
         },
 
@@ -340,7 +341,7 @@ export function createBunRPC(windowController: WindowController) {
             const { profile } = assertActiveConnection();
             return connectorService.getConnectionCapabilities(profile);
           } catch (error) {
-            throw toRpcError(error, "GET_CAPABILITIES_FAILED");
+            throw toRpcError(error, APP_ERROR_CODES.GET_CAPABILITIES_FAILED);
           }
         },
 
@@ -348,7 +349,7 @@ export function createBunRPC(windowController: WindowController) {
           try {
             return connectorService.listConnectors();
           } catch (error) {
-            throw toRpcError(error, "LIST_CONNECTORS_FAILED");
+            throw toRpcError(error, APP_ERROR_CODES.LIST_CONNECTORS_FAILED);
           }
         },
 
@@ -361,7 +362,7 @@ export function createBunRPC(windowController: WindowController) {
               input.parentNodeId ?? null,
             );
           } catch (error) {
-            throw toRpcError(error, "LIST_EXPLORER_NODES_FAILED");
+            throw toRpcError(error, APP_ERROR_CODES.LIST_EXPLORER_NODES_FAILED);
           }
         },
 
@@ -371,7 +372,7 @@ export function createBunRPC(windowController: WindowController) {
             const { profile } = assertActiveConnection();
             return await connectorService.readEntity(profile, input);
           } catch (error) {
-            throw toRpcError(error, "READ_ENTITY_FAILED");
+            throw toRpcError(error, APP_ERROR_CODES.READ_ENTITY_FAILED);
           }
         },
 
@@ -384,7 +385,7 @@ export function createBunRPC(windowController: WindowController) {
               input.entity,
             );
           } catch (error) {
-            throw toRpcError(error, "GET_ENTITY_SCHEMA_FAILED");
+            throw toRpcError(error, APP_ERROR_CODES.GET_ENTITY_SCHEMA_FAILED);
           }
         },
 
@@ -398,7 +399,7 @@ export function createBunRPC(windowController: WindowController) {
             const settings = themeSettingsSchema.parse(input.settings);
             configService.saveThemeSettings(settings);
           } catch (error) {
-            throw toRpcError(error, "SAVE_THEME_SETTINGS_FAILED");
+            throw toRpcError(error, APP_ERROR_CODES.SAVE_THEME_SETTINGS_FAILED);
           }
         },
 
@@ -412,7 +413,10 @@ export function createBunRPC(windowController: WindowController) {
             const settings = windowSettingsSchema.parse(input.settings);
             configService.saveWindowSettings(settings);
           } catch (error) {
-            throw toRpcError(error, "SAVE_WINDOW_SETTINGS_FAILED");
+            throw toRpcError(
+              error,
+              APP_ERROR_CODES.SAVE_WINDOW_SETTINGS_FAILED,
+            );
           }
         },
 
@@ -426,7 +430,7 @@ export function createBunRPC(windowController: WindowController) {
             const settings = agentSettingsSchema.parse(input.settings);
             configService.saveAgentSettings(settings);
           } catch (error) {
-            throw toRpcError(error, "SAVE_AGENT_SETTINGS_FAILED");
+            throw toRpcError(error, APP_ERROR_CODES.SAVE_AGENT_SETTINGS_FAILED);
           }
         },
 
@@ -434,7 +438,7 @@ export function createBunRPC(windowController: WindowController) {
           try {
             return desktopLicenseService.getState();
           } catch (error) {
-            throw toRpcError(error, "GET_LICENSE_STATE_FAILED");
+            throw toRpcError(error, APP_ERROR_CODES.GET_LICENSE_STATE_FAILED);
           }
         },
 
@@ -464,7 +468,7 @@ export function createBunRPC(windowController: WindowController) {
               currentVersion,
             });
           } catch (error) {
-            throw toRpcError(error, "ACTIVATE_LICENSE_FAILED");
+            throw toRpcError(error, APP_ERROR_CODES.ACTIVATE_LICENSE_FAILED);
           }
         },
 
@@ -482,7 +486,7 @@ export function createBunRPC(windowController: WindowController) {
               currentVersion,
             });
           } catch (error) {
-            throw toRpcError(error, "VALIDATE_LICENSE_FAILED");
+            throw toRpcError(error, APP_ERROR_CODES.VALIDATE_LICENSE_FAILED);
           }
         },
 
@@ -490,7 +494,7 @@ export function createBunRPC(windowController: WindowController) {
           try {
             return desktopLicenseService.clearLicenseState();
           } catch (error) {
-            throw toRpcError(error, "CLEAR_LICENSE_FAILED");
+            throw toRpcError(error, APP_ERROR_CODES.CLEAR_LICENSE_FAILED);
           }
         },
 
@@ -498,7 +502,10 @@ export function createBunRPC(windowController: WindowController) {
           try {
             return await updaterService.getLocalInfo();
           } catch (error) {
-            throw toRpcError(error, "GET_APP_UPDATE_LOCAL_INFO_FAILED");
+            throw toRpcError(
+              error,
+              APP_ERROR_CODES.GET_APP_UPDATE_LOCAL_INFO_FAILED,
+            );
           }
         },
 
@@ -506,7 +513,7 @@ export function createBunRPC(windowController: WindowController) {
           try {
             return await updaterService.checkForUpdate();
           } catch (error) {
-            throw toRpcError(error, "CHECK_APP_UPDATE_FAILED");
+            throw toRpcError(error, APP_ERROR_CODES.CHECK_APP_UPDATE_FAILED);
           }
         },
 
@@ -514,7 +521,7 @@ export function createBunRPC(windowController: WindowController) {
           try {
             return await updaterService.downloadUpdate();
           } catch (error) {
-            throw toRpcError(error, "DOWNLOAD_APP_UPDATE_FAILED");
+            throw toRpcError(error, APP_ERROR_CODES.DOWNLOAD_APP_UPDATE_FAILED);
           }
         },
 
@@ -522,7 +529,7 @@ export function createBunRPC(windowController: WindowController) {
           try {
             await updaterService.applyUpdate();
           } catch (error) {
-            throw toRpcError(error, "APPLY_APP_UPDATE_FAILED");
+            throw toRpcError(error, APP_ERROR_CODES.APPLY_APP_UPDATE_FAILED);
           }
         },
 
@@ -530,7 +537,10 @@ export function createBunRPC(windowController: WindowController) {
           try {
             return updaterService.getStatusHistory();
           } catch (error) {
-            throw toRpcError(error, "GET_APP_UPDATE_STATUS_HISTORY_FAILED");
+            throw toRpcError(
+              error,
+              APP_ERROR_CODES.GET_APP_UPDATE_STATUS_HISTORY_FAILED,
+            );
           }
         },
 
@@ -539,7 +549,7 @@ export function createBunRPC(windowController: WindowController) {
             const { connectionId } = assertActiveConnection();
             return await metadataService.getMetadata(connectionId);
           } catch (error) {
-            throw toRpcError(error, "GET_METADATA_FAILED");
+            throw toRpcError(error, APP_ERROR_CODES.GET_METADATA_FAILED);
           }
         },
 
@@ -574,7 +584,7 @@ export function createBunRPC(windowController: WindowController) {
             await attachVersion(connectionId, metadata);
             return metadata;
           } catch (error) {
-            throw toRpcError(error, "EXTRACT_METADATA_FAILED");
+            throw toRpcError(error, APP_ERROR_CODES.EXTRACT_METADATA_FAILED);
           }
         },
 
@@ -607,7 +617,7 @@ export function createBunRPC(windowController: WindowController) {
             );
             return { runId };
           } catch (error) {
-            throw toRpcError(error, "START_AGENT_RUN_FAILED");
+            throw toRpcError(error, APP_ERROR_CODES.START_AGENT_RUN_FAILED);
           }
         },
 
@@ -622,7 +632,7 @@ export function createBunRPC(windowController: WindowController) {
           } catch (error) {
             throw toRpcError(
               error,
-              "GET_LATEST_AGENT_CONVERSATION_SNAPSHOT_FAILED",
+              APP_ERROR_CODES.GET_LATEST_AGENT_CONVERSATION_SNAPSHOT_FAILED,
             );
           }
         },
@@ -635,7 +645,7 @@ export function createBunRPC(windowController: WindowController) {
               throw new Error(`agent run '${input.runId}' not found`);
             }
           } catch (error) {
-            throw toRpcError(error, "CANCEL_AGENT_RUN_FAILED");
+            throw toRpcError(error, APP_ERROR_CODES.CANCEL_AGENT_RUN_FAILED);
           }
         },
 
@@ -644,7 +654,10 @@ export function createBunRPC(windowController: WindowController) {
             const input = resolveAgentSQLApprovalSchema.parse(payload);
             await agentService.resolveSQLApproval(input);
           } catch (error) {
-            throw toRpcError(error, "RESOLVE_AGENT_SQL_APPROVAL_FAILED");
+            throw toRpcError(
+              error,
+              APP_ERROR_CODES.RESOLVE_AGENT_SQL_APPROVAL_FAILED,
+            );
           }
         },
 
@@ -669,7 +682,7 @@ export function createBunRPC(windowController: WindowController) {
             const input = pickSQLiteFileSchema.parse(payload || {});
             return await windowController.pickSQLiteFile(input.currentPath);
           } catch (error) {
-            throw toRpcError(error, "PICK_SQLITE_FILE_FAILED");
+            throw toRpcError(error, APP_ERROR_CODES.PICK_SQLITE_FILE_FAILED);
           }
         },
 
@@ -683,7 +696,7 @@ export function createBunRPC(windowController: WindowController) {
 
             return Utils.openExternal(url.trim());
           } catch (error) {
-            throw toRpcError(error, "OPEN_EXTERNAL_URL_FAILED");
+            throw toRpcError(error, APP_ERROR_CODES.OPEN_EXTERNAL_URL_FAILED);
           }
         },
       },

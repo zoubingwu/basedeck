@@ -9,6 +9,7 @@
 - Frontend UI state: Zustand app-shell/workspace stores (`src/mainview/stores`)
 - Shared app identity: `src/shared/app-identity.ts`
 - Shared contracts: `src/shared/contracts.ts`
+- Shared app error codes/helpers: `src/shared/app-errors.ts`
 - Shared RPC schema: `src/shared/rpc-schema.ts`
 
 ## Data Model and Persistence

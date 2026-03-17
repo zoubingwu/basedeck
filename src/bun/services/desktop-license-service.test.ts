@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { APP_ERROR_CODES } from "../../shared/app-errors";
 import type {
   DesktopLicenseState,
   LicenseSettings,
@@ -93,7 +94,7 @@ describe("desktop license service", () => {
         createJsonResponse(
           {
             error: {
-              code: "license_blocked",
+              code: APP_ERROR_CODES.LICENSE_BLOCKED,
               message: "License is refunded.",
             },
           },
@@ -106,7 +107,7 @@ describe("desktop license service", () => {
         currentVersion: "1.0.0",
       }),
     ).rejects.toMatchObject({
-      code: "license_blocked",
+      code: APP_ERROR_CODES.LICENSE_BLOCKED,
     });
 
     expect(service.getState()).toMatchObject({
