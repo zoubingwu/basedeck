@@ -9,6 +9,7 @@ import {
   executeSQLSchema,
   extractMetadataSchema,
   getEntitySchemaSchema,
+  getLatestAgentConversationSnapshotSchema,
   listExplorerNodesSchema,
   pickSQLiteFileSchema,
   readEntitySchema,
@@ -19,6 +20,7 @@ import {
 } from "../shared/contracts";
 import type { AppRPCSchema } from "../shared/rpc-schema";
 import { events } from "./events";
+import { AgentHistoryService } from "./services/agent-history-service";
 import { AgentMCPService } from "./services/agent-mcp-service";
 import { classifySingleSQL } from "./services/agent-mcp-tooling";
 import { AgentService } from "./services/agent-service";
@@ -58,6 +60,7 @@ export const agentMCPService = new AgentMCPService(
   metadataService,
   schemaContextCacheService,
 );
+export const agentHistoryService = new AgentHistoryService();
 export const agentService = new AgentService(
   events,
   agentMCPService,
@@ -605,6 +608,21 @@ export function createBunRPC(windowController: WindowController) {
             return { runId };
           } catch (error) {
             throw toRpcError(error, "START_AGENT_RUN_FAILED");
+          }
+        },
+
+        async getLatestAgentConversationSnapshot(payload: unknown) {
+          try {
+            const input =
+              getLatestAgentConversationSnapshotSchema.parse(payload);
+            return agentHistoryService.getLatestConversationSnapshot(
+              input.provider,
+            );
+          } catch (error) {
+            throw toRpcError(
+              error,
+              "GET_LATEST_AGENT_CONVERSATION_SNAPSHOT_FAILED",
+            );
           }
         },
 
