@@ -68,6 +68,21 @@ describe("agent history service", () => {
           },
         }),
         JSON.stringify({
+          timestamp: "2026-03-17T11:59:59.000Z",
+          type: "response_item",
+          payload: {
+            id: "prelude-1",
+            type: "message",
+            role: "user",
+            content: [
+              {
+                type: "input_text",
+                text: "# AGENTS.md instructions for /Users/zou/.basedeck",
+              },
+            ],
+          },
+        }),
+        JSON.stringify({
           timestamp: "2026-03-17T12:00:00.000Z",
           type: "response_item",
           payload: {
@@ -137,14 +152,14 @@ describe("agent history service", () => {
     });
   });
 
-  it("restores Claude sessions from the legacy app config directory", () => {
+  it("restores Claude sessions from the current app config directory", () => {
     const service = new AgentHistoryService({ homeDir });
-    const legacyConfigDir = join(homeDir, ".velodeck");
+    const appConfigDir = join(homeDir, ".basedeck");
     const projectDir = join(
       homeDir,
       ".claude",
       "projects",
-      encodeClaudeProjectDir(legacyConfigDir),
+      encodeClaudeProjectDir(appConfigDir),
     );
     const sessionPath = join(projectDir, "claude-session.jsonl");
 
@@ -157,7 +172,7 @@ describe("agent history service", () => {
           timestamp: "2026-03-07T16:52:05.662Z",
         }),
         JSON.stringify({
-          cwd: legacyConfigDir,
+          cwd: appConfigDir,
           sessionId: "claude-session",
           timestamp: "2026-03-07T16:52:05.668Z",
           type: "user",
@@ -169,7 +184,7 @@ describe("agent history service", () => {
           uuid: "user-1",
         }),
         JSON.stringify({
-          cwd: legacyConfigDir,
+          cwd: appConfigDir,
           sessionId: "claude-session",
           timestamp: "2026-03-07T16:52:11.434Z",
           type: "assistant",
@@ -186,7 +201,7 @@ describe("agent history service", () => {
           uuid: "assistant-line-1",
         }),
         JSON.stringify({
-          cwd: legacyConfigDir,
+          cwd: appConfigDir,
           sessionId: "claude-session",
           timestamp: "2026-03-07T16:52:12.434Z",
           type: "user",
