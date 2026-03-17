@@ -378,6 +378,18 @@ export interface AgentConversationHandle {
   sessionId: string;
 }
 
+export interface AgentConversationSnapshotMessage {
+  id: string;
+  kind: "user" | "assistant";
+  content: string;
+  createdAt: number;
+}
+
+export interface AgentConversationSnapshot {
+  conversation: AgentConversationHandle;
+  messages: AgentConversationSnapshotMessage[];
+}
+
 export interface AgentToolOutput {
   structuredContent?: Record<string, unknown>;
   contentText?: string;
@@ -678,6 +690,10 @@ export const startAgentRunSchema = z.object({
 
 export const cancelAgentRunSchema = z.object({
   runId: z.string().min(1),
+});
+
+export const getLatestAgentConversationSnapshotSchema = z.object({
+  provider: agentProviderSchema,
 });
 
 export const resolveAgentSQLApprovalSchema = z.object({

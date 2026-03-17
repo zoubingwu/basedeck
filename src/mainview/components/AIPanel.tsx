@@ -286,6 +286,9 @@ export const AIPanel = ({
   const clearAgentSession = useWorkspaceStore(
     (state) => state.clearAgentSession,
   );
+  const restoreAgentSessionSnapshot = useWorkspaceStore(
+    (state) => state.restoreAgentSessionSnapshot,
+  );
   const openSQLSnapshotTab = useWorkspaceStore(
     (state) => state.openSQLSnapshotTab,
   );
@@ -296,6 +299,9 @@ export const AIPanel = ({
     (state) => state.setAgentCurrentRun,
   );
   const setAgentIdle = useWorkspaceStore((state) => state.setAgentIdle);
+  const attemptedRestoreProvidersRef = useRef<Set<AgentProvider>>(new Set());
+  const currentProviderRef = useRef(agentProvider);
+  const previousProviderRef = useRef(agentProvider);
   const { data: agentSettings } = useQuery({
     queryKey: ["agentSettings"],
     queryFn: () => api.settings.getAgentSettings(),
@@ -309,6 +315,19 @@ export const AIPanel = ({
 
     setAgentProvider(agentSettings.provider);
   }, [agentSettings]);
+
+  useEffect(() => {
+    currentProviderRef.current = agentProvider;
+  }, [agentProvider]);
+
+  useEffect(() => {
+    if (previousProviderRef.current === agentProvider) {
+      return;
+    }
+
+    attemptedRestoreProvidersRef.current.delete(agentProvider);
+    previousProviderRef.current = agentProvider;
+  }, [agentProvider]);
 
   const handleOpenSQLSnapshot = (toolCallId: string) => {
     const tabId = makeSQLSnapshotTabId(toolCallId);
@@ -451,6 +470,54 @@ export const AIPanel = ({
       setMaxRows(opened ? 10 : 2);
     });
   }, [opened]);
+
+  useEffect(() => {
+    if (!opened || !agentSettings || isLoading || messages.length > 0) {
+      return;
+    }
+
+    if (attemptedRestoreProvidersRef.current.has(agentProvider)) {
+      return;
+    }
+
+    attemptedRestoreProvidersRef.current.add(agentProvider);
+    let cancelled = false;
+
+    void (async () => {
+      try {
+        const snapshot = await api.agent.getLatestConversationSnapshot({
+          provider: agentProvider,
+        });
+        if (cancelled || !snapshot) {
+          return;
+        }
+
+        if (currentProviderRef.current !== snapshot.conversation.provider) {
+          return;
+        }
+
+        const session = useWorkspaceStore.getState().agentSession;
+        if (session.messages.length > 0 || session.isRunning) {
+          return;
+        }
+
+        restoreAgentSessionSnapshot(snapshot);
+      } catch {
+        // Keep panel usable even if local transcript parsing fails.
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    agentProvider,
+    agentSettings,
+    isLoading,
+    messages.length,
+    opened,
+    restoreAgentSessionSnapshot,
+  ]);
 
   const handleAgentProviderChange = async (nextProvider: AgentProvider) => {
     if (nextProvider === agentProvider || isSavingAgentProvider) {

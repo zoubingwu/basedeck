@@ -89,8 +89,6 @@ function UpgradePromptDialog() {
           </DialogDescription>
         </DialogHeader>
 
-
-
         <DialogFooter>
           <Button
             type="button"

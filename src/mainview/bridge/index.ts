@@ -1,4 +1,5 @@
 import {
+  type AgentConversationSnapshot,
   type AgentSettings,
   type AgentSQLApprovalResolveInput,
   APP_EVENTS,
@@ -328,6 +329,12 @@ export const api = {
   agent: {
     startRun: (input: StartAgentRunInput): Promise<StartAgentRunOutput> =>
       callRPC("startAgentRun", () => getRPC().request.startAgentRun(input)),
+    getLatestConversationSnapshot: (input: {
+      provider: AgentSettings["provider"];
+    }): Promise<AgentConversationSnapshot | null> =>
+      callRPC("getLatestAgentConversationSnapshot", () =>
+        getRPC().request.getLatestAgentConversationSnapshot(input),
+      ),
     cancelRun: (input: CancelAgentRunInput) =>
       callRPC("cancelAgentRun", () => getRPC().request.cancelAgentRun(input)),
     resolveSqlApproval: (input: AgentSQLApprovalResolveInput) =>

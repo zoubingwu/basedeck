@@ -1,5 +1,6 @@
 import {
   type AgentConversationHandle,
+  type AgentConversationSnapshot,
   type AgentSQLApprovalRequestPayload,
   type AgentSQLApprovalResolvedPayload,
   type AgentSQLClassification,
@@ -123,6 +124,7 @@ type WorkspaceStore = {
         },
   ) => void;
   clearAgentSession: () => void;
+  restoreAgentSessionSnapshot: (snapshot: AgentConversationSnapshot) => void;
   setAgentRunStarting: () => void;
   setAgentCurrentRun: (runId: string) => void;
   setAgentIdle: () => void;
@@ -221,6 +223,28 @@ function initialAgentSession(): AgentSessionState {
     conversation: null,
     isRunning: false,
     pendingApprovalIds: [],
+  };
+}
+
+function getAgentSessionResetState(state: WorkspaceStore): Pick<
+  WorkspaceStore,
+  "tabs" | "activeTabId" | "selectedEntityNodeId" | "lastSelectedEntity"
+> & {
+  agentSession: AgentSessionState;
+} {
+  const nextTabs = state.tabs.filter((tab) => tab.kind !== "sql-snapshot");
+  const fallbackTab = nextTabs.at(-1) || null;
+  const clearedActiveSQL = state.activeTabId?.startsWith("sql:") ?? false;
+
+  return {
+    agentSession: initialAgentSession(),
+    tabs: nextTabs,
+    activeTabId: clearedActiveSQL ? fallbackTab?.id || null : state.activeTabId,
+    ...activateDerivedEntityState(
+      clearedActiveSQL ? fallbackTab : null,
+      state.selectedEntityNodeId,
+      state.lastSelectedEntity,
+    ),
   };
 }
 
@@ -498,26 +522,23 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
             },
           };
         }),
-      clearAgentSession: () =>
+      clearAgentSession: () => set((state) => getAgentSessionResetState(state)),
+      restoreAgentSessionSnapshot: (snapshot) =>
         set((state) => {
-          const nextTabs = state.tabs.filter(
-            (tab) => tab.kind !== "sql-snapshot",
-          );
-          const fallbackTab = nextTabs.at(-1) || null;
-          const clearedActiveSQL =
-            state.activeTabId?.startsWith("sql:") ?? false;
+          const resetState = getAgentSessionResetState(state);
 
           return {
-            agentSession: initialAgentSession(),
-            tabs: nextTabs,
-            activeTabId: clearedActiveSQL
-              ? fallbackTab?.id || null
-              : state.activeTabId,
-            ...activateDerivedEntityState(
-              clearedActiveSQL ? fallbackTab : null,
-              state.selectedEntityNodeId,
-              state.lastSelectedEntity,
-            ),
+            ...resetState,
+            agentSession: {
+              ...resetState.agentSession,
+              conversation: snapshot.conversation,
+              messages: snapshot.messages.map((message) => ({
+                id: message.id,
+                kind: message.kind,
+                content: message.content,
+                createdAt: message.createdAt,
+              })),
+            },
           };
         }),
       setAgentRunStarting: () =>

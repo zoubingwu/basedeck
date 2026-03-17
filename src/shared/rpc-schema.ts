@@ -1,4 +1,5 @@
 import type {
+  AgentConversationSnapshot,
   AgentSettings,
   AgentSQLApprovalResolveInput,
   AppEventPayloadMap,
@@ -162,6 +163,10 @@ type BunRequests = {
   startAgentRun: {
     params: StartAgentRunInput;
     response: StartAgentRunOutput;
+  };
+  getLatestAgentConversationSnapshot: {
+    params: { provider: AgentSettings["provider"] };
+    response: AgentConversationSnapshot | null;
   };
   cancelAgentRun: {
     params: CancelAgentRunInput;

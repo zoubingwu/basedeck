@@ -5,7 +5,7 @@ export const AI_PANEL_AGENT_PROVIDER_OPTIONS: ReadonlyArray<{
   label: string;
 }> = [
   { value: "codex", label: "Codex" },
-  { value: "claude", label: "Claude" },
+  { value: "claude", label: "Claude Code" },
 ];
 
 export function getAgentProviderLabel(provider: AgentProvider): string {

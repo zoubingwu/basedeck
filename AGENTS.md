@@ -23,6 +23,7 @@
 - Log file: `~/.basedeck/basedeck.log`
 - Codex managed project MCP config: `~/.basedeck/.codex/config.toml`
 - Claude MCP config is injected at launch with `--mcp-config`
+- AI provider transcript restore reads local Codex sessions from `~/.codex/sessions` and Claude project logs from `~/.claude/projects`, with legacy `~/.velodeck` transcript paths still considered for restore
 
 ## Release Topology
 
@@ -74,6 +75,7 @@
 - `src/bun/index.ts`: main Electrobun bootstrap, window creation, and lifecycle persistence
 - `src/bun/rpc.ts`: Bun-side RPC handlers and service wiring
 - `src/bun/services/`: config, sessions, connectors, metadata, updater, logging, provider adapters, and agent/MCP orchestration
+- `src/bun/services/agent-history-service.ts`: restores the latest local Codex/Claude conversation snapshot for the AI panel
 - `src/bun/services/app-secret-crypto-service.ts`: shared master-key encryption plus the once-per-launch local-auth gate before saved secret reuse
 - `src/bun/services/agent-provider-adapter.ts`: Bun-side provider adapter contract for local CLI agents
 - `src/bun/services/agent-providers/`: Codex and Claude CLI launch/parsing adapters that normalize provider event streams
