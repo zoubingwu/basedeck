@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import {
   createContext,
   type ReactNode,
@@ -7,6 +6,7 @@ import {
   useState,
 } from "react";
 import { api } from "@/bridge";
+import { useThemeSettingsQuery } from "@/hooks/queries";
 
 // Define the available theme names. These should match CSS classes.
 // These are the *base* themes you switch between.
@@ -98,43 +98,33 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [baseTheme, setBaseThemeState] = useState<string>(availableThemes[0]);
   const [mode, setModeState] = useState<ThemeMode>("system");
 
-  // Query to fetch initial settings from backend
-  const { data: savedSettings } = useQuery({
-    queryKey: ["themeSettings"],
-    queryFn: () => api.settings.getThemeSettings(),
-    refetchOnWindowFocus: false,
-  });
+  const { data: savedSettings } = useThemeSettingsQuery();
 
-  // Apply saved settings on initial load
   useEffect(() => {
     if (savedSettings) {
       const initialBase = savedSettings.baseTheme || availableThemes[0];
       const initialMode = (savedSettings.mode as ThemeMode) || "system";
       setBaseThemeState(initialBase);
       setModeState(initialMode);
-      // Initial apply is handled by the effect below
     }
   }, [savedSettings]);
 
-  // Apply theme whenever baseTheme or mode changes
   useEffect(() => {
     applyTheme(baseTheme, mode);
   }, [baseTheme, mode]);
 
-  // Listen for system theme changes when mode is 'system'
   useEffect(() => {
     if (mode !== "system") return;
 
     const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
     const handleChange = () => {
-      applyTheme(baseTheme, "system"); // Re-apply with 'system' to check preference
+      applyTheme(baseTheme, "system");
     };
 
     mediaQuery.addEventListener("change", handleChange);
     return () => mediaQuery.removeEventListener("change", handleChange);
   }, [mode, baseTheme]);
 
-  // Persist theme changes to backend
   const persistTheme = async (newBase: string, newMode: ThemeMode) => {
     try {
       await api.settings.saveThemeSettings({
@@ -170,7 +160,6 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   );
 }
 
-// Custom hook to use the theme context
 export const useTheme = () => {
   const context = useContext(ThemeContext);
   if (context === undefined) {

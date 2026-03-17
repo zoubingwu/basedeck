@@ -1,6 +1,6 @@
 import { DEFAULT_WEBSITE_URL } from "@shared/app-identity";
 import type { AgentProvider, DesktopLicenseState } from "@shared/contracts";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { memo, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { APP_EVENTS, api, onEvent } from "@/bridge";
@@ -30,6 +30,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { TooltipTrigger } from "@/components/ui/tooltip";
+import { useAgentSettingsQuery } from "@/hooks/queries";
+import { queryKeys } from "@/lib/query-keys";
 import { capitalize } from "@/lib/utils";
 import { useAppShellStore } from "@/stores/app-shell-store";
 import { useWorkspaceStore } from "@/stores/workspace-store";
@@ -82,11 +84,7 @@ function SettingsModal({ children }: SettingsModalProps) {
   const licenseState = useAppShellStore((state) => state.licenseState);
   const setLicenseState = useAppShellStore((state) => state.setLicenseState);
 
-  const { data: agentSettings } = useQuery({
-    queryKey: ["agentSettings"],
-    queryFn: () => api.settings.getAgentSettings(),
-    refetchOnWindowFocus: false,
-  });
+  const { data: agentSettings } = useAgentSettingsQuery();
 
   useEffect(() => {
     return onEvent(APP_EVENTS.appSettingsRequested, () => {
@@ -126,7 +124,9 @@ function SettingsModal({ children }: SettingsModalProps) {
       await api.settings.saveAgentSettings({
         settings: { provider: nextValue },
       });
-      queryClient.setQueryData(["agentSettings"], { provider: nextValue });
+      queryClient.setQueryData(queryKeys.settings.agent(), {
+        provider: nextValue,
+      });
       clearAgentSession();
     } catch (error) {
       setAgentProvider(previousValue);

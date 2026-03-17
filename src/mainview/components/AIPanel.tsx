@@ -1,5 +1,5 @@
 import type { AgentProvider } from "@shared/contracts";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   CheckIcon,
   EraserIcon,
@@ -37,10 +37,15 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
+  useAgentSettingsQuery,
+  useLatestConversationSnapshotQuery,
+} from "@/hooks/queries";
+import {
   AI_PANEL_AGENT_PROVIDER_OPTIONS,
   getAgentProviderLabel,
   requiresNewSessionForProviderChange,
 } from "@/lib/agent-provider";
+import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 import { useAppShellStore } from "@/stores/app-shell-store";
 import {
@@ -303,11 +308,17 @@ export const AIPanel = ({
   const restoreAttemptIdRef = useRef(0);
   const currentProviderRef = useRef(agentProvider);
   const previousProviderRef = useRef(agentProvider);
-  const { data: agentSettings } = useQuery({
-    queryKey: ["agentSettings"],
-    queryFn: () => api.settings.getAgentSettings(),
-    refetchOnWindowFocus: false,
-  });
+  const { data: agentSettings } = useAgentSettingsQuery();
+  const shouldRestoreSession =
+    Boolean(opened) &&
+    Boolean(agentSettings) &&
+    !isLoading &&
+    messages.length === 0 &&
+    !attemptedRestoreProvidersRef.current.has(agentProvider);
+  const { data: latestConversationSnapshot } =
+    useLatestConversationSnapshotQuery(agentProvider, {
+      enabled: shouldRestoreSession,
+    });
 
   useEffect(() => {
     if (!agentSettings) {
@@ -473,11 +484,7 @@ export const AIPanel = ({
   }, [opened]);
 
   useEffect(() => {
-    if (!opened || !agentSettings || isLoading || messages.length > 0) {
-      return;
-    }
-
-    if (attemptedRestoreProvidersRef.current.has(agentProvider)) {
+    if (!latestConversationSnapshot) {
       return;
     }
 
@@ -485,37 +492,24 @@ export const AIPanel = ({
     const attemptId = restoreAttemptIdRef.current + 1;
     restoreAttemptIdRef.current = attemptId;
 
-    void (async () => {
-      try {
-        const snapshot = await api.agent.getLatestConversationSnapshot({
-          provider: agentProvider,
-        });
-        if (attemptId !== restoreAttemptIdRef.current || !snapshot) {
-          return;
-        }
+    if (attemptId !== restoreAttemptIdRef.current) {
+      return;
+    }
 
-        if (currentProviderRef.current !== snapshot.conversation.provider) {
-          return;
-        }
+    if (
+      currentProviderRef.current !==
+      latestConversationSnapshot.conversation.provider
+    ) {
+      return;
+    }
 
-        const session = useWorkspaceStore.getState().agentSession;
-        if (session.messages.length > 0 || session.isRunning) {
-          return;
-        }
+    const session = useWorkspaceStore.getState().agentSession;
+    if (session.messages.length > 0 || session.isRunning) {
+      return;
+    }
 
-        restoreAgentSessionSnapshot(snapshot);
-      } catch {
-        // Keep panel usable even if local transcript parsing fails.
-      }
-    })();
-  }, [
-    agentProvider,
-    agentSettings,
-    isLoading,
-    messages.length,
-    opened,
-    restoreAgentSessionSnapshot,
-  ]);
+    restoreAgentSessionSnapshot(latestConversationSnapshot);
+  }, [agentProvider, latestConversationSnapshot, restoreAgentSessionSnapshot]);
 
   const handleAgentProviderChange = async (nextProvider: AgentProvider) => {
     if (nextProvider === agentProvider || isSavingAgentProvider) {
@@ -541,7 +535,9 @@ export const AIPanel = ({
       await api.settings.saveAgentSettings({
         settings: { provider: nextProvider },
       });
-      queryClient.setQueryData(["agentSettings"], { provider: nextProvider });
+      queryClient.setQueryData(queryKeys.settings.agent(), {
+        provider: nextProvider,
+      });
       clearAgentSession();
     } catch (error) {
       setAgentProvider(previousProvider);

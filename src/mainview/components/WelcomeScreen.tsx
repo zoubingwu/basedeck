@@ -1,39 +1,36 @@
 import { APP_DISPLAY_NAME } from "@shared/app-identity";
 import type { ConnectionProfile, ConnectorManifest } from "@shared/contracts";
-import { useMount } from "ahooks";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { formatDistanceToNow } from "date-fns";
 import { Loader, PlusCircleIcon, SettingsIcon } from "lucide-react";
-import { memo, useCallback, useMemo, useRef, useState } from "react";
+import { memo, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/bridge";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
+import {
+  useConnectorManifestsQuery,
+  useSavedConnectionsQuery,
+} from "@/hooks/queries";
+import { queryKeys } from "@/lib/query-keys";
 import { useAppShellStore } from "@/stores/app-shell-store";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 import { ConnectionCard } from "./ConnectionCard";
 import { ConnectionFormDialog } from "./ConnectionForm";
 import SettingsModal from "./SettingModal";
 
-type SavedConnectionsMap = Record<string, ConnectionProfile>;
-
 const WelcomeScreen = () => {
+  const queryClient = useQueryClient();
   const enterMain = useAppShellStore((state) => state.enterMain);
   const licenseState = useAppShellStore((state) => state.licenseState);
   const openUpgradePrompt = useAppShellStore(
     (state) => state.openUpgradePrompt,
   );
   const resetRuntime = useWorkspaceStore((state) => state.resetRuntime);
-  const [savedConnections, setSavedConnections] = useState<SavedConnectionsMap>(
-    {},
-  );
-  const [connectorManifests, setConnectorManifests] = useState<
-    ConnectorManifest[]
-  >([]);
-  const hasConnections = Object.keys(savedConnections).length > 0;
-  const communityConnectionLimitReached =
-    licenseState.tier !== "pro" && Object.keys(savedConnections).length >= 2;
-  const [isLoadingConnections, setIsLoadingConnections] = useState(true);
-  const [isLoadingConnectors, setIsLoadingConnectors] = useState(true);
+  const { data: savedConnections = {}, isLoading: isLoadingConnections } =
+    useSavedConnectionsQuery();
+  const { data: connectorManifests = [], isLoading: isLoadingConnectors } =
+    useConnectorManifestsQuery();
   const [connectingId, setConnectingId] = useState<string | null>(null);
   const connectInFlightRef = useRef(false);
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -44,6 +41,10 @@ const WelcomeScreen = () => {
     profile: ConnectionProfile;
   } | null>(null);
 
+  const hasConnections = Object.keys(savedConnections).length > 0;
+  const communityConnectionLimitReached =
+    licenseState.tier !== "pro" && Object.keys(savedConnections).length >= 2;
+
   const manifestByKind = useMemo(() => {
     const map = new Map<string, ConnectorManifest>();
     for (const manifest of connectorManifests) {
@@ -52,37 +53,32 @@ const WelcomeScreen = () => {
     return map;
   }, [connectorManifests]);
 
-  const fetchConnections = useCallback(async () => {
-    try {
-      const connections = await api.connection.listSavedConnections();
-      setSavedConnections(connections || {});
-    } catch (error: any) {
-      toast.error("Failed to load saved connections", {
-        description: error?.message,
+  const deleteConnectionMutation = useMutation({
+    mutationFn: async ({
+      connectionId,
+      connectionName,
+    }: {
+      connectionId: string;
+      connectionName: string;
+    }) => {
+      await api.connection.deleteSavedConnection({ connectionId });
+      return { connectionName };
+    },
+    onSuccess: async ({ connectionName }) => {
+      toast.success("Connection Deleted", {
+        description: `Connection '${connectionName}' was deleted.`,
       });
-      setSavedConnections({});
-    } finally {
-      setIsLoadingConnections(false);
-    }
-  }, []);
-
-  const fetchConnectors = useCallback(async () => {
-    try {
-      const connectors = await api.query.listConnectors();
-      setConnectorManifests(connectors || []);
-    } catch (error: any) {
-      toast.error("Failed to load connectors", {
-        description: error?.message,
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.connections.saved(),
       });
-      setConnectorManifests([]);
-    } finally {
-      setIsLoadingConnectors(false);
-    }
-  }, []);
-
-  useMount(() => {
-    void fetchConnections();
-    void fetchConnectors();
+    },
+    onError: (error) => {
+      console.error("Delete connection error:", error);
+      toast.error("Delete Failed", {
+        description:
+          error instanceof Error ? error.message : String(error ?? "unknown"),
+      });
+    },
   });
 
   const handleConnect = async (connectionId: string) => {
@@ -96,9 +92,12 @@ const WelcomeScreen = () => {
       const profile = await api.connection.connectUsingSaved({ connectionId });
       resetRuntime();
       enterMain(profile);
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error(`Connect using ${connectionId} error:`, error);
-      toast.error("Connection Failed", { description: error?.message });
+      toast.error("Connection Failed", {
+        description:
+          error instanceof Error ? error.message : String(error ?? "unknown"),
+      });
     } finally {
       connectInFlightRef.current = false;
       setConnectingId(null);
@@ -106,18 +105,11 @@ const WelcomeScreen = () => {
   };
 
   const handleDelete = async (connectionId: string) => {
-    try {
-      await api.connection.deleteSavedConnection({ connectionId });
-      const connectionName =
-        savedConnections[connectionId]?.name || connectionId;
-      toast.success("Connection Deleted", {
-        description: `Connection '${connectionName}' was deleted.`,
-      });
-      void fetchConnections();
-    } catch (error: any) {
-      console.error(`Delete connection ${connectionId} error:`, error);
-      toast.error("Delete Failed", { description: error?.message });
-    }
+    const connectionName = savedConnections[connectionId]?.name || connectionId;
+    deleteConnectionMutation.mutate({
+      connectionId,
+      connectionName,
+    });
   };
 
   const handleAddNewConnection = () => {
@@ -253,8 +245,10 @@ const WelcomeScreen = () => {
       <ConnectionFormDialog
         isOpen={isFormOpen}
         onOpenChange={setIsFormOpen}
-        onConnectionSaved={(_id, _profile) => {
-          void fetchConnections();
+        onConnectionSaved={() => {
+          void queryClient.invalidateQueries({
+            queryKey: queryKeys.connections.saved(),
+          });
         }}
         isEditing={isEditing}
         defaultValues={editingConnection}

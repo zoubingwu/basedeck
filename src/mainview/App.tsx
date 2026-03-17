@@ -1,14 +1,18 @@
 import { APP_DISPLAY_NAME } from "@shared/app-identity";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { api, onEvent } from "@/bridge";
 import MainDataView from "@/components/MainDataView";
 import TitleBar from "@/components/TitleBar";
 import UpgradePromptDialog from "@/components/UpgradePromptDialog";
 import WelcomeScreen from "@/components/WelcomeScreen";
+import { useLicenseStateQuery } from "@/hooks/queries";
+import { queryKeys } from "@/lib/query-keys";
 import { useAppShellStore } from "@/stores/app-shell-store";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 
 function App() {
+  const queryClient = useQueryClient();
   const currentView = useAppShellStore((state) => state.currentView);
   const connectionProfile = useAppShellStore(
     (state) => state.connectionProfile,
@@ -16,6 +20,7 @@ function App() {
   const setLicenseState = useAppShellStore((state) => state.setLicenseState);
   const resetToWelcome = useAppShellStore((state) => state.resetToWelcome);
   const resetRuntime = useWorkspaceStore((state) => state.resetRuntime);
+  const { data: localLicenseState } = useLicenseStateQuery();
 
   useEffect(() => {
     const cleanupDisconnected = onEvent("connection:disconnected", () => {
@@ -29,29 +34,34 @@ function App() {
   }, [resetRuntime, resetToWelcome]);
 
   useEffect(() => {
+    if (!localLicenseState) {
+      return;
+    }
+
+    setLicenseState(localLicenseState);
+  }, [localLicenseState, setLicenseState]);
+
+  useEffect(() => {
     let cancelled = false;
 
     void (async () => {
       try {
-        const localState = await api.license.getState();
-        if (!cancelled) {
-          setLicenseState(localState);
-        }
-      } catch {
-        // Keep the default community state if the local read fails.
-      }
-
-      try {
         const validatedState = await api.license.validate();
-        if (!cancelled) {
-          setLicenseState(validatedState);
+        if (cancelled) {
+          return;
         }
+
+        queryClient.setQueryData(queryKeys.license.state(), validatedState);
+        setLicenseState(validatedState);
       } catch {
         try {
           const latestState = await api.license.getState();
-          if (!cancelled) {
-            setLicenseState(latestState);
+          if (cancelled) {
+            return;
           }
+
+          queryClient.setQueryData(queryKeys.license.state(), latestState);
+          setLicenseState(latestState);
         } catch {
           // Ignore secondary refresh failures during startup.
         }
@@ -61,7 +71,7 @@ function App() {
     return () => {
       cancelled = true;
     };
-  }, [setLicenseState]);
+  }, [queryClient, setLicenseState]);
 
   const connectionName = connectionProfile?.name?.trim() ?? "";
   const title = connectionName
