@@ -266,7 +266,7 @@ img {
 }
 
 .hero h1 {
-  max-width: 12ch;
+  max-width: 13ch;
   margin: 0 auto 1.35rem;
   font-size: clamp(3.2rem, 8vw, 5.8rem);
 }
