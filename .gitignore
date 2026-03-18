@@ -18,3 +18,4 @@ native/auth-prompt-macos/build/
 
 .astro/
 .alma-snapshots/
+docs/
