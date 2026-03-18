@@ -154,6 +154,23 @@ async function handleCheckForUpdatesMenuAction(): Promise<void> {
       return;
     }
 
+    if (checkResult.updateReady) {
+      const { response: installChoice } = await Utils.showMessageBox({
+        type: "question",
+        title: "Update Ready",
+        message: "Restart and install the update now?",
+        detail: `${APP_TITLE} will relaunch after the update is applied.`,
+        buttons: ["Restart and Install", "Later"],
+        defaultId: 0,
+        cancelId: 1,
+      });
+
+      if (installChoice === 0) {
+        await updaterService.applyUpdate();
+      }
+      return;
+    }
+
     const { response: downloadChoice } = await Utils.showMessageBox({
       type: "question",
       title: "Update Available",

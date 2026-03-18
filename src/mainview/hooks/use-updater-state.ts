@@ -6,6 +6,26 @@ import type { UpdateStatusState } from "@/stores/workspace-store";
 const UPDATE_CHECK_INTERVAL_MS = 8 * 60 * 60 * 1000;
 const UPDATE_INSTALLING_MESSAGE = "Installing update...";
 const UPDATE_READY_MESSAGE = "Click to restart and update";
+const INSTALLING_UPDATE_STATUSES = new Set([
+  "download-starting",
+  "checking-local-tar",
+  "local-tar-found",
+  "local-tar-missing",
+  "fetching-patch",
+  "patch-found",
+  "patch-not-found",
+  "downloading-patch",
+  "applying-patch",
+  "extracting-version",
+  "patch-chain-complete",
+  "downloading-full-bundle",
+  "download-progress",
+  "decompressing",
+  "applying",
+  "extracting",
+  "replacing-app",
+  "launching-new-version",
+]);
 
 function toErrorMessage(error: unknown): string {
   if (error instanceof Error) {
@@ -45,6 +65,11 @@ export function useUpdaterState({
       }
 
       const checkResult = await api.updater.checkForUpdate();
+      if (checkResult.updateReady) {
+        setUpdateStatus("ready");
+        return;
+      }
+
       if (checkResult.error || !checkResult.updateAvailable) {
         if (checkResult.updateMode === "manual" && !silent) {
           if (
@@ -102,8 +127,10 @@ export function useUpdaterState({
     applyUpdateRunningRef.current = true;
 
     try {
+      setUpdateStatus("installing");
       await api.updater.applyUpdate();
     } catch (error) {
+      setUpdateStatus("idle");
       appendActivityLog(`Update apply failed: ${toErrorMessage(error)}`);
     } finally {
       applyUpdateRunningRef.current = false;
@@ -119,6 +146,17 @@ export function useUpdaterState({
     const cleanupUpdateStatus = onEvent("app:update:status", (payload) => {
       if (payload.status === "download-complete") {
         setUpdateStatus("ready");
+        return;
+      }
+
+      if (INSTALLING_UPDATE_STATUSES.has(payload.status)) {
+        setUpdateStatus("installing");
+        return;
+      }
+
+      if (payload.status === "error") {
+        setUpdateStatus("idle");
+        appendActivityLog(`Update failed: ${payload.message}`);
       }
     });
 
@@ -140,7 +178,7 @@ export function useUpdaterState({
       : UPDATE_INSTALLING_MESSAGE
     : activityLog.length > 0
       ? activityLog[activityLog.length - 1]
-      : "Ready";
+      : "";
 
   return {
     applyDownloadedUpdate,
