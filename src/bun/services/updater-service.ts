@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { Updater, type UpdateStatusEntry } from "electrobun/bun";
 import {
   APP_EVENTS,
@@ -8,6 +10,7 @@ import {
 import type { EventService } from "../events";
 import { DesktopLicenseService } from "./desktop-license-service";
 import { logger } from "./logger-service";
+import { PreparedUpdateStateService } from "./prepared-update-state-service";
 
 type RawUpdateInfo = Partial<AppUpdateInfo> | null | undefined;
 
@@ -49,6 +52,7 @@ export class UpdaterService {
   constructor(
     private readonly events: EventService,
     private readonly desktopLicenseService: DesktopLicenseService,
+    private readonly preparedUpdateStateService: PreparedUpdateStateService,
   ) {}
 
   initializeStatusForwarding(): void {
@@ -89,9 +93,11 @@ export class UpdaterService {
   async checkForUpdate(): Promise<AppUpdateInfo> {
     this.initializeStatusForwarding();
     const localInfo = await this.getLocalInfo();
+    this.clearPreparedStateIfCurrentVersionMatches(localInfo);
 
     const licenseState = this.desktopLicenseService.getState();
     if (localInfo.channel !== "dev" && licenseState.tier === "pro") {
+      this.preparedUpdateStateService.clear();
       try {
         const result = await this.desktopLicenseService.checkForUpdates({
           currentVersion: localInfo.version,
@@ -132,8 +138,8 @@ export class UpdaterService {
       };
     }
 
-    const updateInfo = await Updater.checkForUpdate();
-    return normalizeUpdateInfo(updateInfo);
+    const updateInfo = normalizeUpdateInfo(await Updater.checkForUpdate());
+    return await this.restorePreparedUpdateIfAvailable(localInfo, updateInfo);
   }
 
   async downloadUpdate(): Promise<AppUpdateInfo> {
@@ -152,8 +158,23 @@ export class UpdaterService {
       };
     }
 
+    if (checkResult.updateReady) {
+      return checkResult;
+    }
+
     await Updater.downloadUpdate();
-    return normalizeUpdateInfo(Updater.updateInfo());
+    const localInfo = await this.getLocalInfo();
+    const downloadResult = normalizeUpdateInfo(Updater.updateInfo());
+
+    if (downloadResult.updateReady && downloadResult.hash) {
+      this.preparedUpdateStateService.save({
+        channel: localInfo.channel,
+        version: downloadResult.version,
+        hash: downloadResult.hash,
+      });
+    }
+
+    return downloadResult;
   }
 
   async openManualUpdate(version: string): Promise<void> {
@@ -166,7 +187,83 @@ export class UpdaterService {
 
   async applyUpdate(): Promise<void> {
     this.initializeStatusForwarding();
+    if (!normalizeUpdateInfo(Updater.updateInfo()).updateReady) {
+      throw new Error("No prepared update is ready to install.");
+    }
     await Updater.applyUpdate();
+  }
+
+  private clearPreparedStateIfCurrentVersionMatches(
+    localInfo: AppUpdateLocalInfo,
+  ): void {
+    const preparedState = this.preparedUpdateStateService.get();
+    if (!preparedState) {
+      return;
+    }
+
+    if (
+      preparedState.channel !== localInfo.channel ||
+      preparedState.hash === localInfo.hash
+    ) {
+      this.preparedUpdateStateService.clear();
+    }
+  }
+
+  private async restorePreparedUpdateIfAvailable(
+    localInfo: AppUpdateLocalInfo,
+    updateInfo: AppUpdateInfo,
+  ): Promise<AppUpdateInfo> {
+    if (updateInfo.error) {
+      return updateInfo;
+    }
+
+    if (!updateInfo.updateAvailable || !updateInfo.hash) {
+      this.preparedUpdateStateService.clear();
+      return updateInfo;
+    }
+
+    const preparedState = this.preparedUpdateStateService.get();
+    if (!preparedState) {
+      return updateInfo;
+    }
+
+    if (
+      preparedState.channel !== localInfo.channel ||
+      preparedState.hash !== updateInfo.hash
+    ) {
+      this.preparedUpdateStateService.clear();
+      return updateInfo;
+    }
+
+    const preparedTarPath = await this.getPreparedTarPath(preparedState.hash);
+    if (!existsSync(preparedTarPath)) {
+      this.preparedUpdateStateService.clear();
+      return updateInfo;
+    }
+
+    const runtimeUpdateInfo = Updater.updateInfo();
+    if (!runtimeUpdateInfo) {
+      logger.warn(
+        "prepared update detected but updater runtime state is unavailable",
+      );
+      return updateInfo;
+    }
+
+    runtimeUpdateInfo.version = updateInfo.version;
+    runtimeUpdateInfo.hash = updateInfo.hash;
+    runtimeUpdateInfo.updateAvailable = true;
+    runtimeUpdateInfo.updateReady = true;
+    runtimeUpdateInfo.error = "";
+
+    return {
+      ...updateInfo,
+      updateReady: true,
+    };
+  }
+
+  private async getPreparedTarPath(hash: string): Promise<string> {
+    const appDataFolder = await Updater.appDataFolder();
+    return join(appDataFolder, "self-extraction", `${hash}.tar`);
   }
 }
 

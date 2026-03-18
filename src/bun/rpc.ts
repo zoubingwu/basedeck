@@ -36,6 +36,7 @@ import { ConnectorGatewayService } from "./services/connector-gateway-service";
 import { DesktopLicenseService } from "./services/desktop-license-service";
 import { logger } from "./services/logger-service";
 import { MetadataService } from "./services/metadata-service";
+import { PreparedUpdateStateService } from "./services/prepared-update-state-service";
 import { SchemaContextCacheService } from "./services/schema-context-cache-service";
 import { SessionService } from "./services/session-service";
 import { UpdaterService } from "./services/updater-service";
@@ -66,6 +67,7 @@ export const agentMCPService = new AgentMCPService(
   schemaContextCacheService,
 );
 export const agentHistoryService = new AgentHistoryService();
+export const preparedUpdateStateService = new PreparedUpdateStateService();
 export const agentService = new AgentService(
   events,
   agentMCPService,
@@ -74,7 +76,11 @@ export const agentService = new AgentService(
   configService,
   schemaContextCacheService,
 );
-export const updaterService = new UpdaterService(events, desktopLicenseService);
+export const updaterService = new UpdaterService(
+  events,
+  desktopLicenseService,
+  preparedUpdateStateService,
+);
 updaterService.initializeStatusForwarding();
 
 export type WindowController = {

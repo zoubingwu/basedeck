@@ -15,6 +15,7 @@
 ## Data Model and Persistence
 
 - Config file (settings, non-sensitive connection fields, and encrypted connection secret payloads): `~/.basedeck/config.json`
+- Prepared auto-update state for downloaded-but-not-yet-applied updates: `~/.basedeck/prepared-update.json`
 - Global agent provider preference (`codex` or `claude`) is stored in `~/.basedeck/config.json`
 - Desktop license activation state (email, license key, instance id, validation timestamps, and update entitlement state) is stored in `~/.basedeck/config.json`
 - macOS Keychain stores one shared master encryption key under service `com.zoubingwu.basedeck` and fixed account `BaseDeck`
@@ -76,6 +77,7 @@
 - `src/bun/index.ts`: main Electrobun bootstrap, window creation, and lifecycle persistence
 - `src/bun/rpc.ts`: Bun-side RPC handlers and service wiring
 - `src/bun/services/`: config, sessions, connectors, metadata, updater, logging, provider adapters, and agent/MCP orchestration
+- `src/bun/services/prepared-update-state-service.ts`: persists the latest downloaded updater payload metadata so restart can restore the "ready to install" state without re-downloading
 - `src/bun/services/agent-history-service.ts`: restores the latest local Codex/Claude conversation snapshot for the AI panel
 - `src/bun/services/app-secret-crypto-service.ts`: shared master-key encryption plus the once-per-launch local-auth gate before saved secret reuse
 - `src/bun/services/agent-provider-adapter.ts`: Bun-side provider adapter contract for local CLI agents
