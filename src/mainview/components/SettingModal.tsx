@@ -1,5 +1,9 @@
 import { DEFAULT_WEBSITE_URL } from "@shared/app-identity";
-import type { AgentProvider, DesktopLicenseState } from "@shared/contracts";
+import {
+  type AgentProvider,
+  type DesktopLicenseState,
+  hasProAccess,
+} from "@shared/contracts";
 import { useQueryClient } from "@tanstack/react-query";
 import { memo, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -48,7 +52,11 @@ function formatLicenseDate(value: string): string {
 }
 
 function formatLicenseSummary(licenseState: DesktopLicenseState): string {
-  if (licenseState.tier === "pro") {
+  if (licenseState.devUnlockedPro && licenseState.tier !== "pro") {
+    return "Pro limits are unlocked for this dev session.";
+  }
+
+  if (hasProAccess(licenseState)) {
     return "Pro is active on this desktop.";
   }
 
@@ -180,10 +188,9 @@ function SettingsModal({ children }: SettingsModalProps) {
       const nextState = await api.license.validate();
       setLicenseState(nextState);
       toast.success("License validated", {
-        description:
-          nextState.tier === "pro"
-            ? "Pro access is active on this desktop."
-            : "This install is currently using Community limits.",
+        description: hasProAccess(nextState)
+          ? "Pro access is active on this desktop."
+          : "This install is currently using Community limits.",
       });
     } catch (error) {
       await refreshLocalLicenseState().catch(() => null);

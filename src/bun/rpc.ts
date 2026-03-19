@@ -11,11 +11,13 @@ import {
   type ConnectionProfile,
   cancelAgentRunSchema,
   connectionProfileSchema,
+  type DesktopLicenseState,
   executeSQLSchema,
   extractMetadataSchema,
   getEntitySchemaSchema,
   getLatestAgentConversationSnapshotSchema,
   listExplorerNodesSchema,
+  pickPrivateKeyFileSchema,
   pickSQLiteFileSchema,
   readEntitySchema,
   resolveAgentSQLApprovalSchema,
@@ -32,8 +34,10 @@ import { AgentService } from "./services/agent-service";
 import { AppSecretCryptoService } from "./services/app-secret-crypto-service";
 import { ConfigService } from "./services/config-service";
 import { ConnectionCredentialService } from "./services/connection-credential-service";
+import { ConnectionRuntimeService } from "./services/connection-runtime-service";
 import { ConnectorGatewayService } from "./services/connector-gateway-service";
 import { DesktopLicenseService } from "./services/desktop-license-service";
+import { DevFlagsService } from "./services/dev-flags-service";
 import { logger } from "./services/logger-service";
 import { MetadataService } from "./services/metadata-service";
 import { PreparedUpdateStateService } from "./services/prepared-update-state-service";
@@ -44,10 +48,17 @@ import { UpdaterService } from "./services/updater-service";
 export const configService = new ConfigService();
 export const connectorService = new ConnectorGatewayService();
 export const secretCryptoService = new AppSecretCryptoService();
+export const devFlagsService = new DevFlagsService();
 export const credentialService = new ConnectionCredentialService(
   configService,
   connectorService,
-  { cryptoService: secretCryptoService },
+  {
+    cryptoService: secretCryptoService,
+    isProLimitsUnlocked: () => devFlagsService.isProLimitsUnlocked(),
+  },
+);
+export const connectionRuntimeService = new ConnectionRuntimeService(
+  credentialService,
 );
 export const metadataService = new MetadataService(
   configService,
@@ -83,12 +94,23 @@ export const updaterService = new UpdaterService(
 );
 updaterService.initializeStatusForwarding();
 
+export function toEffectiveLicenseState(
+  state: DesktopLicenseState = desktopLicenseService.getState(),
+): DesktopLicenseState {
+  return {
+    ...state,
+    devUnlockedPro:
+      state.devUnlockedPro || devFlagsService.isProLimitsUnlocked(),
+  };
+}
+
 export type WindowController = {
   isMaximised: () => boolean;
   maximise: () => void;
   unmaximise: () => void;
   readClipboardText: () => string;
   pickSQLiteFile: (currentPath: string) => Promise<string>;
+  pickPrivateKeyFile: (currentPath: string) => Promise<string>;
 };
 
 function toRpcError(
@@ -173,10 +195,18 @@ function requireConnectionId(inputConnectionId?: string): string {
   );
 }
 
-export function disconnectCurrentSession(): void {
+export async function disconnectCurrentSession(): Promise<void> {
   agentService.cancelAllRuns();
+  const activeState = sessionService.getActiveState();
   sessionService.clearActiveConnection();
-  void events.emit(APP_EVENTS.connectionDisconnected, null);
+  try {
+    await activeState?.tunnelHandle?.close();
+  } catch (error) {
+    logger.warn(
+      `failed to close SSH tunnel during disconnect: ${String(error)}`,
+    );
+  }
+  await events.emit(APP_EVENTS.connectionDisconnected, null);
 }
 
 export function createBunRPC(windowController: WindowController) {
@@ -187,9 +217,15 @@ export function createBunRPC(windowController: WindowController) {
           try {
             const input = asRecord(payload);
             const rawProfile = connectionProfileSchema.parse(input.profile);
-            const profile =
-              await credentialService.resolveProfileForTest(rawProfile);
-            return await connectorService.testConnection(profile);
+            const resolved =
+              await connectionRuntimeService.resolveProfileForTest(rawProfile);
+            try {
+              return await connectorService.testConnection(
+                resolved.runtimeProfile,
+              );
+            } finally {
+              await resolved.tunnelHandle?.close();
+            }
           } catch (error) {
             throw toRpcError(error, APP_ERROR_CODES.TEST_CONNECTION_FAILED);
           }
@@ -203,17 +239,49 @@ export function createBunRPC(windowController: WindowController) {
               throw new Error("connection ID cannot be empty");
             }
 
-            const profile =
-              await credentialService.resolveConnectionForConnect(connectionId);
+            const resolved =
+              await connectionRuntimeService.resolveSavedConnectionForConnect(
+                connectionId,
+                {
+                  onTunnelDidClose: (error) => {
+                    if (
+                      sessionService.getActiveConnectionId() !== connectionId
+                    ) {
+                      return;
+                    }
 
-            await connectorService.testConnection(profile);
-            sessionService.setActiveConnection(connectionId, profile);
+                    if (error) {
+                      logger.warn(
+                        `active SSH tunnel closed for '${connectionId}': ${error.message}`,
+                      );
+                    }
+                    void disconnectCurrentSession();
+                  },
+                },
+              );
+
+            let connected = false;
+            try {
+              await connectorService.testConnection(resolved.runtimeProfile);
+              sessionService.setActiveConnection({
+                connectionId,
+                displayProfile: resolved.displayProfile,
+                runtimeProfile: resolved.runtimeProfile,
+                tunnelHandle: resolved.tunnelHandle,
+              });
+              connected = true;
+            } finally {
+              if (!connected) {
+                await resolved.tunnelHandle?.close();
+              }
+            }
+
             configService.recordConnectionUsage(connectionId);
 
             void metadataService
               .ensureMetadata(connectionId, {
                 force: true,
-                profileOverride: profile,
+                profileOverride: resolved.runtimeProfile,
                 reason: "manual_force",
               })
               .then(async (metadata) => {
@@ -236,30 +304,30 @@ export function createBunRPC(windowController: WindowController) {
                 );
               });
 
-            const activeProfile = sessionService.getActiveConnection();
+            const activeProfile = sessionService.getActiveDisplayConnection();
             if (!activeProfile) {
               throw new Error("active connection is empty after connect");
             }
 
-            return credentialService.sanitizeConnectedProfile(activeProfile);
+            return activeProfile;
           } catch (error) {
             throw toRpcError(error, APP_ERROR_CODES.CONNECT_FAILED);
           }
         },
 
         async disconnect(_payload: unknown): Promise<void> {
-          disconnectCurrentSession();
+          await disconnectCurrentSession();
         },
 
         async getActiveConnection(
           _payload: unknown,
         ): Promise<ConnectionProfile | null> {
-          const profile = sessionService.getActiveConnection();
+          const profile = sessionService.getActiveDisplayConnection();
           if (!profile) {
             return null;
           }
 
-          return credentialService.sanitizeConnectedProfile(profile);
+          return profile;
         },
 
         async listSavedConnections(
@@ -291,7 +359,7 @@ export function createBunRPC(windowController: WindowController) {
             await schemaContextCacheService.deleteConnectionCache(connectionId);
 
             if (sessionService.getActiveConnectionId() === connectionId) {
-              disconnectCurrentSession();
+              await disconnectCurrentSession();
             }
           } catch (error) {
             throw toRpcError(error, APP_ERROR_CODES.DELETE_CONNECTION_FAILED);
@@ -442,7 +510,7 @@ export function createBunRPC(windowController: WindowController) {
 
         async getLicenseState(_payload: unknown) {
           try {
-            return desktopLicenseService.getState();
+            return toEffectiveLicenseState();
           } catch (error) {
             throw toRpcError(error, APP_ERROR_CODES.GET_LICENSE_STATE_FAILED);
           }
@@ -468,11 +536,13 @@ export function createBunRPC(windowController: WindowController) {
               currentVersion = null;
             }
 
-            return await desktopLicenseService.activateLicense({
-              email,
-              licenseKey,
-              currentVersion,
-            });
+            return toEffectiveLicenseState(
+              await desktopLicenseService.activateLicense({
+                email,
+                licenseKey,
+                currentVersion,
+              }),
+            );
           } catch (error) {
             throw toRpcError(error, APP_ERROR_CODES.ACTIVATE_LICENSE_FAILED);
           }
@@ -488,9 +558,11 @@ export function createBunRPC(windowController: WindowController) {
               currentVersion = null;
             }
 
-            return await desktopLicenseService.validateSavedLicense({
-              currentVersion,
-            });
+            return toEffectiveLicenseState(
+              await desktopLicenseService.validateSavedLicense({
+                currentVersion,
+              }),
+            );
           } catch (error) {
             throw toRpcError(error, APP_ERROR_CODES.VALIDATE_LICENSE_FAILED);
           }
@@ -498,7 +570,9 @@ export function createBunRPC(windowController: WindowController) {
 
         async clearDesktopLicense(_payload: unknown) {
           try {
-            return desktopLicenseService.clearLicenseState();
+            return toEffectiveLicenseState(
+              desktopLicenseService.clearLicenseState(),
+            );
           } catch (error) {
             throw toRpcError(error, APP_ERROR_CODES.CLEAR_LICENSE_FAILED);
           }
@@ -553,7 +627,10 @@ export function createBunRPC(windowController: WindowController) {
         async getConnectionMetadata(_payload: unknown) {
           try {
             const { connectionId } = assertActiveConnection();
-            return await metadataService.getMetadata(connectionId);
+            return await metadataService.ensureMetadata(connectionId, {
+              profileOverride:
+                sessionService.getActiveConnection() || undefined,
+            });
           } catch (error) {
             throw toRpcError(error, APP_ERROR_CODES.GET_METADATA_FAILED);
           }
@@ -565,30 +642,55 @@ export function createBunRPC(windowController: WindowController) {
             const connectionId = requireConnectionId(input.connectionId);
 
             let metadata;
-            if (input.force) {
-              const activeConnection = sessionService.getActiveConnection();
-              const activeConnectionId = sessionService.getActiveConnectionId();
-              const extractionProfile =
-                activeConnection && activeConnectionId === connectionId
-                  ? activeConnection
-                  : await credentialService.resolveConnectionForConnect(
-                      connectionId,
-                    );
+            let temporaryTunnel = null;
+            try {
+              if (input.force) {
+                const activeConnection = sessionService.getActiveConnection();
+                const activeConnectionId =
+                  sessionService.getActiveConnectionId();
+                const resolved =
+                  activeConnection && activeConnectionId === connectionId
+                    ? null
+                    : await connectionRuntimeService.resolveSavedConnectionForOperation(
+                        connectionId,
+                      );
+                temporaryTunnel = resolved?.tunnelHandle || null;
+                const extractionProfile =
+                  activeConnection && activeConnectionId === connectionId
+                    ? activeConnection
+                    : resolved?.runtimeProfile;
 
-              metadata = await metadataService.ensureMetadata(connectionId, {
-                force: true,
-                reason: "manual_force",
-                profileOverride: extractionProfile,
-                scopeNodeId: input.scopeNodeId || "",
-              });
-            } else {
-              metadata = await metadataService.ensureMetadata(connectionId, {
-                scopeNodeId: input.scopeNodeId || "",
-              });
+                metadata = await metadataService.ensureMetadata(connectionId, {
+                  force: true,
+                  reason: "manual_force",
+                  profileOverride: extractionProfile,
+                  scopeNodeId: input.scopeNodeId || "",
+                });
+              } else {
+                const activeConnection = sessionService.getActiveConnection();
+                const activeConnectionId =
+                  sessionService.getActiveConnectionId();
+                const resolved =
+                  activeConnection && activeConnectionId === connectionId
+                    ? null
+                    : await connectionRuntimeService.resolveSavedConnectionForOperation(
+                        connectionId,
+                      );
+                temporaryTunnel = resolved?.tunnelHandle || null;
+                metadata = await metadataService.ensureMetadata(connectionId, {
+                  scopeNodeId: input.scopeNodeId || "",
+                  profileOverride:
+                    activeConnection && activeConnectionId === connectionId
+                      ? activeConnection
+                      : resolved?.runtimeProfile,
+                });
+              }
+
+              await attachVersion(connectionId, metadata);
+              return metadata;
+            } finally {
+              await temporaryTunnel?.close();
             }
-
-            await attachVersion(connectionId, metadata);
-            return metadata;
           } catch (error) {
             throw toRpcError(error, APP_ERROR_CODES.EXTRACT_METADATA_FAILED);
           }
@@ -604,8 +706,13 @@ export function createBunRPC(windowController: WindowController) {
                 activeConnectionId,
               ))
             ) {
-              const metadata =
-                await metadataService.ensureMetadata(activeConnectionId);
+              const metadata = await metadataService.ensureMetadata(
+                activeConnectionId,
+                {
+                  profileOverride:
+                    sessionService.getActiveConnection() || undefined,
+                },
+              );
               const seeded =
                 await schemaContextCacheService.ensureSeededFromMetadata(
                   activeConnectionId,
@@ -633,7 +740,7 @@ export function createBunRPC(windowController: WindowController) {
               getLatestAgentConversationSnapshotSchema.parse(payload);
             return agentHistoryService.getLatestConversationSnapshot(
               input.provider,
-              sessionService.getActiveConnection(),
+              sessionService.getActiveDisplayConnection(),
             );
           } catch (error) {
             throw toRpcError(
@@ -689,6 +796,18 @@ export function createBunRPC(windowController: WindowController) {
             return await windowController.pickSQLiteFile(input.currentPath);
           } catch (error) {
             throw toRpcError(error, APP_ERROR_CODES.PICK_SQLITE_FILE_FAILED);
+          }
+        },
+
+        async pickPrivateKeyFile(payload: unknown): Promise<string> {
+          try {
+            const input = pickPrivateKeyFileSchema.parse(payload || {});
+            return await windowController.pickPrivateKeyFile(input.currentPath);
+          } catch (error) {
+            throw toRpcError(
+              error,
+              APP_ERROR_CODES.PICK_PRIVATE_KEY_FILE_FAILED,
+            );
           }
         },
 

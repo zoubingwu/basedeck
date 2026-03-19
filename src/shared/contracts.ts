@@ -160,6 +160,7 @@ export interface DesktopLicenseState {
   updatesUntil: string | null;
   lastValidatedAt: string | null;
   currentVersionAllowed: boolean | null;
+  devUnlockedPro: boolean;
 }
 
 export interface ConnectorFormFieldOption {
@@ -509,6 +510,7 @@ export const APP_EVENTS = {
   connectionEstablished: "connection:established",
   connectionDisconnected: "connection:disconnected",
   appSettingsRequested: "app:settings:requested",
+  appLicenseStateChanged: "app:license:state:changed",
   agentRunEvent: "agent:run:event",
   agentRunStatus: "agent:run:status",
   agentSQLApprovalRequested: "agent:sql:approval:requested",
@@ -522,6 +524,7 @@ export interface AppEventPayloadMap {
   "connection:established": ConnectionProfile;
   "connection:disconnected": null;
   "app:settings:requested": null;
+  "app:license:state:changed": DesktopLicenseState;
   "agent:run:event": AgentRunEventPayload;
   "agent:run:status": AgentRunStatusPayload;
   "agent:sql:approval:requested": AgentSQLApprovalRequestPayload;
@@ -599,7 +602,14 @@ export function createEmptyDesktopLicenseState(): DesktopLicenseState {
     updatesUntil: null,
     lastValidatedAt: null,
     currentVersionAllowed: null,
+    devUnlockedPro: false,
   };
+}
+
+export function hasProAccess(
+  state: Pick<DesktopLicenseState, "tier" | "devUnlockedPro">,
+): boolean {
+  return state.tier === "pro" || state.devUnlockedPro;
 }
 
 export function toDesktopLicenseState(
@@ -631,6 +641,7 @@ export function toDesktopLicenseState(
     updatesUntil: settings.updatesUntil ?? null,
     lastValidatedAt: settings.lastValidatedAt ?? null,
     currentVersionAllowed,
+    devUnlockedPro: false,
   };
 }
 
@@ -640,6 +651,10 @@ export const executeSQLSchema = z.object({
 });
 
 export const pickSQLiteFileSchema = z.object({
+  currentPath: z.string().optional().default(""),
+});
+
+export const pickPrivateKeyFileSchema = z.object({
   currentPath: z.string().optional().default(""),
 });
 
@@ -715,6 +730,7 @@ export const appEventEnvelopeSchema = z.object({
     APP_EVENTS.connectionEstablished,
     APP_EVENTS.connectionDisconnected,
     APP_EVENTS.appSettingsRequested,
+    APP_EVENTS.appLicenseStateChanged,
     APP_EVENTS.agentRunEvent,
     APP_EVENTS.agentRunStatus,
     APP_EVENTS.agentSQLApprovalRequested,

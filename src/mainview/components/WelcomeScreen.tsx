@@ -1,5 +1,9 @@
 import { APP_DISPLAY_NAME } from "@shared/app-identity";
-import type { ConnectionProfile, ConnectorManifest } from "@shared/contracts";
+import {
+  type ConnectionProfile,
+  type ConnectorManifest,
+  hasProAccess,
+} from "@shared/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { formatDistanceToNow } from "date-fns";
 import { Loader, PlusCircleIcon, SettingsIcon } from "lucide-react";
@@ -40,10 +44,11 @@ const WelcomeScreen = () => {
     name: string;
     profile: ConnectionProfile;
   } | null>(null);
+  const proAccess = hasProAccess(licenseState);
 
   const hasConnections = Object.keys(savedConnections).length > 0;
   const communityConnectionLimitReached =
-    licenseState.tier !== "pro" && Object.keys(savedConnections).length >= 2;
+    !proAccess && Object.keys(savedConnections).length >= 2;
 
   const manifestByKind = useMemo(() => {
     const map = new Map<string, ConnectorManifest>();

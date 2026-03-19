@@ -3,6 +3,7 @@ import {
   connectionProfileSchema,
   createEmptyDesktopLicenseState,
   getSQLFormatterLanguage,
+  hasProAccess,
   isConnectorKind,
   toDesktopLicenseState,
 } from "./contracts";
@@ -51,7 +52,17 @@ describe("desktop license state helpers", () => {
       updatesUntil: null,
       lastValidatedAt: null,
       currentVersionAllowed: null,
+      devUnlockedPro: false,
     });
+  });
+
+  it("treats the dev override as pro access", () => {
+    expect(
+      hasProAccess({
+        tier: "community",
+        devUnlockedPro: true,
+      }),
+    ).toBe(true);
   });
 
   it("marks an active and entitled saved license as pro", () => {

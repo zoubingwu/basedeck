@@ -1,10 +1,11 @@
-import type {
-  ConnectionProfile,
-  ConnectorFormField,
-  ConnectorKind,
-  ConnectorManifest,
+import {
+  type ConnectionProfile,
+  type ConnectorFormField,
+  type ConnectorKind,
+  type ConnectorManifest,
+  hasProAccess,
+  isConnectorKind,
 } from "@shared/contracts";
-import { isConnectorKind } from "@shared/contracts";
 import { readBooleanOption, readStringOption } from "@shared/options";
 import { Loader } from "lucide-react";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
@@ -55,7 +56,24 @@ const falseyTLSValues = new Set([
 ]);
 
 const KEYCHAIN_SECRET_HINT =
-  "Stored in Keychain. Leave empty to keep unchanged, enter a new value to replace, or click clear and save to delete.";
+  "Stored in Keychain.";
+const COMPACT_FIELD_KEYS = new Set([
+  "host",
+  "port",
+  "user",
+  "password",
+  "dbName",
+  "useTLS",
+  "projectId",
+  "location",
+  "accountId",
+  "databaseId",
+  "sshHost",
+  "sshPort",
+  "sshUser",
+  "sshPassword",
+  "sshPassphrase",
+]);
 
 function createDefaultOptions(
   manifest: ConnectorManifest | undefined,
@@ -170,6 +188,24 @@ function shouldRenderField(
   profile: ConnectionProfile,
   field: ConnectorFormField,
 ): boolean {
+  const sshEnabled = readBooleanOption(profile.options, "sshEnabled", false);
+
+  if (field.key.startsWith("ssh")) {
+    if (field.key === "sshEnabled") {
+      return true;
+    }
+
+    if (!sshEnabled) {
+      return false;
+    }
+
+    if (field.key === "sshPrivateKeyPath" || field.key === "sshPassphrase") {
+      return readBooleanOption(profile.options, "sshUseKey", false);
+    }
+
+    return true;
+  }
+
   if (field.key === "serviceAccountJson") {
     return (
       readStringOption(
@@ -195,6 +231,56 @@ function shouldRenderField(
 
 function isSecretField(field: ConnectorFormField): boolean {
   return field.type === "password" || field.secret === true;
+}
+
+function isSSHField(field: ConnectorFormField): boolean {
+  return field.key.startsWith("ssh");
+}
+
+function isCompactField(field: ConnectorFormField): boolean {
+  return COMPACT_FIELD_KEYS.has(field.key);
+}
+
+function getFieldSpanClass(
+  field: ConnectorFormField,
+  expandSingleField = false,
+): string {
+  if (expandSingleField || !isCompactField(field)) {
+    return "sm:col-span-2";
+  }
+
+  return "sm:col-span-1";
+}
+
+function buildFieldRows(fields: ConnectorFormField[]): ConnectorFormField[][] {
+  const rows: ConnectorFormField[][] = [];
+  let pendingCompactField: ConnectorFormField | null = null;
+
+  for (const field of fields) {
+    if (!isCompactField(field)) {
+      if (pendingCompactField) {
+        rows.push([pendingCompactField]);
+        pendingCompactField = null;
+      }
+
+      rows.push([field]);
+      continue;
+    }
+
+    if (pendingCompactField) {
+      rows.push([pendingCompactField, field]);
+      pendingCompactField = null;
+      continue;
+    }
+
+    pendingCompactField = field;
+  }
+
+  if (pendingCompactField) {
+    rows.push([pendingCompactField]);
+  }
+
+  return rows;
 }
 
 export function ConnectionFormDialog({
@@ -226,6 +312,7 @@ export function ConnectionFormDialog({
   const [isTesting, setIsTesting] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const testInFlightRef = useRef(false);
+  const proAccess = hasProAccess(licenseState);
 
   useEffect(() => {
     if (!isOpen) {
@@ -252,9 +339,7 @@ export function ConnectionFormDialog({
     [connectorManifests, formState.kind],
   );
   const communityConnectionLimitReached =
-    licenseState.tier !== "pro" &&
-    !isEditing &&
-    Object.keys(savedConnections).length >= 2;
+    !proAccess && !isEditing && Object.keys(savedConnections).length >= 2;
 
   const handleKindChange = (kind: string) => {
     if (!isConnectorKind(kind)) {
@@ -331,6 +416,28 @@ export function ConnectionFormDialog({
             : error instanceof Error
               ? error.message
               : "Unable to open file picker.",
+      });
+    }
+  };
+
+  const handlePickPrivateKeyFile = async () => {
+    try {
+      const selectedPath = await api.window.pickPrivateKeyFile({
+        currentPath: readStringOption(formState.options, "sshPrivateKeyPath"),
+      });
+      if (!selectedPath) {
+        return;
+      }
+
+      updateOption("sshPrivateKeyPath", selectedPath);
+    } catch (error: unknown) {
+      toast.error("Choose Private Key Failed", {
+        description:
+          typeof error === "string"
+            ? error
+            : error instanceof Error
+              ? error.message
+              : "Unable to open private key picker.",
       });
     }
   };
@@ -447,7 +554,10 @@ export function ConnectionFormDialog({
     }
   };
 
-  const renderField = (field: ConnectorFormField) => {
+  const renderField = (
+    field: ConnectorFormField,
+    expandSingleField = false,
+  ) => {
     const sensitive = isSecretField(field);
     const helperText = sensitive ? KEYCHAIN_SECRET_HINT : field.description;
     const willDeleteOnSave = formState.options[field.key] === null;
@@ -456,34 +566,61 @@ export function ConnectionFormDialog({
       return null;
     }
 
+    if (field.key === "sshEnabled") {
+      const enabled = readBooleanOption(formState.options, field.key, false);
+      return (
+        <div
+          key={field.key}
+          data-testid="connection-form-ssh-toggle"
+          data-field-key={field.key}
+          className="sm:col-span-2 pt-2"
+        >
+          <div className="flex items-center gap-3">
+            <Button
+              type="button"
+              variant={enabled ? "default" : "outline"}
+              onClick={() => updateOption(field.key, !enabled)}
+              data-testid="connection-form-ssh-toggle-button"
+            >
+              Over SSH
+            </Button>
+          </div>
+        </div>
+      );
+    }
+
     if (field.type === "boolean") {
+      const enabled = readBooleanOption(
+        formState.options,
+        field.key,
+        Boolean(field.defaultValue),
+      );
+
       return (
         <div
           key={field.key}
           data-testid="connection-form-field"
           data-field-key={field.key}
-          className="grid grid-cols-4 items-center gap-4"
+          className={`${getFieldSpanClass(field, expandSingleField)} space-y-2`}
         >
-          <Label className="text-right">{field.label}</Label>
-          <div className="col-span-3 flex items-center gap-2">
+          <Label aria-hidden="true" className="pointer-events-none opacity-0">
+            {field.label}
+          </Label>
+          <Label htmlFor={field.key} className="flex h-9 items-center gap-2">
             <Checkbox
+              id={field.key}
               data-testid="connection-form-field-checkbox"
               data-field-key={field.key}
-              checked={readBooleanOption(
-                formState.options,
-                field.key,
-                Boolean(field.defaultValue),
-              )}
+              checked={enabled}
               onCheckedChange={(checked) =>
                 updateOption(field.key, checked === true)
               }
             />
-            {field.description && (
-              <span className="text-sm text-muted-foreground">
-                {field.description}
-              </span>
-            )}
-          </div>
+            {field.label}
+          </Label>
+          {field.description && (
+            <p className="text-xs text-muted-foreground">{field.description}</p>
+          )}
         </div>
       );
     }
@@ -494,18 +631,16 @@ export function ConnectionFormDialog({
           key={field.key}
           data-testid="connection-form-field"
           data-field-key={field.key}
-          className="grid grid-cols-4 items-center gap-4"
+          className={`${getFieldSpanClass(field, expandSingleField)} space-y-2`}
         >
-          <Label htmlFor={field.key} className="text-right">
-            {field.label}
-          </Label>
+          <Label htmlFor={field.key}>{field.label}</Label>
           <select
             id={field.key}
             data-testid="connection-form-field-select"
             data-field-key={field.key}
             value={readStringOption(formState.options, field.key)}
             onChange={(event) => updateOption(field.key, event.target.value)}
-            className="col-span-3 h-9 rounded-md border border-input bg-background px-3 text-sm"
+            className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
           >
             {(field.options || []).map((option) => (
               <option key={option.value} value={option.value}>
@@ -513,6 +648,9 @@ export function ConnectionFormDialog({
               </option>
             ))}
           </select>
+          {helperText && (
+            <p className="text-xs text-muted-foreground">{helperText}</p>
+          )}
         </div>
       );
     }
@@ -523,12 +661,10 @@ export function ConnectionFormDialog({
           key={field.key}
           data-testid="connection-form-field"
           data-field-key={field.key}
-          className="grid grid-cols-4 items-start gap-4"
+          className="space-y-2 sm:col-span-2"
         >
-          <Label htmlFor={field.key} className="text-right pt-2">
-            {field.label}
-          </Label>
-          <div className="col-span-3 space-y-2">
+          <Label htmlFor={field.key}>{field.label}</Label>
+          <div className="space-y-2">
             <textarea
               id={field.key}
               data-testid="connection-form-field-textarea"
@@ -558,37 +694,53 @@ export function ConnectionFormDialog({
       );
     }
 
-    if (field.type === "file" && field.key === "filePath") {
+    if (field.type === "file") {
+      const isSQLiteFileField = field.key === "filePath";
+      const isPrivateKeyFileField = field.key === "sshPrivateKeyPath";
+      const handlePickFile = isSQLiteFileField
+        ? handlePickSQLiteFile
+        : isPrivateKeyFileField
+          ? handlePickPrivateKeyFile
+          : null;
+
       return (
         <div
           key={field.key}
           data-testid="connection-form-field"
           data-field-key={field.key}
-          className="grid grid-cols-4 items-start gap-4"
+          className="space-y-2 sm:col-span-2"
         >
-          <Label htmlFor={field.key} className="text-right">
-            {field.label}
-          </Label>
-          <div className="col-span-3 flex items-center gap-2">
-            <Input
-              id={field.key}
-              data-testid="connection-form-field-input"
-              data-field-key={field.key}
-              value={readStringOption(formState.options, field.key)}
-              readOnly
-              className="flex-1"
-              autoComplete="off"
-              placeholder={field.placeholder}
-            />
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handlePickSQLiteFile}
-              data-testid="connection-form-file-picker-button"
-              data-field-key={field.key}
-            >
-              Choose File
-            </Button>
+          <Label htmlFor={field.key}>{field.label}</Label>
+          <div className="space-y-2">
+            <div className="flex items-center gap-2">
+              <Input
+                id={field.key}
+                data-testid="connection-form-field-input"
+                data-field-key={field.key}
+                value={readStringOption(formState.options, field.key)}
+                readOnly={isSQLiteFileField}
+                onChange={(event) =>
+                  updateOption(field.key, event.target.value)
+                }
+                className="flex-1"
+                autoComplete="off"
+                placeholder={field.placeholder}
+              />
+              {handlePickFile ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handlePickFile}
+                  data-testid="connection-form-file-picker-button"
+                  data-field-key={field.key}
+                >
+                  {isPrivateKeyFileField ? "Import Key" : "Choose File"}
+                </Button>
+              ) : null}
+            </div>
+            {helperText ? (
+              <p className="text-xs text-muted-foreground">{helperText}</p>
+            ) : null}
           </div>
         </div>
       );
@@ -599,12 +751,10 @@ export function ConnectionFormDialog({
         key={field.key}
         data-testid="connection-form-field"
         data-field-key={field.key}
-        className="grid grid-cols-4 items-center gap-4"
+        className={`${getFieldSpanClass(field, expandSingleField)} space-y-2`}
       >
-        <Label htmlFor={field.key} className="text-right">
-          {field.label}
-        </Label>
-        <div className="col-span-3 space-y-2">
+        <Label htmlFor={field.key}>{field.label}</Label>
+        <div className="space-y-2">
           <Input
             id={field.key}
             data-testid="connection-form-field-input"
@@ -635,11 +785,28 @@ export function ConnectionFormDialog({
     );
   };
 
+  const selectedFields = selectedManifest?.formFields || [];
+  const nonSSHFields = selectedFields.filter((field) => !isSSHField(field));
+  const visibleNonSSHFields = nonSSHFields.filter((field) =>
+    shouldRenderField(formState, field),
+  );
+  const sshToggleField =
+    selectedFields.find((field) => field.key === "sshEnabled") || null;
+  const sshFields = selectedFields.filter(
+    (field) => isSSHField(field) && field.key !== "sshEnabled",
+  );
+  const visibleSSHFields = sshFields.filter((field) =>
+    shouldRenderField(formState, field),
+  );
+  const nonSSHFieldRows = buildFieldRows(visibleNonSSHFields);
+  const sshFieldRows = buildFieldRows(visibleSSHFields);
+  const sshEnabled = readBooleanOption(formState.options, "sshEnabled", false);
+
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
       <DialogContent
         data-testid="connection-form-dialog"
-        className="sm:max-w-[560px]"
+        className="max-h-[90vh] overflow-hidden sm:max-w-[760px]"
       >
         <DialogHeader>
           <DialogTitle>
@@ -653,44 +820,67 @@ export function ConnectionFormDialog({
         </DialogHeader>
 
         <form data-testid="connection-form" onSubmit={handleSave}>
-          <div data-testid="connection-form-fields" className="grid gap-4 py-4">
-            <div className="grid grid-cols-4 items-center gap-4">
-              <Label htmlFor="connectionName" className="text-right">
-                Name
-              </Label>
-              <Input
-                id="connectionName"
-                data-testid="connection-form-name-input"
-                value={connectionName}
-                onChange={(event) => setConnectionName(event.target.value)}
-                className="col-span-3"
-                placeholder="e.g., Prod PG, Local SQLite"
-                autoComplete="off"
-              />
+          <div
+            data-testid="connection-form-fields"
+            className="max-h-[62vh] space-y-4 overflow-y-auto py-4 pr-1"
+          >
+            <div className="grid items-end gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="connectionName">Name</Label>
+                <Input
+                  id="connectionName"
+                  data-testid="connection-form-name-input"
+                  value={connectionName}
+                  onChange={(event) => setConnectionName(event.target.value)}
+                  placeholder="e.g., Prod PG, Local SQLite"
+                  autoComplete="off"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="connectionKind">Type</Label>
+                <select
+                  id="connectionKind"
+                  data-testid="connection-form-kind-select"
+                  value={formState.kind}
+                  onChange={(event) => handleKindChange(event.target.value)}
+                  className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                >
+                  {connectorManifests.map((manifest) => (
+                    <option key={manifest.kind} value={manifest.kind}>
+                      {manifest.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
 
-            <div className="grid grid-cols-4 items-center gap-4">
-              <Label htmlFor="connectionKind" className="text-right">
-                Type
-              </Label>
-              <select
-                id="connectionKind"
-                data-testid="connection-form-kind-select"
-                value={formState.kind}
-                onChange={(event) => handleKindChange(event.target.value)}
-                className="col-span-3 h-9 rounded-md border border-input bg-background px-3 text-sm"
+            {nonSSHFieldRows.map((row, rowIndex) => (
+              <div
+                key={`connection-form-row:${rowIndex}:${row.map((field) => field.key).join(":")}`}
+                className="grid items-start gap-4 sm:grid-cols-2"
               >
-                {connectorManifests.map((manifest) => (
-                  <option key={manifest.kind} value={manifest.kind}>
-                    {manifest.label}
-                  </option>
-                ))}
-              </select>
-            </div>
+                {row.map((field) => renderField(field, row.length === 1))}
+              </div>
+            ))}
 
-            {(selectedManifest?.formFields || []).map((field) =>
-              renderField(field),
-            )}
+            {sshToggleField ? renderField(sshToggleField) : null}
+
+            {sshToggleField ? (
+              <div
+                data-testid="connection-form-ssh-fields"
+                className={sshEnabled ? "space-y-4" : "hidden"}
+              >
+                {sshFieldRows.map((row, rowIndex) => (
+                  <div
+                    key={`connection-form-ssh-row:${rowIndex}:${row.map((field) => field.key).join(":")}`}
+                    className="grid items-start gap-4 sm:grid-cols-2"
+                  >
+                    {row.map((field) => renderField(field, row.length === 1))}
+                  </div>
+                ))}
+              </div>
+            ) : null}
 
             {communityConnectionLimitReached ? (
               <div

@@ -1,4 +1,4 @@
-import type { AgentProvider } from "@shared/contracts";
+import { type AgentProvider, hasProAccess } from "@shared/contracts";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   CheckIcon,
@@ -273,6 +273,7 @@ export const AIPanel = ({
   const openUpgradePrompt = useAppShellStore(
     (state) => state.openUpgradePrompt,
   );
+  const proAccess = hasProAccess(licenseState);
   const messages = useWorkspaceStore((state) => state.agentSession.messages);
   const tabs = useWorkspaceStore((state) => state.tabs);
   const toolCallsById = useWorkspaceStore(
@@ -344,7 +345,7 @@ export const AIPanel = ({
   const handleOpenSQLSnapshot = (toolCallId: string) => {
     const tabId = makeSQLSnapshotTabId(toolCallId);
     const alreadyOpen = tabs.some((tab) => tab.id === tabId);
-    if (!alreadyOpen && licenseState.tier !== "pro" && tabs.length >= 2) {
+    if (!alreadyOpen && !proAccess && tabs.length >= 2) {
       openUpgradePrompt("tabs");
       return;
     }
@@ -443,8 +444,8 @@ export const AIPanel = ({
     [
       appendChatMessage,
       handleOpenSQLSnapshot,
-      licenseState.tier,
       messages,
+      proAccess,
       resolvingApprovalId,
       tabs,
       toolCallsById,

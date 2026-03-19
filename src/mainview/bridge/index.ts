@@ -81,6 +81,22 @@ function toFriendlyErrorByCode(code: string): string | null {
       return "Connection was not found. Please reconnect or select a valid saved connection.";
     case APP_ERROR_CODES.METADATA_NOT_FOUND_IN_MEMORY:
       return "Metadata is not loaded yet. Please refresh metadata and try again.";
+    case APP_ERROR_CODES.SSH_AUTH_FAILED:
+      return "SSH authentication failed. Check the SSH user, password, or key settings.";
+    case APP_ERROR_CODES.SSH_BASTION_UNREACHABLE:
+      return "Cannot reach the SSH server. Check the SSH host, port, and network.";
+    case APP_ERROR_CODES.SSH_CONFIG_INVALID:
+      return "SSH configuration is invalid. Check the Over SSH settings or ~/.ssh/config.";
+    case APP_ERROR_CODES.SSH_HOST_KEY_VERIFICATION_FAILED:
+      return "SSH host key verification failed. Check ~/.ssh/known_hosts or the selected SSH host alias.";
+    case APP_ERROR_CODES.SSH_PRIVATE_KEY_INVALID:
+      return "The SSH private key is invalid or the passphrase is incorrect.";
+    case APP_ERROR_CODES.SSH_TUNNEL_CLOSED:
+      return "The SSH tunnel closed unexpectedly. Reconnect and try again.";
+    case APP_ERROR_CODES.SSH_TUNNEL_FAILED:
+      return "Could not establish the SSH tunnel.";
+    case APP_ERROR_CODES.PICK_PRIVATE_KEY_FILE_FAILED:
+      return "Unable to choose the private key file.";
     default:
       return null;
   }
@@ -93,6 +109,10 @@ function toFriendlyErrorMessage(rawMessage: string, method?: string): string {
   if (isTimeoutError(lower)) {
     if (method === "pickSQLiteFile") {
       return "File picker timed out. Please try again.";
+    }
+
+    if (method === "pickPrivateKeyFile") {
+      return "Private key picker timed out. Please try again.";
     }
 
     if (method && CONNECTION_METHODS.has(method)) {
@@ -356,6 +376,10 @@ export const api = {
       callRPC("clipboardGetText", () => getRPC().request.clipboardGetText({})),
     pickSQLiteFile: (input: { currentPath?: string }) =>
       callRPC("pickSQLiteFile", () => getRPC().request.pickSQLiteFile(input)),
+    pickPrivateKeyFile: (input: { currentPath?: string }) =>
+      callRPC("pickPrivateKeyFile", () =>
+        getRPC().request.pickPrivateKeyFile(input),
+      ),
     openExternalUrl: (input: { url: string }) =>
       callRPC("openExternalUrl", () => getRPC().request.openExternalUrl(input)),
   },

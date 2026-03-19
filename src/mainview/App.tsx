@@ -1,7 +1,7 @@
 import { APP_DISPLAY_NAME } from "@shared/app-identity";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { api, onEvent } from "@/bridge";
+import { APP_EVENTS, api, onEvent } from "@/bridge";
 import MainDataView from "@/components/MainDataView";
 import TitleBar from "@/components/TitleBar";
 import UpgradePromptDialog from "@/components/UpgradePromptDialog";
@@ -27,11 +27,19 @@ function App() {
       resetToWelcome();
       resetRuntime();
     });
+    const cleanupLicenseChanged = onEvent(
+      APP_EVENTS.appLicenseStateChanged,
+      (licenseState) => {
+        queryClient.setQueryData(queryKeys.license.state(), licenseState);
+        setLicenseState(licenseState);
+      },
+    );
 
     return () => {
       cleanupDisconnected();
+      cleanupLicenseChanged();
     };
-  }, [resetRuntime, resetToWelcome]);
+  }, [queryClient, resetRuntime, resetToWelcome, setLicenseState]);
 
   useEffect(() => {
     if (!localLicenseState) {

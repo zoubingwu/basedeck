@@ -1,4 +1,4 @@
-import type { DataEntityRef } from "@shared/contracts";
+import { type DataEntityRef, hasProAccess } from "@shared/contracts";
 import { useMemoizedFn } from "ahooks";
 import { Allotment as ReactSplitView } from "allotment";
 import { api } from "@/bridge";
@@ -43,6 +43,7 @@ const MainDataView = () => {
   const openUpgradePrompt = useAppShellStore(
     (state) => state.openUpgradePrompt,
   );
+  const proAccess = hasProAccess(licenseState);
   const activeTab = useActiveWorkspaceTab();
   const activeEntityTab = useActiveEntityTab();
   const tabs = useWorkspaceStore((state) => state.tabs);
@@ -128,7 +129,7 @@ const MainDataView = () => {
     (entity: DataEntityRef, nodeId: string) => {
       const tabId = makeEntityTabId(entity);
       const alreadyOpen = tabs.some((tab) => tab.id === tabId);
-      if (!alreadyOpen && licenseState.tier !== "pro" && tabs.length >= 2) {
+      if (!alreadyOpen && !proAccess && tabs.length >= 2) {
         openUpgradePrompt("tabs");
         return;
       }

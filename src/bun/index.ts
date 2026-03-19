@@ -12,7 +12,9 @@ import { events } from "./events";
 import {
   configService,
   createBunRPC,
+  devFlagsService,
   disconnectCurrentSession,
+  toEffectiveLicenseState,
   updaterService,
 } from "./rpc";
 import { logger } from "./services/logger-service";
@@ -30,6 +32,7 @@ const MIN_WINDOW_HEIGHT = 560;
 const APP_MENU_ACTIONS = {
   openSettings: "app-menu:open-settings",
   checkForUpdates: "app-menu:check-for-updates",
+  toggleDevProLimits: "app-menu:toggle-dev-pro-limits",
   openDevTools: "app-menu:open-devtools",
 } as const;
 
@@ -39,6 +42,7 @@ let mainWindow: BrowserWindow<any> | null = null;
 let appMenuListenerAttached = false;
 let beforeQuitListenerAttached = false;
 let updateCheckInProgress = false;
+let showDevelopMenu = false;
 
 process.title = APP_DISPLAY_NAME;
 
@@ -75,6 +79,7 @@ function parseAppMenuAction(payload: unknown): AppMenuAction | null {
   if (
     action === APP_MENU_ACTIONS.openSettings ||
     action === APP_MENU_ACTIONS.checkForUpdates ||
+    action === APP_MENU_ACTIONS.toggleDevProLimits ||
     action === APP_MENU_ACTIONS.openDevTools
   ) {
     return action;
@@ -241,6 +246,16 @@ function handleOpenDevToolsMenuAction(): void {
   mainWindow.webview.openDevTools();
 }
 
+async function handleToggleDevProLimitsMenuAction(): Promise<void> {
+  const enabled = devFlagsService.toggleProLimits();
+  installApplicationMenu(showDevelopMenu);
+  logger.info(`dev pro limit override ${enabled ? "enabled" : "disabled"}`);
+  await events.emit(
+    APP_EVENTS.appLicenseStateChanged,
+    toEffectiveLicenseState(),
+  );
+}
+
 async function handleAppMenuAction(action: AppMenuAction): Promise<void> {
   switch (action) {
     case APP_MENU_ACTIONS.openSettings: {
@@ -251,6 +266,10 @@ async function handleAppMenuAction(action: AppMenuAction): Promise<void> {
       await handleCheckForUpdatesMenuAction();
       return;
     }
+    case APP_MENU_ACTIONS.toggleDevProLimits: {
+      await handleToggleDevProLimitsMenuAction();
+      return;
+    }
     case APP_MENU_ACTIONS.openDevTools: {
       handleOpenDevToolsMenuAction();
       return;
@@ -259,6 +278,7 @@ async function handleAppMenuAction(action: AppMenuAction): Promise<void> {
 }
 
 function installApplicationMenu(showDevTools: boolean) {
+  showDevelopMenu = showDevTools;
   const menu: ApplicationMenuItemConfig[] = [
     {
       submenu: [
@@ -304,8 +324,15 @@ function installApplicationMenu(showDevTools: boolean) {
 
   if (showDevTools) {
     menu.push({
-      label: "View",
+      label: "Develop",
       submenu: [
+        {
+          label: devFlagsService.isProLimitsUnlocked()
+            ? "Disable Pro Limit Override"
+            : "Enable Pro Limit Override",
+          action: APP_MENU_ACTIONS.toggleDevProLimits,
+        },
+        { type: "separator" },
         {
           label: "Open DevTools",
           action: APP_MENU_ACTIONS.openDevTools,
@@ -440,6 +467,18 @@ async function createMainWindow(): Promise<void> {
       });
       return picked[0] || "";
     },
+    pickPrivateKeyFile: async (currentPath: string) => {
+      const startingFolder = currentPath.trim()
+        ? dirname(currentPath.trim())
+        : "~/.ssh";
+      const picked = await Utils.openFileDialog({
+        startingFolder,
+        canChooseFiles: true,
+        canChooseDirectory: false,
+        allowsMultipleSelection: false,
+      });
+      return picked[0] || "";
+    },
   });
 
   mainWindow = new BrowserWindow({
@@ -477,4 +516,5 @@ await createMainWindow();
 
 Electrobun.events.on("before-quit", () => {
   persistMainWindowSettings();
+  void disconnectCurrentSession();
 });

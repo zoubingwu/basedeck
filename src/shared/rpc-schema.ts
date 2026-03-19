@@ -196,6 +196,10 @@ type BunRequests = {
     params: { currentPath?: string };
     response: string;
   };
+  pickPrivateKeyFile: {
+    params: { currentPath?: string };
+    response: string;
+  };
   openExternalUrl: {
     params: { url: string };
     response: boolean;

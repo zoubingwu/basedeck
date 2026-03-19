@@ -327,4 +327,36 @@ describe("connection credential service", () => {
 
     expect(connectionId).toBeTruthy();
   });
+
+  it("allows more than two saved connections when the dev override is enabled", async () => {
+    const configService = new MemoryConfigService({
+      "conn-1": {
+        name: "one",
+        kind: "mysql",
+        options: {},
+      },
+      "conn-2": {
+        name: "two",
+        kind: "mysql",
+        options: {},
+      },
+    });
+    const connectorService = new StubConnectorGatewayService();
+    const service = new ConnectionCredentialService(
+      configService as never,
+      connectorService as never,
+      {
+        platform: "linux",
+        isProLimitsUnlocked: () => true,
+      },
+    );
+
+    const connectionId = await service.saveConnection({
+      name: "three",
+      kind: "mysql",
+      options: {},
+    });
+
+    expect(connectionId).toBeTruthy();
+  });
 });
