@@ -55,8 +55,7 @@ const falseyTLSValues = new Set([
   "none",
 ]);
 
-const KEYCHAIN_SECRET_HINT =
-  "Stored in Keychain.";
+const KEYCHAIN_SECRET_HINT = "Stored in Keychain.";
 const COMPACT_FIELD_KEYS = new Set([
   "host",
   "port",
