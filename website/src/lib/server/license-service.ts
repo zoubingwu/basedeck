@@ -33,8 +33,7 @@ import {
   findReleaseByVersion,
   getReleaseSnapshot,
   normalizeVersion,
-  resolveReleaseAsset,
-  type ReleaseAssetKind,
+  resolveUpdateManifestAsset,
 } from "./releases";
 import {
   HttpError,
@@ -591,17 +590,8 @@ export async function checkForUpdates(
     licenseLookup.license.updates_until,
   );
 
-  const latestAllowedInstaller = latestAllowed
-    ? resolveReleaseAsset(latestAllowed, {
-        assetKind: "installer",
-        channel: input.channel,
-        platform: input.platform,
-        arch: input.arch,
-      })
-    : null;
   const latestAllowedManifest = latestAllowed
-    ? resolveReleaseAsset(latestAllowed, {
-        assetKind: "update-manifest",
+    ? resolveUpdateManifestAsset(latestAllowed, {
         channel: input.channel,
         platform: input.platform,
         arch: input.arch,
@@ -609,85 +599,13 @@ export async function checkForUpdates(
     : null;
 
   return {
-    valid: true,
-    canRun: true,
-    currentVersion: normalizeVersion(input.currentVersion),
     currentVersionAllowed: isReleaseAllowed(
       currentRelease,
       licenseLookup.license.updates_until,
     ),
-    currentReleaseDate: currentRelease?.publishedAt ?? null,
     updatesUntil: licenseLookup.license.updates_until,
-    latestAllowedVersion: latestAllowed?.version ?? null,
-    latestAllowedReleaseDate: latestAllowed?.publishedAt ?? null,
-    latestAllowedInstallerUrl: latestAllowedInstaller?.downloadUrl ?? null,
-    latestAllowedManifestUrl: latestAllowedManifest?.downloadUrl ?? null,
-    latestOverallVersion: latestOverall?.version ?? null,
-    latestOverallReleaseDate: latestOverall?.publishedAt ?? null,
-    license: summarizeLicense(licenseLookup.license),
-  };
-}
-
-export async function authorizeDownload(
-  context: APIContext,
-  input: {
-    version: string;
-    assetKind: ReleaseAssetKind;
-    licenseKey: string;
-    instanceId: string | null;
-    email: string | null;
-    platform: string;
-    arch: string;
-    channel: string;
-  },
-): Promise<unknown> {
-  const db = getBillingDb(context);
-  const licenseLookup = await getRequiredLicense(context, {
-    licenseKey: input.licenseKey,
-    instanceId: input.instanceId ?? undefined,
-  });
-
-  compareEmails(licenseLookup.license.customer_email, input.email);
-
-  if (licenseLookup.license.local_status !== "active") {
-    throw new HttpError(
-      403,
-      "license_blocked",
-      `License is ${licenseLookup.license.local_status}.`,
-    );
-  }
-
-  const release = await findReleaseByVersion(db, input.version);
-  if (!release) {
-    throw new HttpError(404, "release_not_found", "Release version was not found.");
-  }
-
-  if (!isReleaseAllowed(release, licenseLookup.license.updates_until)) {
-    throw new HttpError(
-      403,
-      "release_not_entitled",
-      "This license is not entitled to download that release.",
-    );
-  }
-
-  const asset = resolveReleaseAsset(release, {
-    assetKind: input.assetKind,
-    channel: input.channel,
-    platform: input.platform,
-    arch: input.arch,
-  });
-
-  if (!asset) {
-    throw new HttpError(404, "asset_not_found", "No matching release asset was found.");
-  }
-
-  return {
-    authorized: true,
-    version: release.version,
-    releaseDate: release.publishedAt,
-    assetKind: asset.assetKind,
-    assetName: asset.name,
-    downloadUrl: asset.downloadUrl,
-    updatesUntil: licenseLookup.license.updates_until,
+    latestVersion: latestAllowed?.version ?? null,
+    latestManifestUrl: latestAllowedManifest?.downloadUrl ?? null,
+    latestPublicVersion: latestOverall?.version ?? null,
   };
 }

@@ -20,7 +20,6 @@ type DesktopLicenseServiceOptions = {
   platform?: NodeJS.Platform;
   arch?: string;
   hostnameProvider?: () => string;
-  openExternal?: (url: string) => boolean;
   websiteUrl?: string;
 };
 
@@ -42,20 +41,11 @@ type LicenseValidateResponse = {
 };
 
 type UpdateCheckResponse = {
-  currentVersion?: string;
   currentVersionAllowed?: boolean | null;
   updatesUntil?: string | null;
-  latestAllowedVersion?: string | null;
-  latestAllowedReleaseDate?: string | null;
-  latestAllowedInstallerUrl?: string | null;
-  latestOverallVersion?: string | null;
-  latestOverallReleaseDate?: string | null;
-};
-
-type DownloadAuthorizeResponse = {
-  version?: string;
-  downloadUrl?: string | null;
-  updatesUntil?: string | null;
+  latestVersion?: string | null;
+  latestManifestUrl?: string | null;
+  latestPublicVersion?: string | null;
 };
 
 function normalizePlatform(
@@ -87,6 +77,14 @@ function normalizeVersion(version: string | null | undefined): string {
 function toErrorMessage(error: unknown): string {
   if (error instanceof Error) {
     return error.message;
+  }
+  if (
+    error &&
+    typeof error === "object" &&
+    "message" in error &&
+    typeof (error as { message?: unknown }).message === "string"
+  ) {
+    return (error as { message: string }).message;
   }
   return String(error ?? "unknown error");
 }
@@ -153,7 +151,6 @@ export class DesktopLicenseService {
   private readonly platform: "macos" | "windows" | "linux";
   private readonly arch: string;
   private readonly hostnameProvider: () => string;
-  private readonly openExternal: (url: string) => boolean;
   private readonly websiteUrl: string;
 
   constructor(
@@ -164,7 +161,6 @@ export class DesktopLicenseService {
     this.platform = normalizePlatform(options.platform ?? process.platform);
     this.arch = normalizeArch(options.arch ?? process.arch);
     this.hostnameProvider = options.hostnameProvider ?? hostname;
-    this.openExternal = options.openExternal ?? (() => false);
     this.websiteUrl = (options.websiteUrl ?? DEFAULT_WEBSITE_URL).replace(
       /\/+$/,
       "",
@@ -288,59 +284,10 @@ export class DesktopLicenseService {
       return {
         ...payload,
         updateAvailable:
-          Boolean(payload.latestAllowedVersion) &&
-          normalizeVersion(payload.latestAllowedVersion) !==
+          Boolean(payload.latestVersion) &&
+          normalizeVersion(payload.latestVersion) !==
             normalizeVersion(input.currentVersion),
       };
-    } catch (error) {
-      this.persistFailureState(current, error);
-      throw error;
-    }
-  }
-
-  async openAuthorizedInstallerDownload(input: {
-    version: string;
-    channel: string;
-  }): Promise<void> {
-    const current = this.configService.getLicenseSettings();
-    const saved = assertSavedLicense(current);
-
-    try {
-      const payload = (await this.requestJson(
-        `/api/releases/${encodeURIComponent(input.version)}/authorize-download`,
-        {
-          email: saved.email,
-          licenseKey: saved.licenseKey,
-          instanceId: current.instanceId?.trim() || null,
-          assetKind: "installer",
-          platform: this.platform,
-          arch: this.arch,
-          channel: input.channel.trim() || "stable",
-        },
-      )) as DownloadAuthorizeResponse;
-
-      const downloadUrl = payload.downloadUrl?.trim() || "";
-      if (!downloadUrl) {
-        throw createAppError(
-          APP_ERROR_CODES.LICENSE_DOWNLOAD_URL_MISSING,
-          "No installer URL was returned for this release.",
-        );
-      }
-
-      this.configService.saveLicenseSettings({
-        ...current,
-        email: saved.email,
-        licenseKey: saved.licenseKey,
-        updatesUntil: payload.updatesUntil ?? current.updatesUntil,
-        lastValidatedAt: new Date().toISOString(),
-      });
-
-      if (!this.openExternal(downloadUrl)) {
-        throw createAppError(
-          APP_ERROR_CODES.LICENSE_DOWNLOAD_OPEN_FAILED,
-          "Could not open the download URL.",
-        );
-      }
     } catch (error) {
       this.persistFailureState(current, error);
       throw error;

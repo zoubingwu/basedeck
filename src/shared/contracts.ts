@@ -486,9 +486,8 @@ export interface AppUpdateInfo {
   updateAvailable: boolean;
   updateReady: boolean;
   error: string;
-  updateMode?: "auto" | "manual";
   entitlementLimited?: boolean;
-  latestOverallVersion?: string | null;
+  latestPublicVersion?: string | null;
   updatesUntil?: string | null;
 }
 

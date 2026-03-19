@@ -17,7 +17,14 @@ import { useExplorerState } from "@/hooks/use-explorer-state";
 import { useUpdaterState } from "@/hooks/use-updater-state";
 import { buildExplorerMarkdownContext } from "@/lib/agent-ui-context";
 import "allotment/dist/style.css";
-import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useAppShellStore } from "@/stores/app-shell-store";
 import {
   DEFAULT_DB_TREE_WIDTH,
@@ -50,7 +57,6 @@ const MainDataView = () => {
   const toolCallsById = useWorkspaceStore(
     (state) => state.agentSession.toolCallsById,
   );
-  const activityLog = useWorkspaceStore((state) => state.activityLog);
   const lastSelectedEntity = useWorkspaceStore(
     (state) => state.lastSelectedEntity,
   );
@@ -61,9 +67,6 @@ const MainDataView = () => {
   const aiPanelWidth = useWorkspaceStore((state) => state.aiPanelWidth);
   const showAIPanel = useWorkspaceStore((state) => state.showAIPanel);
   const updateStatus = useWorkspaceStore((state) => state.updateStatus);
-  const appendActivityLog = useWorkspaceStore(
-    (state) => state.appendActivityLog,
-  );
   const openEntityTab = useWorkspaceStore((state) => state.openEntityTab);
   const activateTab = useWorkspaceStore((state) => state.activateTab);
   const closeTab = useWorkspaceStore((state) => state.closeTab);
@@ -73,11 +76,11 @@ const MainDataView = () => {
   const setDbTreeWidth = useWorkspaceStore((state) => state.setDbTreeWidth);
   const setAiPanelWidth = useWorkspaceStore((state) => state.setAiPanelWidth);
   const toggleAIPanel = useWorkspaceStore((state) => state.toggleAIPanel);
+  const setTitleBarBusy = useWorkspaceStore((state) => state.setTitleBarBusy);
   const setUpdateStatus = useWorkspaceStore((state) => state.setUpdateStatus);
 
   const { expandNode, isLoadingRootNodes, loadError, rootTreeNodes } =
     useExplorerState({
-      appendActivityLog,
       connectionId: connectionProfile?.id,
       connectionKind: connectionProfile?.kind,
     });
@@ -96,12 +99,7 @@ const MainDataView = () => {
     showUpdateInstalling,
     showUpdateReady,
     statusBarMessage,
-  } = useUpdaterState({
-    activityLog,
-    appendActivityLog,
-    setUpdateStatus,
-    updateStatus,
-  });
+  } = useUpdaterState({ setUpdateStatus, updateStatus });
   const {
     entityDataError,
     isRefreshingCurrentPage,
@@ -110,7 +108,6 @@ const MainDataView = () => {
     tableViewState,
     totalRowCount,
   } = useEntityTableState({
-    appendActivityLog,
     connectionId: connectionProfile?.id,
     isInitializing: isLoadingRootNodes,
     pageIndex: activeEntityTab?.pageIndex ?? 0,
@@ -173,6 +170,23 @@ const MainDataView = () => {
       observer.disconnect();
     };
   }, []);
+
+  useEffect(() => {
+    setTitleBarBusy(
+      isLoadingRootNodes ||
+        tableViewState === "loading" ||
+        isRefreshingCurrentPage,
+    );
+
+    return () => {
+      setTitleBarBusy(false);
+    };
+  }, [
+    isLoadingRootNodes,
+    isRefreshingCurrentPage,
+    setTitleBarBusy,
+    tableViewState,
+  ]);
 
   return (
     <div
@@ -308,7 +322,6 @@ const MainDataView = () => {
         hasUpdatePriority={hasUpdatePriority}
         showUpdateReady={showUpdateReady}
         statusBarMessage={statusBarMessage}
-        activityLog={activityLog}
         tableViewState={activeTab?.kind === "entity" ? tableViewState : "empty"}
         table={activeTab?.kind === "entity" ? table : null}
         totalRowCount={activeTab?.kind === "entity" ? totalRowCount : undefined}

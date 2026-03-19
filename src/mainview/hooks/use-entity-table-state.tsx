@@ -7,7 +7,6 @@ import {
 import { useEntityTableModel } from "./use-entity-table-model";
 
 type UseEntityTableStateInput = {
-  appendActivityLog: (log: string) => void;
   connectionId?: string | null;
   isInitializing: boolean;
   pageIndex: number;
@@ -17,7 +16,6 @@ type UseEntityTableStateInput = {
 };
 
 export function useEntityTableState({
-  appendActivityLog,
   connectionId,
   isInitializing,
   pageIndex,
@@ -40,7 +38,6 @@ export function useEntityTableState({
     tableViewState,
     totalRowCount,
   } = useEntityDataQuery({
-    appendActivityLog,
     connectionId,
     isInitializing,
     pageIndex,

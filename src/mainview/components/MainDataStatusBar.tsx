@@ -19,7 +19,6 @@ type MainDataStatusBarProps = {
   hasUpdatePriority: boolean;
   showUpdateReady: boolean;
   statusBarMessage: string;
-  activityLog: string[];
   tableViewState: "init" | "loading" | "data" | "empty";
   table?: ReactTable<TableRowData> | null;
   totalRowCount: number | undefined;
@@ -38,7 +37,6 @@ function MainDataStatusBar({
   hasUpdatePriority,
   showUpdateReady,
   statusBarMessage,
-  activityLog,
   tableViewState,
   table,
   totalRowCount,
@@ -60,11 +58,7 @@ function MainDataStatusBar({
           {showUpdateInstalling && (
             <Loader className="size-3 animate-spin mr-1" />
           )}
-          {!hasUpdatePriority &&
-            (tableViewState === "loading" || isRefreshingCurrentPage) && (
-              <Loader className="size-3 animate-spin mr-1" />
-            )}
-          {hasUpdatePriority ? (
+          {hasUpdatePriority || statusBarMessage ? (
             <button
               type="button"
               data-testid="main-data-status-bar-message"
@@ -82,37 +76,11 @@ function MainDataStatusBar({
               {statusBarMessage}
             </button>
           ) : (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span
-                  data-testid="main-data-status-bar-message"
-                  className="relative top-[1px] truncate block"
-                  style={{ maxWidth: "100%" }}
-                >
-                  {statusBarMessage}
-                </span>
-              </TooltipTrigger>
-              <TooltipContent>
-                <div
-                  data-testid="main-data-status-bar-activity-log"
-                  className="max-h-60 w-auto max-w-lg overflow-y-auto rounded-md text-xs force-select-text"
-                >
-                  {activityLog.length > 0 ? (
-                    activityLog.map((log, index) => (
-                      <p
-                        key={index}
-                        data-testid="main-data-status-bar-activity-log-entry"
-                        className="whitespace-pre-wrap"
-                      >
-                        {log}
-                      </p>
-                    ))
-                  ) : (
-                    <p>No activity yet.</p>
-                  )}
-                </div>
-              </TooltipContent>
-            </Tooltip>
+            <span
+              data-testid="main-data-status-bar-message"
+              className="relative top-[1px] truncate block"
+              style={{ maxWidth: "100%" }}
+            />
           )}
         </div>
 

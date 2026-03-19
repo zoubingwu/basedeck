@@ -1,11 +1,16 @@
 import { useMemoizedFn } from "ahooks";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, onEvent } from "@/bridge";
 import type { UpdateStatusState } from "@/stores/workspace-store";
 
 const UPDATE_CHECK_INTERVAL_MS = 8 * 60 * 60 * 1000;
-const UPDATE_INSTALLING_MESSAGE = "Installing update...";
+const UPDATE_INSTALLING_MESSAGE = "Updating...";
 const UPDATE_READY_MESSAGE = "Click to restart and update";
+const UPDATE_CHECK_FAILED_MESSAGE = "Update check failed";
+const UPDATE_LIMITED_MESSAGE = "Update not included";
+const UPDATE_DOWNLOAD_FAILED_MESSAGE = "Download failed";
+const UPDATE_APPLY_FAILED_MESSAGE = "Install failed";
+const UPDATE_FAILED_MESSAGE = "Update failed";
 const INSTALLING_UPDATE_STATUSES = new Set([
   "download-starting",
   "checking-local-tar",
@@ -27,29 +32,24 @@ const INSTALLING_UPDATE_STATUSES = new Set([
   "launching-new-version",
 ]);
 
-function toErrorMessage(error: unknown): string {
-  if (error instanceof Error) {
-    return error.message;
-  }
-  return String(error ?? "unknown error");
-}
-
 type UseUpdaterStateInput = {
-  activityLog: string[];
-  appendActivityLog: (log: string) => void;
   setUpdateStatus: (status: UpdateStatusState) => void;
   updateStatus: UpdateStatusState;
 };
 
 export function useUpdaterState({
-  activityLog,
-  appendActivityLog,
   setUpdateStatus,
   updateStatus,
 }: UseUpdaterStateInput) {
   const updateFlowRunningRef = useRef(false);
   const applyUpdateRunningRef = useRef(false);
   const updateCheckTimerRef = useRef<number | null>(null);
+  const [updateMessage, setUpdateMessage] = useState("");
+
+  const setReadyState = useMemoizedFn(() => {
+    setUpdateMessage("");
+    setUpdateStatus("ready");
+  });
 
   const runAutoUpdateCheck = useMemoizedFn(async (silent = false) => {
     if (updateFlowRunningRef.current || updateStatus === "ready") {
@@ -60,59 +60,55 @@ export function useUpdaterState({
 
     try {
       const localInfo = await api.updater.getLocalInfo();
-      if (localInfo.channel === "dev" || !localInfo.baseUrl.trim()) {
+      if (localInfo.channel === "dev") {
         return;
       }
 
       const checkResult = await api.updater.checkForUpdate();
       if (checkResult.updateReady) {
-        setUpdateStatus("ready");
+        setReadyState();
         return;
       }
 
-      if (checkResult.error || !checkResult.updateAvailable) {
-        if (checkResult.updateMode === "manual" && !silent) {
-          if (
-            checkResult.entitlementLimited &&
-            checkResult.latestOverallVersion
-          ) {
-            appendActivityLog(
-              `A newer Pro release (${checkResult.latestOverallVersion}) exists, but this install is already on the newest version allowed for your license.`,
-            );
-          } else if (checkResult.version) {
-            appendActivityLog(
-              `Pro update ${checkResult.version} is available. Use Check for Updates from the app menu to download it.`,
-            );
-          }
+      if (checkResult.error) {
+        setUpdateStatus("idle");
+        if (!silent) {
+          setUpdateMessage(UPDATE_CHECK_FAILED_MESSAGE);
         }
         return;
       }
 
-      if (checkResult.updateMode === "manual") {
-        if (!silent && checkResult.version) {
-          appendActivityLog(
-            `Pro update ${checkResult.version} is available. Use Check for Updates from the app menu to download it.`,
-          );
+      if (!checkResult.updateAvailable) {
+        setUpdateStatus("idle");
+        if (
+          !silent &&
+          checkResult.entitlementLimited &&
+          checkResult.latestPublicVersion
+        ) {
+          setUpdateMessage(UPDATE_LIMITED_MESSAGE);
+        } else if (!silent) {
+          setUpdateMessage("");
         }
         return;
       }
 
+      setUpdateMessage("");
       setUpdateStatus("installing");
       const downloadResult = await api.updater.downloadUpdate();
 
       if (downloadResult.error) {
         setUpdateStatus("idle");
-        appendActivityLog(`Update download failed: ${downloadResult.error}`);
+        setUpdateMessage(UPDATE_DOWNLOAD_FAILED_MESSAGE);
         return;
       }
 
       if (downloadResult.updateReady) {
-        setUpdateStatus("ready");
+        setReadyState();
       }
     } catch (error) {
       setUpdateStatus("idle");
       if (!silent) {
-        appendActivityLog(`Update check failed: ${toErrorMessage(error)}`);
+        setUpdateMessage(UPDATE_CHECK_FAILED_MESSAGE);
       }
     } finally {
       updateFlowRunningRef.current = false;
@@ -129,9 +125,9 @@ export function useUpdaterState({
     try {
       setUpdateStatus("installing");
       await api.updater.applyUpdate();
-    } catch (error) {
+    } catch {
       setUpdateStatus("idle");
-      appendActivityLog(`Update apply failed: ${toErrorMessage(error)}`);
+      setUpdateMessage(UPDATE_APPLY_FAILED_MESSAGE);
     } finally {
       applyUpdateRunningRef.current = false;
     }
@@ -145,7 +141,7 @@ export function useUpdaterState({
 
     const cleanupUpdateStatus = onEvent("app:update:status", (payload) => {
       if (payload.status === "download-complete") {
-        setUpdateStatus("ready");
+        setReadyState();
         return;
       }
 
@@ -156,7 +152,7 @@ export function useUpdaterState({
 
       if (payload.status === "error") {
         setUpdateStatus("idle");
-        appendActivityLog(`Update failed: ${payload.message}`);
+        setUpdateMessage(UPDATE_FAILED_MESSAGE);
       }
     });
 
@@ -167,7 +163,7 @@ export function useUpdaterState({
         updateCheckTimerRef.current = null;
       }
     };
-  }, [runAutoUpdateCheck, setUpdateStatus]);
+  }, [runAutoUpdateCheck, setReadyState, setUpdateStatus]);
 
   const hasUpdatePriority = updateStatus !== "idle";
   const showUpdateInstalling = updateStatus === "installing";
@@ -176,9 +172,7 @@ export function useUpdaterState({
     ? showUpdateReady
       ? UPDATE_READY_MESSAGE
       : UPDATE_INSTALLING_MESSAGE
-    : activityLog.length > 0
-      ? activityLog[activityLog.length - 1]
-      : "";
+    : updateMessage;
 
   return {
     applyDownloadedUpdate,

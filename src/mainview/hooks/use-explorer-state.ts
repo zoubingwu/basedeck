@@ -60,13 +60,11 @@ function toTreeNodes(
 }
 
 type UseExplorerStateInput = {
-  appendActivityLog: (log: string) => void;
   connectionId?: string;
   connectionKind?: ConnectorKind | null;
 };
 
 export function useExplorerState({
-  appendActivityLog,
   connectionId,
   connectionKind,
 }: UseExplorerStateInput) {
@@ -130,7 +128,6 @@ export function useExplorerState({
       const normalized =
         error instanceof Error ? error : new Error(String(error ?? "unknown"));
       setTreeLoadError(normalized);
-      appendActivityLog(`Explorer load failed: ${normalized.message}`);
     } finally {
       setLoadingParents((draft) => {
         draft[parentNodeId] = false;

@@ -86,10 +86,10 @@ type WorkspaceStore = {
   activeTabId: string | null;
   selectedEntityNodeId: string;
   lastSelectedEntity: DataEntityRef | null;
-  activityLog: string[];
   dbTreeWidth: number;
   aiPanelWidth: number;
   showAIPanel: boolean;
+  titleBarBusy: boolean;
   updateStatus: UpdateStatusState;
   agentSession: AgentSessionState;
   openEntityTab: (entity: DataEntityRef, nodeId?: string) => void;
@@ -101,10 +101,10 @@ type WorkspaceStore = {
     pageIndex: number,
     pageSize: number,
   ) => void;
-  appendActivityLog: (log: string) => void;
   setDbTreeWidth: (width: number) => void;
   setAiPanelWidth: (width: number) => void;
   toggleAIPanel: () => void;
+  setTitleBarBusy: (busy: boolean) => void;
   setUpdateStatus: (status: UpdateStatusState) => void;
   appendChatMessage: (
     message:
@@ -253,7 +253,7 @@ const runtimeDefaults = {
   activeTabId: null as string | null,
   selectedEntityNodeId: "",
   lastSelectedEntity: null as DataEntityRef | null,
-  activityLog: [] as string[],
+  titleBarBusy: false,
   updateStatus: "idle" as UpdateStatusState,
   agentSession: initialAgentSession(),
 };
@@ -481,10 +481,6 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
             };
           }),
         })),
-      appendActivityLog: (log) =>
-        set((state) => ({
-          activityLog: [...state.activityLog, log],
-        })),
       setDbTreeWidth: (width) => set({ dbTreeWidth: width }),
       setAiPanelWidth: (width) =>
         set({
@@ -494,6 +490,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
         set((state) => ({
           showAIPanel: !state.showAIPanel,
         })),
+      setTitleBarBusy: (titleBarBusy) => set({ titleBarBusy }),
       setUpdateStatus: (status) => set({ updateStatus: status }),
       appendChatMessage: (message) =>
         set((state) => {

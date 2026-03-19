@@ -5,19 +5,6 @@ import { queryKeys } from "@/lib/query-keys";
 
 export type TableViewState = "init" | "loading" | "data" | "empty";
 
-function entityTitle(entity: DataEntityRef | null): string {
-  if (!entity) {
-    return "";
-  }
-
-  const namespaceTitle = entity.namespaceDisplayName || entity.namespace;
-  if (namespaceTitle) {
-    return `${namespaceTitle}.${entity.name}`;
-  }
-
-  return entity.name;
-}
-
 function entityCacheKey(entity: DataEntityRef | null): string {
   if (!entity) {
     return "";
@@ -32,7 +19,6 @@ function entityCacheKey(entity: DataEntityRef | null): string {
 }
 
 type UseEntityDataQueryInput = {
-  appendActivityLog: (log: string) => void;
   connectionId?: string | null;
   isInitializing: boolean;
   pageIndex: number;
@@ -41,7 +27,6 @@ type UseEntityDataQueryInput = {
 };
 
 export function useEntityDataQuery({
-  appendActivityLog,
   connectionId,
   isInitializing,
   pageIndex,
@@ -66,25 +51,11 @@ export function useEntityDataQuery({
         throw new Error("entity selection is required");
       }
 
-      const titleTarget = entityTitle(selectedEntity);
-
-      try {
-        appendActivityLog(`Fetching data from ${titleTarget}...`);
-        const response = await api.query.readEntity({
-          entity: selectedEntity,
-          limit: pageSize,
-          offset: pageIndex * pageSize,
-        });
-        appendActivityLog(`Fetched data from ${titleTarget}`);
-        return response;
-      } catch (error: unknown) {
-        appendActivityLog(
-          `Error fetching ${titleTarget}: ${
-            error instanceof Error ? error.message : String(error)
-          }`,
-        );
-        throw error;
-      }
+      return await api.query.readEntity({
+        entity: selectedEntity,
+        limit: pageSize,
+        offset: pageIndex * pageSize,
+      });
     },
     meta: {
       errorMode: "inline",

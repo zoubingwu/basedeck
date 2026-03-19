@@ -130,11 +130,12 @@ describe("desktop license service", () => {
       arch: "arm64",
       fetchImpl: async () =>
         createJsonResponse({
-          currentVersion: "1.0.0",
           currentVersionAllowed: true,
           updatesUntil: "2027-03-17T00:00:00.000Z",
-          latestAllowedVersion: "1.2.0",
-          latestOverallVersion: "1.2.0",
+          latestVersion: "1.2.0",
+          latestManifestUrl:
+            "https://example.com/releases/download/v1.2.0/stable-macos-arm64-update.json",
+          latestPublicVersion: "1.2.0",
         }),
     });
 
@@ -144,6 +145,9 @@ describe("desktop license service", () => {
     });
 
     expect(result.updateAvailable).toBe(true);
-    expect(result.latestAllowedVersion).toBe("1.2.0");
+    expect(result.latestVersion).toBe("1.2.0");
+    expect(result.latestManifestUrl).toBe(
+      "https://example.com/releases/download/v1.2.0/stable-macos-arm64-update.json",
+    );
   });
 });

@@ -64,9 +64,7 @@ export const metadataService = new MetadataService(
   configService,
   connectorService,
 );
-export const desktopLicenseService = new DesktopLicenseService(configService, {
-  openExternal: Utils.openExternal,
-});
+export const desktopLicenseService = new DesktopLicenseService(configService);
 export const schemaContextCacheService = new SchemaContextCacheService({
   cryptoService: secretCryptoService,
 });

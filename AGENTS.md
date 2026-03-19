@@ -118,7 +118,7 @@
 - `website/src/lib/marketing-content.ts`: shared landing-page, pricing, and FAQ copy data
 - `website/src/lib/server/`: server-only website utilities for runtime env access, D1 billing persistence, Lemon Squeezy API/webhook handling, and CI-driven release metadata sync
 - `website/src/styles/marketing.css`: shared marketing-site styles
-- `website/src/pages/api/`: Astro API routes for Lemon checkout/webhooks, internal release sync, license activate/validate, update checks, and release download authorization
+- `website/src/pages/api/`: Astro API routes for Lemon checkout/webhooks, internal release sync, license activate/validate, and update checks
 - `website/src/pages/index.astro`: public landing page
 - `website/src/pages/download.astro`: download relay page that forwards visitors to the latest packaged release asset
 - `website/src/pages/pricing.astro`: pricing page with FAQ

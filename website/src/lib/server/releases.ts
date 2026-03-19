@@ -8,8 +8,6 @@ import {
   upsertAppReleases,
 } from "./billing-db";
 
-export type ReleaseAssetKind = "installer" | "update-manifest";
-
 export interface GitHubReleaseAsset {
   name?: string;
   browser_download_url?: string;
@@ -30,7 +28,6 @@ export interface GitHubRelease {
 }
 
 export interface ResolvedReleaseAsset {
-  assetKind: ReleaseAssetKind;
   name: string;
   downloadUrl: string;
 }
@@ -113,10 +110,9 @@ export async function findReleaseByVersion(
   return getReleaseByVersion(db, normalizeVersion(version));
 }
 
-export function resolveReleaseAsset(
+export function resolveUpdateManifestAsset(
   release: StoredRelease,
   options: {
-    assetKind: ReleaseAssetKind;
     channel: string;
     platform: string;
     arch: string;
@@ -125,40 +121,12 @@ export function resolveReleaseAsset(
   const normalizedPlatform = options.platform.trim().toLowerCase();
   const normalizedArch = options.arch.trim().toLowerCase();
   const prefix = `${options.channel}-${normalizedPlatform}-${normalizedArch}-`;
-
-  if (options.assetKind === "update-manifest") {
-    const manifestName = `${prefix}update.json`;
-    const asset = release.assets.find((item) => item.name === manifestName);
-    return asset
-      ? {
-          assetKind: options.assetKind,
-          name: asset.name,
-          downloadUrl: asset.downloadUrl,
-        }
-      : null;
-  }
-
-  const installer = release.assets.find((item) => {
-    if (!item.name.startsWith(prefix)) {
-      return false;
-    }
-
-    if (normalizedPlatform === "macos") {
-      return item.name.endsWith(".dmg");
-    }
-
-    if (normalizedPlatform === "windows") {
-      return item.name.endsWith(".exe") || item.name.endsWith(".msi");
-    }
-
-    return item.name.endsWith(".AppImage") || item.name.endsWith(".tar.gz");
-  });
-
-  return installer
+  const manifestName = `${prefix}update.json`;
+  const asset = release.assets.find((item) => item.name === manifestName);
+  return asset
     ? {
-        assetKind: options.assetKind,
-        name: installer.name,
-        downloadUrl: installer.downloadUrl,
+        name: asset.name,
+        downloadUrl: asset.downloadUrl,
       }
     : null;
 }
