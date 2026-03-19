@@ -1,0 +1,51 @@
+services:
+  postgres-private:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: basedeck
+      POSTGRES_USER: basedeck
+      POSTGRES_PASSWORD: basedeck
+    volumes:
+      - ../fixture/ssh-integration/postgres-init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U basedeck -d basedeck"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  mysql-private:
+    image: mysql:8.0
+    command: ["--default-authentication-plugin=mysql_native_password"]
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: basedeck
+      MYSQL_USER: basedeck
+      MYSQL_PASSWORD: basedeck
+    volumes:
+      - ../fixture/ssh-integration/mysql-init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "mysqladmin ping -h 127.0.0.1 -ubasedeck -pbasedeck --silent",
+        ]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  ssh-bastion:
+    build:
+      context: ..
+      dockerfile: scripts/ssh-bastion.Dockerfile
+    ports:
+      - "127.0.0.1:2222:22"
+    depends_on:
+      postgres-private:
+        condition: service_healthy
+      mysql-private:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 22"]
+      interval: 2s
+      timeout: 3s
+      retries: 30

@@ -1,5 +1,6 @@
 import type { ConnectorManifest } from "../../shared/contracts";
 import { SQLMySQLFamilyBaseConnector } from "./sql-mysql-family-base";
+import { SSH_TUNNEL_FORM_FIELDS } from "./ssh-form-fields";
 
 const MYSQL_MANIFEST: ConnectorManifest = {
   kind: "mysql",
@@ -49,6 +50,7 @@ const MYSQL_MANIFEST: ConnectorManifest = {
       type: "boolean",
       defaultValue: false,
     },
+    ...SSH_TUNNEL_FORM_FIELDS,
   ],
 };
 

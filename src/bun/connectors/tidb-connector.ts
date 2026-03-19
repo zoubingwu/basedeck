@@ -1,5 +1,6 @@
 import type { ConnectorManifest } from "../../shared/contracts";
 import { SQLMySQLFamilyBaseConnector } from "./sql-mysql-family-base";
+import { SSH_TUNNEL_FORM_FIELDS } from "./ssh-form-fields";
 
 const TIDB_MANIFEST: ConnectorManifest = {
   kind: "tidb",
@@ -49,6 +50,7 @@ const TIDB_MANIFEST: ConnectorManifest = {
       type: "boolean",
       defaultValue: true,
     },
+    ...SSH_TUNNEL_FORM_FIELDS,
   ],
 };
 

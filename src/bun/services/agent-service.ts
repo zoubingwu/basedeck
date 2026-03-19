@@ -202,6 +202,8 @@ export class AgentService {
     const provider = this.configService.getAgentSettings().provider;
     const adapter = this.adapters[provider];
     const activeConnection = this.sessionService.getActiveConnection();
+    const activeDisplayConnection =
+      this.sessionService.getActiveDisplayConnection();
     const activeConnectionId = this.sessionService.getActiveConnectionId();
     const mcpToken = this.mcpService.registerRun(
       runId,
@@ -210,6 +212,7 @@ export class AgentService {
     );
     const promptWithContext = await this.buildPromptWithContext(
       cleaned,
+      activeDisplayConnection,
       activeConnection,
       activeEntity,
       uiContext,
@@ -240,7 +243,7 @@ export class AgentService {
         stderr: "pipe",
         cwd: launch.cwd,
         env: {
-          ...this.buildRunEnv(mcpToken, activeConnection),
+          ...this.buildRunEnv(mcpToken, activeDisplayConnection),
           ...(launch.env || {}),
         },
       });
@@ -305,14 +308,17 @@ export class AgentService {
 
   private async buildPromptWithContext(
     userPrompt: string,
+    activeDisplayConnection: ConnectionProfile | null,
     activeConnection: ConnectionProfile | null,
     activeEntity?: DataEntityRef,
     uiContext?: AgentRunUIContext,
   ): Promise<string> {
-    const connectionSummary = this.describeConnection(activeConnection);
+    const connectionSummary = this.describeConnection(activeDisplayConnection);
     const activeEntitySummary = this.describeActiveEntity(activeEntity);
     const dbVersion = await this.resolveConnectionVersion(activeConnection);
-    const terminology = resolveMCPConnectionTerminology(activeConnection?.kind);
+    const terminology = resolveMCPConnectionTerminology(
+      activeDisplayConnection?.kind,
+    );
     const activeConnectionId = this.sessionService.getActiveConnectionId();
     const schemaContextMarkdown = activeConnectionId
       ? await this.schemaContextCacheService.renderPromptMarkdown(

@@ -45,6 +45,7 @@ import {
   toNullString,
   toSqlEntityDataPage,
 } from "../utils/sql-utils";
+import { SSH_TUNNEL_FORM_FIELDS } from "./ssh-form-fields";
 
 const POSTGRES_MANIFEST: ConnectorManifest = {
   kind: "postgres",
@@ -94,6 +95,7 @@ const POSTGRES_MANIFEST: ConnectorManifest = {
       type: "boolean",
       defaultValue: false,
     },
+    ...SSH_TUNNEL_FORM_FIELDS,
   ],
 };
 
