@@ -400,9 +400,48 @@ export interface AgentConversationSnapshotMessage {
   createdAt: number;
 }
 
+export type AgentConversationSnapshotToolCallStatus =
+  | "running"
+  | "completed"
+  | "failed";
+
+export interface AgentConversationSnapshotSQLToolCall {
+  id: string;
+  kind: "sql-tool-call";
+  itemId: string;
+  toolName: typeof MCP_TOOL_NAMES.sqlExecute;
+  sql: string;
+  description?: string;
+  scope?: string;
+  classification?: AgentSQLClassification;
+  status: AgentConversationSnapshotToolCallStatus;
+  startedAt: number;
+  completedAt?: number;
+  result?: SQLResult;
+  error?: string;
+}
+
+export interface AgentConversationSnapshotMCPToolCall {
+  id: string;
+  kind: "mcp-tool-call";
+  itemId: string;
+  toolName: Exclude<MCPToolName, typeof MCP_TOOL_NAMES.sqlExecute>;
+  input?: Record<string, unknown>;
+  status: AgentConversationSnapshotToolCallStatus;
+  startedAt: number;
+  completedAt?: number;
+  outputText?: string;
+  error?: string;
+}
+
+export type AgentConversationSnapshotItem =
+  | AgentConversationSnapshotMessage
+  | AgentConversationSnapshotSQLToolCall
+  | AgentConversationSnapshotMCPToolCall;
+
 export interface AgentConversationSnapshot {
   conversation: AgentConversationHandle;
-  messages: AgentConversationSnapshotMessage[];
+  items: AgentConversationSnapshotItem[];
 }
 
 export interface AgentToolOutput {

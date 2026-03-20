@@ -3,6 +3,7 @@ import { onEvent } from "@/bridge";
 import {
   extractAssistantMessage,
   extractConversationHandle,
+  extractMCPToolCallUpdate,
   extractSQLToolCallUpdate,
   extractUserFacingLog,
 } from "@/lib/agent-session";
@@ -24,6 +25,12 @@ export function useAgentSessionBridge(): void {
   );
   const upsertSQLToolCallCompleted = useWorkspaceStore(
     (state) => state.upsertSQLToolCallCompleted,
+  );
+  const upsertMCPToolCallCompleted = useWorkspaceStore(
+    (state) => state.upsertMCPToolCallCompleted,
+  );
+  const upsertMCPToolCallStarted = useWorkspaceStore(
+    (state) => state.upsertMCPToolCallStarted,
   );
   const upsertSQLToolCallStarted = useWorkspaceStore(
     (state) => state.upsertSQLToolCallStarted,
@@ -71,6 +78,30 @@ export function useAgentSessionBridge(): void {
           status: sqlToolCall.status,
           result: sqlToolCall.result,
           error: sqlToolCall.error,
+        });
+        return;
+      }
+
+      const mcpToolCall = extractMCPToolCallUpdate(eventPayload.event);
+      if (mcpToolCall) {
+        if (mcpToolCall.status === "running") {
+          upsertMCPToolCallStarted({
+            runId: eventPayload.runId,
+            itemId: mcpToolCall.itemId,
+            toolName: mcpToolCall.toolName,
+            input: mcpToolCall.input,
+          });
+          return;
+        }
+
+        upsertMCPToolCallCompleted({
+          runId: eventPayload.runId,
+          itemId: mcpToolCall.itemId,
+          toolName: mcpToolCall.toolName,
+          input: mcpToolCall.input,
+          status: mcpToolCall.status,
+          outputText: mcpToolCall.outputText,
+          error: mcpToolCall.error,
         });
         return;
       }
@@ -138,6 +169,8 @@ export function useAgentSessionBridge(): void {
     finishAgentRun,
     resolveSQLToolCallApproval,
     setAgentConversation,
+    upsertMCPToolCallCompleted,
+    upsertMCPToolCallStarted,
     upsertSQLToolCallCompleted,
     upsertSQLToolCallStarted,
   ]);

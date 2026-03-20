@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type { ConnectionProfile } from "../../shared/contracts";
+import { type ConnectionProfile, MCP_TOOL_NAMES } from "../../shared/contracts";
 import { AgentHistoryService } from "./agent-history-service";
 
 function encodeClaudeProjectDir(path: string): string {
@@ -159,7 +159,7 @@ describe("agent history service", () => {
         provider: "codex",
         sessionId: "codex-session",
       },
-      messages: [
+      items: [
         {
           id: "user-1",
           kind: "user",
@@ -251,7 +251,7 @@ describe("agent history service", () => {
         provider: "claude",
         sessionId: "claude-session",
       },
-      messages: [
+      items: [
         {
           id: "user-1",
           kind: "user",
@@ -263,6 +263,382 @@ describe("agent history service", () => {
           kind: "assistant",
           content: "Latest Claude answer",
           createdAt: Date.parse("2026-03-07T16:52:11.434Z"),
+        },
+      ],
+    });
+  });
+
+  it("restores Codex MCP tool calls from transcript items", () => {
+    const service = new AgentHistoryService({ homeDir });
+    const appConfigDir = join(homeDir, ".basedeck");
+    const appSessionPath = join(
+      homeDir,
+      ".codex",
+      "sessions",
+      "2026",
+      "03",
+      "18",
+      "rollout-app-with-tools.jsonl",
+    );
+
+    writeFileWithMtime(
+      appSessionPath,
+      [
+        JSON.stringify({
+          type: "session_meta",
+          payload: {
+            id: "codex-tools-session",
+            cwd: appConfigDir,
+          },
+        }),
+        JSON.stringify({
+          timestamp: "2026-03-18T10:00:00.000Z",
+          type: "response_item",
+          payload: {
+            id: "prelude-1",
+            type: "message",
+            role: "user",
+            content: [
+              {
+                type: "input_text",
+                text: "# AGENTS.md instructions for /Users/zou/.basedeck",
+              },
+            ],
+          },
+        }),
+        JSON.stringify({
+          timestamp: "2026-03-18T10:00:01.000Z",
+          type: "response_item",
+          payload: {
+            id: "user-1",
+            type: "message",
+            role: "user",
+            content: [
+              {
+                type: "input_text",
+                text: "You are running inside the BaseDeck desktop app.\n\nRuntime context:\n- Connection: sqlite file=/Users/zou/workspace/shushan/data/runtime/shushan.db\n\nUser request:\ninspect schema",
+              },
+            ],
+          },
+        }),
+        JSON.stringify({
+          timestamp: "2026-03-18T10:00:02.000Z",
+          type: "response_item",
+          payload: {
+            type: "function_call",
+            name: "mcp__basedeck_sql__browse_catalog",
+            arguments: JSON.stringify({ database: "main" }),
+            call_id: "call-browse-1",
+          },
+        }),
+        JSON.stringify({
+          timestamp: "2026-03-18T10:00:03.000Z",
+          type: "response_item",
+          payload: {
+            type: "function_call_output",
+            call_id: "call-browse-1",
+            output: JSON.stringify({
+              mode: "scope",
+              label: "main",
+              truncated: false,
+              entityCount: 2,
+              entities: [{ label: "players" }, { label: "items" }],
+            }),
+          },
+        }),
+        JSON.stringify({
+          timestamp: "2026-03-18T10:00:04.000Z",
+          type: "response_item",
+          payload: {
+            type: "function_call",
+            name: "mcp__basedeck_sql__execute_sql",
+            arguments: JSON.stringify({
+              namespace: "main",
+              description: "Count players",
+              query: "SELECT COUNT(*) AS player_count FROM players;",
+            }),
+            call_id: "call-sql-1",
+          },
+        }),
+        JSON.stringify({
+          timestamp: "2026-03-18T10:00:05.000Z",
+          type: "response_item",
+          payload: {
+            type: "function_call_output",
+            call_id: "call-sql-1",
+            output: JSON.stringify({
+              classification: "read",
+              result: {
+                columns: ["player_count"],
+                rows: [{ player_count: 42 }],
+              },
+            }),
+          },
+        }),
+      ].join("\n"),
+      Date.parse("2026-03-18T10:00:06.000Z"),
+    );
+
+    expect(
+      service.getLatestConversationSnapshot("codex", sqliteConnection),
+    ).toEqual({
+      conversation: {
+        provider: "codex",
+        sessionId: "codex-tools-session",
+      },
+      items: [
+        {
+          id: "user-1",
+          kind: "user",
+          content: "inspect schema",
+          createdAt: Date.parse("2026-03-18T10:00:01.000Z"),
+        },
+        {
+          id: "call-browse-1",
+          kind: "mcp-tool-call",
+          itemId: "call-browse-1",
+          toolName: MCP_TOOL_NAMES.catalogBrowse,
+          input: {
+            database: "main",
+          },
+          status: "completed",
+          startedAt: Date.parse("2026-03-18T10:00:02.000Z"),
+          completedAt: Date.parse("2026-03-18T10:00:03.000Z"),
+          outputText: JSON.stringify({
+            mode: "scope",
+            label: "main",
+            truncated: false,
+            entityCount: 2,
+            entities: [{ label: "players" }, { label: "items" }],
+          }),
+        },
+        {
+          id: "call-sql-1",
+          kind: "sql-tool-call",
+          itemId: "call-sql-1",
+          toolName: MCP_TOOL_NAMES.sqlExecute,
+          sql: "SELECT COUNT(*) AS player_count FROM players;",
+          description: "Count players",
+          scope: "main",
+          classification: "read",
+          status: "completed",
+          startedAt: Date.parse("2026-03-18T10:00:04.000Z"),
+          completedAt: Date.parse("2026-03-18T10:00:05.000Z"),
+          result: {
+            columns: ["player_count"],
+            rows: [{ player_count: 42 }],
+          },
+        },
+      ],
+    });
+  });
+
+  it("restores Claude MCP tool calls from transcript items", () => {
+    const service = new AgentHistoryService({ homeDir });
+    const appConfigDir = join(homeDir, ".basedeck");
+    const projectDir = join(
+      homeDir,
+      ".claude",
+      "projects",
+      encodeClaudeProjectDir(appConfigDir),
+    );
+    const sessionPath = join(projectDir, "claude-tools-session.jsonl");
+
+    writeFileWithMtime(
+      sessionPath,
+      [
+        JSON.stringify({
+          type: "queue-operation",
+          operation: "enqueue",
+          timestamp: "2026-03-18T10:10:00.000Z",
+        }),
+        JSON.stringify({
+          cwd: appConfigDir,
+          sessionId: "claude-tools-session",
+          timestamp: "2026-03-18T10:10:01.000Z",
+          type: "user",
+          message: {
+            role: "user",
+            content:
+              "You are running inside the BaseDeck desktop app.\n\nRuntime context:\n- Connection: sqlite file=/Users/zou/workspace/shushan/data/runtime/shushan.db\n\nUser request:\nshow me the table shape",
+          },
+          uuid: "user-1",
+        }),
+        JSON.stringify({
+          cwd: appConfigDir,
+          sessionId: "claude-tools-session",
+          timestamp: "2026-03-18T10:10:02.000Z",
+          type: "assistant",
+          message: {
+            id: "assistant-1",
+            role: "assistant",
+            content: [
+              {
+                type: "text",
+                text: "Checking the players table first.",
+              },
+              {
+                type: "tool_use",
+                id: "call-schema-1",
+                name: "mcp__basedeck_sql__get_entity_schema",
+                input: {
+                  table: {
+                    connectorKind: "sqlite",
+                    entityType: "table",
+                    namespace: "main",
+                    name: "players",
+                  },
+                },
+              },
+            ],
+          },
+          uuid: "assistant-line-1",
+        }),
+        JSON.stringify({
+          cwd: appConfigDir,
+          sessionId: "claude-tools-session",
+          timestamp: "2026-03-18T10:10:03.000Z",
+          type: "user",
+          message: {
+            role: "user",
+            content: [
+              {
+                type: "tool_result",
+                tool_use_id: "call-schema-1",
+                content: "ignored",
+                is_error: false,
+              },
+            ],
+          },
+          tool_use_result: {
+            entity: {
+              connectorKind: "sqlite",
+              entityType: "table",
+              namespace: "main",
+              name: "players",
+            },
+            fields: [
+              { name: "player_id", type: "TEXT" },
+              { name: "name", type: "TEXT" },
+            ],
+          },
+          uuid: "tool-result-1",
+        }),
+        JSON.stringify({
+          cwd: appConfigDir,
+          sessionId: "claude-tools-session",
+          timestamp: "2026-03-18T10:10:04.000Z",
+          type: "assistant",
+          message: {
+            id: "assistant-2",
+            role: "assistant",
+            content: [
+              {
+                type: "tool_use",
+                id: "call-sql-1",
+                name: "mcp__basedeck_sql__execute_sql",
+                input: {
+                  namespace: "main",
+                  query: "SELECT COUNT(*) AS player_count FROM players;",
+                },
+              },
+            ],
+          },
+          uuid: "assistant-line-2",
+        }),
+        JSON.stringify({
+          cwd: appConfigDir,
+          sessionId: "claude-tools-session",
+          timestamp: "2026-03-18T10:10:05.000Z",
+          type: "user",
+          message: {
+            role: "user",
+            content: [
+              {
+                type: "tool_result",
+                tool_use_id: "call-sql-1",
+                content: "ignored",
+                is_error: false,
+              },
+            ],
+          },
+          tool_use_result: {
+            classification: "read",
+            result: {
+              columns: ["player_count"],
+              rows: [{ player_count: 42 }],
+            },
+          },
+          uuid: "tool-result-2",
+        }),
+      ].join("\n"),
+      Date.parse("2026-03-18T10:10:06.000Z"),
+    );
+
+    expect(
+      service.getLatestConversationSnapshot("claude", sqliteConnection),
+    ).toEqual({
+      conversation: {
+        provider: "claude",
+        sessionId: "claude-tools-session",
+      },
+      items: [
+        {
+          id: "user-1",
+          kind: "user",
+          content: "show me the table shape",
+          createdAt: Date.parse("2026-03-18T10:10:01.000Z"),
+        },
+        {
+          id: "assistant-line-1",
+          kind: "assistant",
+          content: "Checking the players table first.",
+          createdAt: Date.parse("2026-03-18T10:10:02.000Z"),
+        },
+        {
+          id: "call-schema-1",
+          kind: "mcp-tool-call",
+          itemId: "call-schema-1",
+          toolName: MCP_TOOL_NAMES.entitySchemaGet,
+          input: {
+            table: {
+              connectorKind: "sqlite",
+              entityType: "table",
+              namespace: "main",
+              name: "players",
+            },
+          },
+          status: "completed",
+          startedAt: Date.parse("2026-03-18T10:10:02.000Z"),
+          completedAt: Date.parse("2026-03-18T10:10:03.000Z"),
+          outputText: JSON.stringify({
+            entity: {
+              connectorKind: "sqlite",
+              entityType: "table",
+              namespace: "main",
+              name: "players",
+            },
+            fields: [
+              { name: "player_id", type: "TEXT" },
+              { name: "name", type: "TEXT" },
+            ],
+          }),
+        },
+        {
+          id: "call-sql-1",
+          kind: "sql-tool-call",
+          itemId: "call-sql-1",
+          toolName: MCP_TOOL_NAMES.sqlExecute,
+          sql: "SELECT COUNT(*) AS player_count FROM players;",
+          scope: "main",
+          classification: "read",
+          status: "completed",
+          startedAt: Date.parse("2026-03-18T10:10:04.000Z"),
+          completedAt: Date.parse("2026-03-18T10:10:05.000Z"),
+          result: {
+            columns: ["player_count"],
+            rows: [{ player_count: 42 }],
+          },
         },
       ],
     });

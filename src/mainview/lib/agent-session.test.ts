@@ -4,7 +4,10 @@ import {
   MCP_TOOL_NAMES,
   normalizeMCPToolName,
 } from "../../shared/contracts";
-import { extractSQLToolCallUpdate } from "./agent-session";
+import {
+  extractMCPToolCallUpdate,
+  extractSQLToolCallUpdate,
+} from "./agent-session";
 
 describe("agent session tool normalization", () => {
   it("recognizes canonical MCP tool names", () => {
@@ -67,6 +70,60 @@ describe("agent session tool normalization", () => {
         columns: ["row_count"],
         rows: [{ row_count: 19998 }],
       },
+      error: undefined,
+    });
+  });
+
+  it("extracts non-SQL MCP tool updates from canonical tool names", () => {
+    const startedEvent: AgentRunEvent = {
+      kind: "tool.started",
+      itemId: "call_schema_1",
+      toolName: MCP_TOOL_NAMES.entitySchemaGet,
+      input: {
+        table: {
+          namespace: "main",
+          name: "players",
+        },
+      },
+    };
+    const completedEvent: AgentRunEvent = {
+      kind: "tool.completed",
+      itemId: "call_schema_1",
+      toolName: MCP_TOOL_NAMES.entitySchemaGet,
+      status: "completed",
+      input: {
+        table: {
+          namespace: "main",
+          name: "players",
+        },
+      },
+      output: {
+        contentText: '{"fields":[{"name":"player_id"},{"name":"name"}]}',
+      },
+    };
+
+    expect(extractMCPToolCallUpdate(startedEvent)).toEqual({
+      itemId: "call_schema_1",
+      toolName: MCP_TOOL_NAMES.entitySchemaGet,
+      input: {
+        table: {
+          namespace: "main",
+          name: "players",
+        },
+      },
+      status: "running",
+    });
+    expect(extractMCPToolCallUpdate(completedEvent)).toEqual({
+      itemId: "call_schema_1",
+      toolName: MCP_TOOL_NAMES.entitySchemaGet,
+      input: {
+        table: {
+          namespace: "main",
+          name: "players",
+        },
+      },
+      status: "completed",
+      outputText: '{"fields":[{"name":"player_id"},{"name":"name"}]}',
       error: undefined,
     });
   });

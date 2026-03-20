@@ -10,10 +10,17 @@ import { basename, join } from "node:path";
 import { asRecord, asString } from "../../shared/coercion";
 import {
   type AgentConversationSnapshot,
+  type AgentConversationSnapshotItem,
+  type AgentConversationSnapshotMCPToolCall,
   type AgentConversationSnapshotMessage,
+  type AgentConversationSnapshotSQLToolCall,
   type AgentProvider,
+  type AgentSQLClassification,
   CONFIG_DIR_NAME,
   type ConnectionProfile,
+  MCP_TOOL_NAMES,
+  normalizeMCPToolName,
+  type SQLResult,
 } from "../../shared/contracts";
 import { readStringOption } from "../utils/connector-options";
 
@@ -28,11 +35,29 @@ type AgentHistoryServiceOptions = {
   homeDir?: string;
 };
 
+type SQLHistoryOutcome = {
+  classification?: AgentSQLClassification;
+  result?: SQLResult;
+  error?: string;
+};
+
 function parseJSONLine(line: string): Record<string, unknown> | null {
   try {
     return asRecord(JSON.parse(line));
   } catch {
     return null;
+  }
+}
+
+function parseJSONValue(value: unknown): unknown {
+  if (typeof value !== "string") {
+    return value;
+  }
+
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
   }
 }
 
@@ -141,6 +166,137 @@ function collectFilesRecursively(
   return files;
 }
 
+function parseToolInput(input: unknown): Record<string, unknown> | undefined {
+  const parsed = parseJSONValue(input);
+  return asRecord(parsed) || undefined;
+}
+
+function readTextFromUnknown(input: unknown): string {
+  if (typeof input === "string") {
+    return input.trim();
+  }
+
+  if (Array.isArray(input)) {
+    const parts = input
+      .map((entry) => {
+        if (typeof entry === "string") {
+          return entry.trim();
+        }
+
+        const record = asRecord(entry);
+        if (!record) {
+          return "";
+        }
+
+        return (
+          asString(record.text) ||
+          asString(record.content) ||
+          asString(record.message)
+        ).trim();
+      })
+      .filter(Boolean);
+
+    if (parts.length > 0) {
+      return parts.join("\n").trim();
+    }
+
+    try {
+      return JSON.stringify(input);
+    } catch {
+      return "";
+    }
+  }
+
+  const record = asRecord(input);
+  if (!record) {
+    return "";
+  }
+
+  const stdout = asString(record.stdout);
+  if (stdout) {
+    return stdout.trim();
+  }
+
+  const message = asString(record.message);
+  if (message) {
+    return message.trim();
+  }
+
+  const content = readTextFromUnknown(record.content);
+  if (content) {
+    return content;
+  }
+
+  const file = asRecord(record.file);
+  const fileContent = asString(file?.content);
+  if (fileContent) {
+    return fileContent.trim();
+  }
+
+  try {
+    return JSON.stringify(record);
+  } catch {
+    return "";
+  }
+}
+
+function extractSQLHistoryOutcome(input: unknown): SQLHistoryOutcome {
+  const parsed = parseJSONValue(input);
+  const record = asRecord(parsed);
+  if (record) {
+    const structured =
+      asRecord(record.structured_content) ||
+      asRecord(record.structuredContent) ||
+      (Object.prototype.hasOwnProperty.call(record, "classification") ||
+      Object.prototype.hasOwnProperty.call(record, "result")
+        ? record
+        : null);
+    if (structured) {
+      const classification = asString(structured.classification);
+      const result = asRecord(structured.result);
+      return {
+        classification:
+          classification === "read" || classification === "write"
+            ? classification
+            : undefined,
+        result: result ? (result as SQLResult) : undefined,
+      };
+    }
+  }
+
+  const text = readTextFromUnknown(parsed);
+  if (!text) {
+    return {};
+  }
+
+  try {
+    const textRecord = asRecord(JSON.parse(text));
+    const classification = asString(textRecord?.classification);
+    const result = asRecord(textRecord?.result);
+    if (!textRecord) {
+      return {
+        error: text,
+      };
+    }
+
+    return {
+      classification:
+        classification === "read" || classification === "write"
+          ? classification
+          : undefined,
+      result: result ? (result as SQLResult) : undefined,
+      error:
+        !result && classification !== "read" && classification !== "write"
+          ? text
+          : undefined,
+    };
+  } catch {
+    return {
+      error: text,
+    };
+  }
+}
+
 function readCodexMessageText(payload: Record<string, unknown>): {
   kind: AgentConversationSnapshotMessage["kind"];
   content: string;
@@ -196,7 +352,9 @@ function readCodexMessageText(payload: Record<string, unknown>): {
   };
 }
 
-function readClaudeAssistantText(payload: Record<string, unknown>): string {
+function readClaudeAssistantTextBlocks(
+  payload: Record<string, unknown>,
+): string {
   const message = asRecord(payload.message);
   const content = Array.isArray(message?.content) ? message.content : [];
   const textParts: string[] = [];
@@ -214,6 +372,12 @@ function readClaudeAssistantText(payload: Record<string, unknown>): string {
   }
 
   return textParts.join("\n\n").trim();
+}
+
+function normalizeCodexItems(
+  items: AgentConversationSnapshotItem[],
+): AgentConversationSnapshotItem[] {
+  return items.length > 1 && items[0]?.kind === "user" ? items.slice(1) : items;
 }
 
 export class AgentHistoryService {
@@ -320,7 +484,9 @@ export class AgentHistoryService {
       return null;
     }
 
-    const metadata = parseJSONLine(lines[0]);
+    const records = lines.map((line) => parseJSONLine(line));
+
+    const metadata = records[0];
     const payload = asRecord(metadata?.payload);
     const cwd = asString(payload?.cwd);
     if (
@@ -332,55 +498,144 @@ export class AgentHistoryService {
     }
 
     const sessionId = asString(payload.id) || basename(filePath, ".jsonl");
-    const messages: AgentConversationSnapshotMessage[] = [];
+    const items: AgentConversationSnapshotItem[] = [];
+    const toolItemIndexByCallId = new Map<string, number>();
     let matchedConnection = false;
 
-    for (const [index, line] of lines.entries()) {
-      const record = parseJSONLine(line);
+    for (const [index, record] of records.entries()) {
       if (asString(record?.type) !== "response_item") {
         continue;
       }
 
-      const messagePayload = asRecord(record?.payload);
-      if (!messagePayload) {
+      const entryPayload = asRecord(record?.payload);
+      if (!entryPayload) {
         continue;
       }
 
-      const message = readCodexMessageText(messagePayload);
-      if (!message) {
+      const createdAt = toTimestamp(record?.timestamp, index);
+      const message = readCodexMessageText(entryPayload);
+      if (message) {
+        if (
+          message.kind === "user" &&
+          matchesConnectionSummary(message.rawText, connectionSummary)
+        ) {
+          matchedConnection = true;
+        }
+
+        items.push({
+          id: asString(entryPayload.id) || `${message.kind}:${index}`,
+          kind: message.kind,
+          content: message.content,
+          createdAt,
+        });
         continue;
       }
 
-      if (
-        message.kind === "user" &&
-        matchesConnectionSummary(message.rawText, connectionSummary)
-      ) {
-        matchedConnection = true;
+      if (asString(entryPayload.type) === "function_call") {
+        const callId = asString(entryPayload.call_id);
+        const toolName = normalizeMCPToolName(asString(entryPayload.name));
+        if (!callId || !toolName) {
+          continue;
+        }
+
+        const input = parseToolInput(entryPayload.arguments);
+        if (toolName === MCP_TOOL_NAMES.sqlExecute) {
+          const sql = asString(input?.query);
+          if (!sql) {
+            continue;
+          }
+
+          items.push({
+            id: callId,
+            kind: "sql-tool-call",
+            itemId: callId,
+            toolName,
+            sql,
+            description: asString(input?.description) || undefined,
+            scope:
+              asString(input?.namespace) ||
+              asString(input?.database) ||
+              asString(input?.schema) ||
+              undefined,
+            status: "running",
+            startedAt: createdAt,
+          });
+        } else {
+          items.push({
+            id: callId,
+            kind: "mcp-tool-call",
+            itemId: callId,
+            toolName,
+            input,
+            status: "running",
+            startedAt: createdAt,
+          });
+        }
+
+        toolItemIndexByCallId.set(callId, items.length - 1);
+        continue;
       }
 
-      messages.push({
-        id: asString(messagePayload.id) || `${message.kind}:${index}`,
-        kind: message.kind,
-        content: message.content,
-        createdAt: toTimestamp(record?.timestamp, index),
-      });
+      if (asString(entryPayload.type) !== "function_call_output") {
+        continue;
+      }
+
+      const callId = asString(entryPayload.call_id);
+      const itemIndex = callId ? toolItemIndexByCallId.get(callId) : undefined;
+      if (itemIndex === undefined) {
+        continue;
+      }
+
+      const item = items[itemIndex];
+      if (item?.kind === "sql-tool-call") {
+        const outcome = extractSQLHistoryOutcome(entryPayload.output);
+        items[itemIndex] = {
+          ...item,
+          status:
+            !outcome.error && (outcome.result || outcome.classification)
+              ? "completed"
+              : "failed",
+          completedAt: createdAt,
+          classification: outcome.classification || item.classification,
+          result: outcome.result,
+          error: outcome.error,
+        };
+        continue;
+      }
+
+      if (item?.kind !== "mcp-tool-call") {
+        continue;
+      }
+
+      const parsedOutput = parseJSONValue(entryPayload.output);
+      const outputText = readTextFromUnknown(parsedOutput);
+      const nextStatus =
+        asRecord(parsedOutput) || parsedOutput === null
+          ? "completed"
+          : "failed";
+      items[itemIndex] = {
+        ...item,
+        status: nextStatus,
+        completedAt: createdAt,
+        outputText: outputText || item.outputText,
+        error:
+          nextStatus === "failed"
+            ? outputText || item.error || "Tool execution failed."
+            : undefined,
+      };
     }
 
-    if (!matchedConnection || messages.length === 0) {
+    const normalizedItems = normalizeCodexItems(items);
+    if (!matchedConnection || normalizedItems.length === 0) {
       return null;
     }
-
-    const normalizedMessages =
-      messages.length > 1 && messages[0]?.kind === "user"
-        ? messages.slice(1)
-        : messages;
 
     return {
       conversation: {
         provider: "codex",
         sessionId,
       },
-      messages: normalizedMessages,
+      items: normalizedItems,
     };
   }
 
@@ -393,7 +648,8 @@ export class AgentHistoryService {
       return null;
     }
 
-    const messages: AgentConversationSnapshotMessage[] = [];
+    const items: AgentConversationSnapshotItem[] = [];
+    const toolItemIndexByItemId = new Map<string, number>();
     let matchedAllowedCwd = false;
     let matchedConnection = false;
 
@@ -408,29 +664,87 @@ export class AgentHistoryService {
         matchedAllowedCwd = true;
       }
 
+      const createdAt = toTimestamp(payload.timestamp, index);
       const type = asString(payload.type);
       if (type === "user") {
         const message = asRecord(payload.message);
         const content = message?.content;
-        if (typeof content !== "string") {
+        if (typeof content === "string") {
+          const text = extractVisibleUserMessage(content);
+          if (!text) {
+            continue;
+          }
+
+          if (matchesConnectionSummary(content, connectionSummary)) {
+            matchedConnection = true;
+          }
+
+          items.push({
+            id: asString(payload.uuid) || `user:${index}`,
+            kind: "user",
+            content: text,
+            createdAt,
+          });
           continue;
         }
 
-        const text = extractVisibleUserMessage(content);
-        if (!text) {
-          continue;
-        }
+        const blocks = Array.isArray(content) ? content : [];
+        for (const blockEntry of blocks) {
+          const block = asRecord(blockEntry);
+          if (!block) {
+            continue;
+          }
 
-        if (matchesConnectionSummary(content, connectionSummary)) {
-          matchedConnection = true;
-        }
+          if (asString(block.type) !== "tool_result") {
+            continue;
+          }
 
-        messages.push({
-          id: asString(payload.uuid) || `user:${index}`,
-          kind: "user",
-          content: text,
-          createdAt: toTimestamp(payload.timestamp, index),
-        });
+          const itemId =
+            asString(block.tool_use_id) || asString(block.toolUseId);
+          const itemIndex = itemId
+            ? toolItemIndexByItemId.get(itemId)
+            : undefined;
+          if (itemIndex === undefined) {
+            continue;
+          }
+
+          const resultSource =
+            payload.tool_use_result ?? payload.toolUseResult ?? block.content;
+          const entry = items[itemIndex];
+          if (entry?.kind === "sql-tool-call") {
+            const outcome = extractSQLHistoryOutcome(resultSource);
+            const failed = block.is_error === true || block.isError === true;
+            items[itemIndex] = {
+              ...entry,
+              status: failed ? "failed" : "completed",
+              completedAt: createdAt,
+              classification: outcome.classification || entry.classification,
+              result: outcome.result,
+              error: failed
+                ? outcome.error ||
+                  readTextFromUnknown(resultSource) ||
+                  "Tool execution failed."
+                : outcome.error,
+            };
+            continue;
+          }
+
+          if (entry?.kind !== "mcp-tool-call") {
+            continue;
+          }
+
+          const outputText = readTextFromUnknown(resultSource);
+          const failed = block.is_error === true || block.isError === true;
+          items[itemIndex] = {
+            ...entry,
+            status: failed ? "failed" : "completed",
+            completedAt: createdAt,
+            outputText: outputText || entry.outputText,
+            error: failed
+              ? outputText || entry.error || "Tool execution failed."
+              : undefined,
+          };
+        }
         continue;
       }
 
@@ -438,24 +752,76 @@ export class AgentHistoryService {
         continue;
       }
 
-      const text = readClaudeAssistantText(payload);
-      if (!text) {
-        continue;
+      const text = readClaudeAssistantTextBlocks(payload);
+      if (text) {
+        const message = asRecord(payload.message);
+        items.push({
+          id:
+            asString(payload.uuid) ||
+            asString(message?.id) ||
+            `assistant:${index}`,
+          kind: "assistant",
+          content: text,
+          createdAt,
+        });
       }
 
       const message = asRecord(payload.message);
-      messages.push({
-        id:
-          asString(payload.uuid) ||
+      const content = Array.isArray(message?.content) ? message.content : [];
+      for (const [blockIndex, blockEntry] of content.entries()) {
+        const block = asRecord(blockEntry);
+        if (!block || asString(block.type) !== "tool_use") {
+          continue;
+        }
+
+        const itemId =
+          asString(block.id) ||
           asString(message?.id) ||
-          `assistant:${index}`,
-        kind: "assistant",
-        content: text,
-        createdAt: toTimestamp(payload.timestamp, index),
-      });
+          `${index}:${blockIndex}`;
+        const toolName = normalizeMCPToolName(asString(block.name));
+        if (!itemId || !toolName) {
+          continue;
+        }
+
+        const input = asRecord(block.input) || undefined;
+        if (toolName === MCP_TOOL_NAMES.sqlExecute) {
+          const sql = asString(input?.query);
+          if (!sql) {
+            continue;
+          }
+
+          items.push({
+            id: itemId,
+            kind: "sql-tool-call",
+            itemId,
+            toolName,
+            sql,
+            description: asString(input?.description) || undefined,
+            scope:
+              asString(input?.namespace) ||
+              asString(input?.database) ||
+              asString(input?.schema) ||
+              undefined,
+            status: "running",
+            startedAt: createdAt,
+          });
+        } else {
+          items.push({
+            id: itemId,
+            kind: "mcp-tool-call",
+            itemId,
+            toolName,
+            input,
+            status: "running",
+            startedAt: createdAt,
+          });
+        }
+
+        toolItemIndexByItemId.set(itemId, items.length - 1);
+      }
     }
 
-    if (!matchedAllowedCwd || !matchedConnection || messages.length === 0) {
+    if (!matchedAllowedCwd || !matchedConnection || items.length === 0) {
       return null;
     }
 
@@ -464,7 +830,7 @@ export class AgentHistoryService {
         provider: "claude",
         sessionId: basename(filePath, ".jsonl"),
       },
-      messages,
+      items,
     };
   }
 }

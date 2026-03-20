@@ -1,4 +1,9 @@
-import { type AgentProvider, hasProAccess } from "@shared/contracts";
+import { asRecord, asString } from "@shared/coercion";
+import {
+  type AgentProvider,
+  hasProAccess,
+  MCP_TOOL_NAMES,
+} from "@shared/contracts";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   CheckIcon,
@@ -49,6 +54,7 @@ import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 import { useAppShellStore } from "@/stores/app-shell-store";
 import {
+  type AgentMCPToolCall,
   type AgentSQLToolCall,
   makeSQLSnapshotTabId,
   useWorkspaceStore,
@@ -194,6 +200,153 @@ function SQLToolCallCard({
   );
 }
 
+function parseToolOutputRecord(
+  outputText?: string,
+): Record<string, unknown> | null {
+  if (!outputText) {
+    return null;
+  }
+
+  try {
+    return asRecord(JSON.parse(outputText));
+  } catch {
+    return null;
+  }
+}
+
+function describeEntityInput(input?: Record<string, unknown>): string {
+  const entity =
+    asRecord(input?.entity) ||
+    asRecord(input?.table) ||
+    asRecord(input?.entityRef);
+  if (!entity) {
+    return "";
+  }
+
+  const namespace =
+    asString(entity.namespace) ||
+    asString(entity.database) ||
+    asString(entity.schema);
+  const name = asString(entity.name);
+  if (namespace && name) {
+    return `${namespace}.${name}`;
+  }
+
+  return name;
+}
+
+function describeCatalogScope(input?: Record<string, unknown>): string {
+  return (
+    asString(input?.database) ||
+    asString(input?.namespace) ||
+    asString(input?.schema) ||
+    ""
+  );
+}
+
+function mcpToolCallSummary(toolCall: AgentMCPToolCall): string {
+  if (toolCall.error) {
+    return toolCall.error;
+  }
+
+  if (toolCall.status === "running") {
+    switch (toolCall.toolName) {
+      case MCP_TOOL_NAMES.connectionInfo:
+        return "Checking connection info...";
+      case MCP_TOOL_NAMES.catalogBrowse:
+        return "Browsing catalog...";
+      case MCP_TOOL_NAMES.entitySchemaGet: {
+        const entity = describeEntityInput(toolCall.input);
+        return entity
+          ? `Checking schema for ${entity}...`
+          : "Checking schema...";
+      }
+      default:
+        return "Working...";
+    }
+  }
+
+  const output = parseToolOutputRecord(toolCall.outputText);
+
+  switch (toolCall.toolName) {
+    case MCP_TOOL_NAMES.connectionInfo: {
+      const kind = asString(output?.kind) || asString(output?.connectorKind);
+      const version = asString(output?.version);
+      if (kind && version) {
+        return `Checked connection info: ${kind} ${version}`;
+      }
+      if (kind) {
+        return `Checked connection info: ${kind}`;
+      }
+      return "Checked connection info.";
+    }
+    case MCP_TOOL_NAMES.catalogBrowse: {
+      const scope =
+        asString(output?.label) ||
+        asString(output?.scope) ||
+        describeCatalogScope(toolCall.input);
+      const entityCount =
+        typeof output?.entityCount === "number"
+          ? output.entityCount
+          : Array.isArray(output?.entities)
+            ? output.entities.length
+            : undefined;
+      const truncated = output?.truncated === true;
+      if (typeof entityCount === "number") {
+        return `${entityCount} ${
+          entityCount === 1 ? "entity" : "entities"
+        }${scope ? ` in ${scope}` : ""}${truncated ? " (truncated)" : ""} found`;
+      }
+      return truncated ? "Browsed catalog (truncated)." : "Browsed catalog.";
+    }
+    case MCP_TOOL_NAMES.entitySchemaGet: {
+      const fields = Array.isArray(output?.fields) ? output.fields.length : 0;
+      const outputEntity = asRecord(output?.entity);
+      const entity =
+        describeEntityInput(toolCall.input) ||
+        describeEntityInput(
+          outputEntity ? { entity: outputEntity } : undefined,
+        );
+      if (fields > 0 && entity) {
+        return `Found ${fields} columns in ${entity}`;
+      }
+      if (fields > 0) {
+        return `Found ${fields} columns`;
+      }
+      return entity ? `Checked schema for ${entity}` : "Checked schema.";
+    }
+    default:
+      return "Completed";
+  }
+}
+
+function MCPToolCallLine({ toolCall }: { toolCall: AgentMCPToolCall }) {
+  const summary = mcpToolCallSummary(toolCall);
+
+  return (
+    <div
+      data-testid="ai-panel-mcp-tool-call"
+      data-tool-call-id={toolCall.id}
+      data-tool-call-status={toolCall.status}
+      data-tool-name={toolCall.toolName}
+      className="my-2 flex items-center gap-2"
+    >
+      <div className={statusBadgeClasses(toolCall.status)}></div>
+      <div
+        data-testid="ai-panel-mcp-tool-call-summary"
+        className={cn(
+          "min-w-0 flex-1 text-xs whitespace-pre-wrap break-words",
+          toolCall.error
+            ? sqlToolCallStatusTextClasses(toolCall.status)
+            : "text-muted-foreground",
+        )}
+      >
+        {summary}
+      </div>
+    </div>
+  );
+}
+
 function renderMarkdownMessage(message: WorkspaceChatMessage) {
   if (
     message.kind !== "assistant" &&
@@ -281,6 +434,9 @@ export const AIPanel = ({
   const toolCallsById = useWorkspaceStore(
     (state) => state.agentSession.toolCallsById,
   );
+  const mcpToolCallsById = useWorkspaceStore(
+    (state) => state.agentSession.mcpToolCallsById,
+  );
   const conversation = useWorkspaceStore(
     (state) => state.agentSession.conversation,
   );
@@ -358,6 +514,23 @@ export const AIPanel = ({
   const renderedMessages = useMemo(
     () =>
       messages.map((message) => {
+        if (message.kind === "mcp-tool-call") {
+          const toolCall = mcpToolCallsById[message.toolCallId];
+          if (!toolCall) {
+            return {
+              id: message.id,
+              kind: message.kind,
+              content: null,
+            };
+          }
+
+          return {
+            id: message.id,
+            kind: message.kind,
+            content: <MCPToolCallLine toolCall={toolCall} />,
+          };
+        }
+
         if (message.kind !== "sql-tool-call") {
           return {
             id: message.id,
@@ -446,6 +619,7 @@ export const AIPanel = ({
     [
       appendChatMessage,
       handleOpenSQLSnapshot,
+      mcpToolCallsById,
       messages,
       proAccess,
       resolvingApprovalId,

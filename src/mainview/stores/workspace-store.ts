@@ -6,6 +6,7 @@ import {
   type AgentSQLClassification,
   type DataEntityRef,
   MCP_TOOL_NAMES,
+  type MCPToolName,
   makeAgentSQLToolCallId,
   type SavedQuerySummary,
   type SQLResult,
@@ -26,6 +27,13 @@ export type WorkspaceChatMessage =
   | {
       id: string;
       kind: "sql-tool-call";
+      toolCallId: string;
+      createdAt: number;
+      runId: string;
+    }
+  | {
+      id: string;
+      kind: "mcp-tool-call";
       toolCallId: string;
       createdAt: number;
       runId: string;
@@ -53,6 +61,21 @@ export type AgentSQLToolCall = {
   completedAt?: number;
   approvalId?: string;
   result?: SQLResult;
+  error?: string;
+};
+
+export type AgentMCPToolCallStatus = "running" | "completed" | "failed";
+
+export type AgentMCPToolCall = {
+  id: string;
+  itemId: string;
+  runId: string;
+  toolName: Exclude<MCPToolName, typeof MCP_TOOL_NAMES.sqlExecute>;
+  input?: Record<string, unknown>;
+  status: AgentMCPToolCallStatus;
+  startedAt: number;
+  completedAt?: number;
+  outputText?: string;
   error?: string;
 };
 
@@ -94,6 +117,7 @@ export type SavedQueryExecutionState = {
 type AgentSessionState = {
   messages: WorkspaceChatMessage[];
   toolCallsById: Record<string, AgentSQLToolCall>;
+  mcpToolCallsById: Record<string, AgentMCPToolCall>;
   currentRunId: string | null;
   conversation: AgentConversationHandle | null;
   isRunning: boolean;
@@ -142,6 +166,13 @@ type WorkspaceStore = {
           toolCallId: string;
           runId: string;
           createdAt?: number;
+        }
+      | {
+          id: string;
+          kind: "mcp-tool-call";
+          toolCallId: string;
+          runId: string;
+          createdAt?: number;
         },
   ) => void;
   clearAgentSession: () => void;
@@ -159,6 +190,21 @@ type WorkspaceStore = {
     status: "completed" | "failed";
   }) => void;
   clearSavedQueryExecution: (savedQueryId: string) => void;
+  upsertMCPToolCallStarted: (input: {
+    runId: string;
+    itemId: string;
+    toolName: Exclude<MCPToolName, typeof MCP_TOOL_NAMES.sqlExecute>;
+    input?: Record<string, unknown>;
+  }) => void;
+  upsertMCPToolCallCompleted: (input: {
+    runId: string;
+    itemId: string;
+    toolName: Exclude<MCPToolName, typeof MCP_TOOL_NAMES.sqlExecute>;
+    input?: Record<string, unknown>;
+    status: "completed" | "failed";
+    outputText?: string;
+    error?: string;
+  }) => void;
   upsertSQLToolCallStarted: (input: {
     runId: string;
     itemId: string;
@@ -252,6 +298,7 @@ function initialAgentSession(): AgentSessionState {
   return {
     messages: [],
     toolCallsById: {},
+    mcpToolCallsById: {},
     currentRunId: null,
     conversation: null,
     isRunning: false,
@@ -300,6 +347,95 @@ function appendMessage(
     return messages;
   }
   return [...messages, message];
+}
+
+function makeRestoredRunId(conversation: AgentConversationHandle): string {
+  return `restore:${conversation.provider}:${conversation.sessionId}`;
+}
+
+function makeObservedMCPToolCallId(runId: string, itemId: string): string {
+  return `${runId}:mcp:${itemId}`;
+}
+
+function restoreAgentSessionState(
+  snapshot: AgentConversationSnapshot,
+): Pick<
+  AgentSessionState,
+  "conversation" | "messages" | "toolCallsById" | "mcpToolCallsById"
+> {
+  const runId = makeRestoredRunId(snapshot.conversation);
+  const messages: WorkspaceChatMessage[] = [];
+  const toolCallsById: Record<string, AgentSQLToolCall> = {};
+  const mcpToolCallsById: Record<string, AgentMCPToolCall> = {};
+
+  for (const item of snapshot.items) {
+    if (item.kind === "user" || item.kind === "assistant") {
+      messages.push({
+        id: item.id,
+        kind: item.kind,
+        content: item.content,
+        createdAt: item.createdAt,
+      });
+      continue;
+    }
+
+    if (item.kind === "sql-tool-call") {
+      toolCallsById[item.id] = {
+        id: item.id,
+        itemId: item.itemId,
+        runId,
+        toolName: item.toolName,
+        sql: item.sql,
+        description: item.description,
+        scope: item.scope,
+        classification: item.classification,
+        status: item.status,
+        startedAt: item.startedAt,
+        completedAt: item.completedAt,
+        result: item.result,
+        error: item.error,
+      };
+      messages.push({
+        id: `sql:${item.id}`,
+        kind: "sql-tool-call",
+        toolCallId: item.id,
+        runId,
+        createdAt: item.startedAt,
+      });
+      continue;
+    }
+
+    if (item.kind !== "mcp-tool-call") {
+      continue;
+    }
+
+    mcpToolCallsById[item.id] = {
+      id: item.id,
+      itemId: item.itemId,
+      runId,
+      toolName: item.toolName,
+      input: item.input,
+      status: item.status,
+      startedAt: item.startedAt,
+      completedAt: item.completedAt,
+      outputText: item.outputText,
+      error: item.error,
+    };
+    messages.push({
+      id: `mcp:${item.id}`,
+      kind: "mcp-tool-call",
+      toolCallId: item.id,
+      runId,
+      createdAt: item.startedAt,
+    });
+  }
+
+  return {
+    conversation: snapshot.conversation,
+    messages,
+    toolCallsById,
+    mcpToolCallsById,
+  };
 }
 
 function appendPendingApproval(
@@ -354,6 +490,20 @@ function findToolCallIdByItemId(
     if (toolCall.runId === runId && toolCall.itemId === itemId)
       return toolCall.id;
   }
+  return null;
+}
+
+function findMCPToolCallIdByItemId(
+  toolCallsById: Record<string, AgentMCPToolCall>,
+  runId: string,
+  itemId: string,
+): string | null {
+  for (const toolCall of Object.values(toolCallsById)) {
+    if (toolCall.runId === runId && toolCall.itemId === itemId) {
+      return toolCall.id;
+    }
+  }
+
   return null;
 }
 
@@ -582,7 +732,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
         set((state) => {
           const createdAt = message.createdAt ?? Date.now();
           const nextMessage: WorkspaceChatMessage =
-            message.kind === "sql-tool-call"
+            message.kind === "sql-tool-call" || message.kind === "mcp-tool-call"
               ? {
                   id: message.id,
                   kind: message.kind,
@@ -614,13 +764,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
             ...resetState,
             agentSession: {
               ...resetState.agentSession,
-              conversation: snapshot.conversation,
-              messages: snapshot.messages.map((message) => ({
-                id: message.id,
-                kind: message.kind,
-                content: message.content,
-                createdAt: message.createdAt,
-              })),
+              ...restoreAgentSessionState(snapshot),
             },
           };
         }),
@@ -715,6 +859,77 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
           delete next[savedQueryId];
           return {
             savedQueryExecutionsById: next,
+          };
+        }),
+      upsertMCPToolCallStarted: (input) =>
+        set((state) => {
+          const toolCallId =
+            findMCPToolCallIdByItemId(
+              state.agentSession.mcpToolCallsById,
+              input.runId,
+              input.itemId,
+            ) || makeObservedMCPToolCallId(input.runId, input.itemId);
+          const previous = state.agentSession.mcpToolCallsById[toolCallId];
+          const nextToolCall: AgentMCPToolCall = {
+            id: toolCallId,
+            itemId: input.itemId,
+            runId: input.runId,
+            toolName: input.toolName,
+            input: input.input || previous?.input,
+            status: "running",
+            startedAt: previous?.startedAt || Date.now(),
+            completedAt: previous?.completedAt,
+            outputText: previous?.outputText,
+            error: previous?.error,
+          };
+
+          return {
+            agentSession: {
+              ...state.agentSession,
+              mcpToolCallsById: {
+                ...state.agentSession.mcpToolCallsById,
+                [toolCallId]: nextToolCall,
+              },
+              messages: appendMessage(state.agentSession.messages, {
+                id: `mcp:${toolCallId}`,
+                kind: "mcp-tool-call",
+                toolCallId,
+                createdAt: nextToolCall.startedAt,
+                runId: input.runId,
+              }),
+            },
+          };
+        }),
+      upsertMCPToolCallCompleted: (input) =>
+        set((state) => {
+          const toolCallId =
+            findMCPToolCallIdByItemId(
+              state.agentSession.mcpToolCallsById,
+              input.runId,
+              input.itemId,
+            ) || makeObservedMCPToolCallId(input.runId, input.itemId);
+          const previous = state.agentSession.mcpToolCallsById[toolCallId];
+          const nextToolCall: AgentMCPToolCall = {
+            id: toolCallId,
+            itemId: input.itemId,
+            runId: input.runId,
+            toolName: input.toolName,
+            input: input.input || previous?.input,
+            status: input.status,
+            startedAt: previous?.startedAt || Date.now(),
+            completedAt: Date.now(),
+            outputText: input.outputText || previous?.outputText,
+            error: input.error || previous?.error,
+          };
+
+          return {
+            agentSession: {
+              ...state.agentSession,
+              mcpToolCallsById: {
+                ...state.agentSession.mcpToolCallsById,
+                [toolCallId]: nextToolCall,
+              },
+            },
           };
         }),
       upsertSQLToolCallStarted: (input) =>
