@@ -1,10 +1,12 @@
 import type { APIContext } from "astro";
 
 import {
+  findLatestActiveLicenseInstanceByFingerprint,
   getLicenseByKey,
   getOrderRecord,
   getWebhookEvent,
   insertWebhookEvent,
+  markLicenseInstanceDeactivated,
   markLicensesRefundedByOrder,
   markWebhookEventProcessed,
   touchLicenseInstanceValidation,
@@ -12,11 +14,13 @@ import {
   upsertLicenseRecord,
   upsertOrderRecord,
   type LicenseRecord,
+  type LicenseInstanceRecord,
   type StoredRelease,
 } from "./billing-db";
 import {
   activateRemoteLicense,
   createHostedCheckout,
+  deactivateRemoteLicense,
   hashPayload,
   parseWebhookPayload,
   toInstanceInputFromLicenseApi,
@@ -39,7 +43,6 @@ import {
   HttpError,
   getBillingConfig,
   getBillingDb,
-  normalizeEmail,
   readRuntimeFlag,
   toBoolean,
   toIsoString,
@@ -76,16 +79,6 @@ function assertMatchingProduct(
 ): void {
   if (productId !== expected.productId || variantId !== expected.variantId) {
     throw new HttpError(400, "unexpected_product", "License does not match the configured product.");
-  }
-}
-
-function compareEmails(actual: string, expected: string | null): void {
-  if (!expected) {
-    return;
-  }
-
-  if (normalizeEmail(actual) !== normalizeEmail(expected)) {
-    throw new HttpError(403, "email_mismatch", "License email does not match this purchase.");
   }
 }
 
@@ -354,6 +347,33 @@ async function persistRemoteInstance(
   });
 }
 
+function toBillingInstanceInput(
+  instance: LicenseInstanceRecord,
+): BillingInstanceInput {
+  return {
+    lemonInstanceId: instance.lemon_instance_id,
+    instanceName: instance.instance_name,
+    activatedAt: instance.activated_at,
+    rawJson: instance.raw_json,
+  };
+}
+
+async function findReusableLicenseInstance(
+  context: APIContext,
+  license: LicenseRecord,
+  input: {
+    deviceFingerprint: string;
+    platform: string;
+  },
+): Promise<LicenseInstanceRecord | null> {
+  const db = getBillingDb(context);
+  return findLatestActiveLicenseInstanceByFingerprint(db, {
+    lemonLicenseId: license.lemon_license_id,
+    deviceFingerprint: input.deviceFingerprint,
+    platform: input.platform,
+  });
+}
+
 export async function createCheckoutRedirect(
   context: APIContext,
   input: {
@@ -502,7 +522,6 @@ export async function processWebhook(
 export async function activateLicense(
   context: APIContext,
   input: {
-    email: string;
     licenseKey: string;
     deviceFingerprint: string;
     deviceName: string | null;
@@ -515,17 +534,29 @@ export async function activateLicense(
     licenseKey: input.licenseKey,
   });
 
-  compareEmails(license.customer_email, input.email);
-
-  const remoteActivation = await activateRemoteLicense(config, {
-    licenseKey: input.licenseKey,
-    instanceName: buildInstanceName({
-      deviceName: input.deviceName,
-      platform: input.platform,
-    }),
+  const reusableInstance = await findReusableLicenseInstance(context, license, {
+    deviceFingerprint: input.deviceFingerprint,
+    platform: input.platform,
   });
 
-  if (!remoteActivation.ok || !remoteActivation.valid || !remoteActivation.instance) {
+  let remoteActivation = reusableInstance
+    ? await validateRemoteLicense(config, {
+        licenseKey: input.licenseKey,
+        instanceId: reusableInstance.lemon_instance_id,
+      })
+    : null;
+
+  if (!remoteActivation?.ok || !remoteActivation.valid) {
+    remoteActivation = await activateRemoteLicense(config, {
+      licenseKey: input.licenseKey,
+      instanceName: buildInstanceName({
+        deviceName: input.deviceName,
+        platform: input.platform,
+      }),
+    });
+  }
+
+  if (!remoteActivation.ok || !remoteActivation.valid) {
     throw new HttpError(
       403,
       "activation_failed",
@@ -535,7 +566,9 @@ export async function activateLicense(
 
   const refreshedLicense = await ensureLocalLicenseFromRemote(context, remoteActivation);
   const activeLicense = refreshedLicense ?? license;
-  const remoteInstance = toInstanceInputFromLicenseApi(remoteActivation);
+  const remoteInstance =
+    toInstanceInputFromLicenseApi(remoteActivation) ??
+    (reusableInstance ? toBillingInstanceInput(reusableInstance) : null);
 
   if (activeLicense.local_status !== "active") {
     throw new HttpError(
@@ -577,7 +610,6 @@ export async function validateLicense(
   input: {
     licenseKey: string;
     instanceId: string | null;
-    email: string | null;
     currentVersion: string | null;
   },
 ): Promise<unknown> {
@@ -586,8 +618,6 @@ export async function validateLicense(
     licenseKey: input.licenseKey,
     instanceId: input.instanceId ?? undefined,
   });
-
-  compareEmails(licenseLookup.license.customer_email, input.email);
 
   if (licenseLookup.license.local_status !== "active") {
     throw new HttpError(
@@ -621,12 +651,73 @@ export async function validateLicense(
   };
 }
 
+export async function deactivateLicense(
+  context: APIContext,
+  input: {
+    licenseKey: string;
+    instanceId: string;
+  },
+): Promise<unknown> {
+  const db = getBillingDb(context);
+  const config = getBillingConfig(context);
+  const license = await getCachedOrValidatedLicense(context, {
+    licenseKey: input.licenseKey,
+    instanceId: input.instanceId,
+  });
+
+  if (license.local_status !== "active") {
+    throw new HttpError(
+      403,
+      "license_blocked",
+      `License is ${license.local_status}.`,
+    );
+  }
+
+  const remoteValidation = await validateRemoteLicense(config, {
+    licenseKey: input.licenseKey,
+    instanceId: input.instanceId,
+  });
+
+  if (!remoteValidation.ok || !remoteValidation.valid) {
+    throw new HttpError(
+      403,
+      "license_invalid",
+      remoteValidation.error ?? "License validation failed.",
+    );
+  }
+
+  const remote = await deactivateRemoteLicense(config, {
+    licenseKey: input.licenseKey,
+    instanceId: input.instanceId,
+  });
+
+  if (!remote.ok || !toBoolean(remote.raw.deactivated)) {
+    throw new HttpError(
+      502,
+      "deactivation_failed",
+      remote.error ?? "Remote deactivation failed.",
+    );
+  }
+
+  const refreshedLicense = await ensureLocalLicenseFromRemote(context, remote);
+  await markLicenseInstanceDeactivated(
+    db,
+    input.instanceId,
+    new Date().toISOString(),
+    JSON.stringify(remote.raw),
+  );
+
+  return {
+    deactivated: true,
+    license: summarizeLicense(refreshedLicense ?? license),
+  };
+}
+
 export async function checkForUpdates(
   context: APIContext,
   input: {
     licenseKey: string;
     instanceId: string | null;
-    email: string | null;
     currentVersion: string;
     platform: string;
     arch: string;
@@ -638,8 +729,6 @@ export async function checkForUpdates(
     licenseKey: input.licenseKey,
     instanceId: input.instanceId ?? undefined,
   });
-
-  compareEmails(license.customer_email, input.email);
 
   if (license.local_status !== "active") {
     throw new HttpError(

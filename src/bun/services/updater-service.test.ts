@@ -63,10 +63,8 @@ function createLicenseState(
   return {
     tier,
     status: tier === "pro" ? "active" : "none",
-    email: "",
     licenseKey: "",
     instanceId: "",
-    deviceFingerprint: "",
     updatesUntil: null,
     lastValidatedAt: null,
     currentVersionAllowed: tier === "pro" ? true : null,

@@ -45,10 +45,8 @@ describe("desktop license state helpers", () => {
     expect(createEmptyDesktopLicenseState()).toEqual({
       tier: "community",
       status: "none",
-      email: "",
       licenseKey: "",
       instanceId: "",
-      deviceFingerprint: "",
       updatesUntil: null,
       lastValidatedAt: null,
       currentVersionAllowed: null,
@@ -68,7 +66,6 @@ describe("desktop license state helpers", () => {
   it("marks an active and entitled saved license as pro", () => {
     expect(
       toDesktopLicenseState({
-        email: "pro@example.com",
         licenseKey: "license-key",
         instanceId: "instance-1",
         status: "active",
@@ -79,7 +76,6 @@ describe("desktop license state helpers", () => {
     ).toMatchObject({
       tier: "pro",
       status: "active",
-      email: "pro@example.com",
       licenseKey: "license-key",
       instanceId: "instance-1",
       currentVersionAllowed: true,
@@ -89,7 +85,6 @@ describe("desktop license state helpers", () => {
   it("falls back to community when the current version is outside the update window", () => {
     expect(
       toDesktopLicenseState({
-        email: "pro@example.com",
         licenseKey: "license-key",
         status: "active",
         currentVersionAllowed: false,

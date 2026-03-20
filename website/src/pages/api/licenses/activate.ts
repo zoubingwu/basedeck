@@ -5,7 +5,6 @@ import { activateLicense } from "../../../lib/server/license-service";
 import { errorResponse, jsonResponse } from "../../../lib/server/runtime";
 
 const activateSchema = z.object({
-  email: z.string().email(),
   licenseKey: z.string().min(1),
   deviceFingerprint: z.string().min(1),
   deviceName: z.string().trim().min(1).nullable().optional(),
@@ -19,7 +18,6 @@ export const POST: APIRoute = async (context) => {
   try {
     const input = activateSchema.parse(await context.request.json());
     const result = await activateLicense(context, {
-      email: input.email,
       licenseKey: input.licenseKey,
       deviceFingerprint: input.deviceFingerprint,
       deviceName: input.deviceName ?? null,

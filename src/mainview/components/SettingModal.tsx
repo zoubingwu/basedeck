@@ -5,6 +5,7 @@ import {
   hasProAccess,
 } from "@shared/contracts";
 import { useQueryClient } from "@tanstack/react-query";
+import { Loader } from "lucide-react";
 import { memo, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { APP_EVENTS, api, onEvent } from "@/bridge";
@@ -43,6 +44,16 @@ interface SettingsModalProps {
   children: React.ReactNode;
 }
 
+const LEMON_MY_ORDERS_URL = "https://app.lemonsqueezy.com/my-orders";
+
+type LicenseStatusCopy = {
+  title: string;
+  benefits: string;
+  detail?: string;
+  updatesLabel?: string;
+  warning?: string;
+};
+
 function formatLicenseDate(value: string): string {
   return new Intl.DateTimeFormat(undefined, {
     dateStyle: "medium",
@@ -50,26 +61,62 @@ function formatLicenseDate(value: string): string {
   }).format(new Date(value));
 }
 
-function formatLicenseSummary(licenseState: DesktopLicenseState): string {
+function getLicenseStatusCopy(
+  licenseState: DesktopLicenseState,
+): LicenseStatusCopy {
+  const communityBenefits =
+    "Includes up to 2 saved connections and 2 open tabs.";
+  const proBenefits = "Includes unlimited saved connections and open tabs.";
+
   if (licenseState.devUnlockedPro && licenseState.tier !== "pro") {
-    return "Pro limits are unlocked for this dev session.";
+    return {
+      title: "Pro is unlocked for this dev session.",
+      benefits: proBenefits,
+      detail: "License checks are bypassed in this local dev session.",
+    };
   }
 
   if (hasProAccess(licenseState)) {
-    return "Pro is active on this device.";
+    return {
+      title: "Pro is active on this device.",
+      benefits: proBenefits,
+      updatesLabel: "Pro updates included until",
+    };
   }
 
   switch (licenseState.status) {
     case "refunded":
-      return "Community mode. This Pro license was refunded.";
+      return {
+        title: "You're using Community tier.",
+        benefits: communityBenefits,
+        detail: "This license was refunded.",
+      };
     case "disabled":
-      return "Community mode. This Pro license is disabled.";
+      return {
+        title: "You're using Community tier.",
+        benefits: communityBenefits,
+        detail: "This license has been disabled.",
+      };
     case "invalid":
-      return "Community mode. Re-enter a valid Pro license to unlock more.";
+      return {
+        title: "You're using Community tier.",
+        benefits: communityBenefits,
+        detail: "Enter a valid license key to activate Pro.",
+      };
     case "active":
-      return "Community mode. This version is outside your saved Pro update window.";
+      return {
+        title: "You're using Community tier on this version.",
+        benefits: communityBenefits,
+        detail: "This license includes older Pro releases only.",
+        updatesLabel: "This license includes Pro updates through",
+        warning: "Renew Pro to unlock this version and newer releases.",
+      };
     default:
-      return "Community mode. Activate Pro to unlock more.";
+      return {
+        title: "You're using Community tier.",
+        benefits: communityBenefits,
+        detail: "Activate Pro for unlimited saved connections and open tabs.",
+      };
   }
 }
 
@@ -79,9 +126,11 @@ function SettingsModal({ children }: SettingsModalProps) {
   const [open, setOpen] = useState(false);
   const [agentProvider, setAgentProvider] = useState<AgentProvider>("codex");
   const [isSavingAgent, setIsSavingAgent] = useState(false);
-  const [licenseEmail, setLicenseEmail] = useState("");
+  const [isOpeningLostKey, setIsOpeningLostKey] = useState(false);
   const [licenseKey, setLicenseKey] = useState("");
-  const [isSavingLicense, setIsSavingLicense] = useState(false);
+  const [licenseAction, setLicenseAction] = useState<
+    "activate" | "deactivate" | null
+  >(null);
   const clearAgentSession = useWorkspaceStore(
     (state) => state.clearAgentSession,
   );
@@ -90,6 +139,8 @@ function SettingsModal({ children }: SettingsModalProps) {
   );
   const licenseState = useAppShellStore((state) => state.licenseState);
   const setLicenseState = useAppShellStore((state) => state.setLicenseState);
+  const licenseStatusCopy = getLicenseStatusCopy(licenseState);
+  const isSavingLicense = licenseAction !== null;
 
   const { data: agentSettings } = useAgentSettingsQuery();
 
@@ -111,9 +162,8 @@ function SettingsModal({ children }: SettingsModalProps) {
   }, [agentSettings]);
 
   useEffect(() => {
-    setLicenseEmail(licenseState.email);
     setLicenseKey(licenseState.licenseKey);
-  }, [licenseState.email, licenseState.licenseKey]);
+  }, [licenseState.licenseKey]);
 
   const handleBaseThemeChange = (newBaseTheme: string) => {
     setBaseTheme(newBaseTheme);
@@ -157,17 +207,16 @@ function SettingsModal({ children }: SettingsModalProps) {
   };
 
   const handleActivateLicense = async () => {
-    if (!licenseEmail.trim() || !licenseKey.trim()) {
+    if (!licenseKey.trim()) {
       toast.error("Missing Pro license details", {
-        description: "Enter both your purchase email and license key.",
+        description: "Enter your license key.",
       });
       return;
     }
 
-    setIsSavingLicense(true);
+    setLicenseAction("activate");
     try {
       const nextState = await api.license.activate({
-        email: licenseEmail.trim(),
         licenseKey: licenseKey.trim(),
       });
       setLicenseState(nextState);
@@ -181,48 +230,47 @@ function SettingsModal({ children }: SettingsModalProps) {
           error instanceof Error ? error.message : "Please try again.",
       });
     } finally {
-      setIsSavingLicense(false);
+      setLicenseAction(null);
     }
   };
 
-  const handleValidateLicense = async () => {
-    setIsSavingLicense(true);
+  const handleDeactivateLicense = async () => {
+    setLicenseAction("deactivate");
     try {
-      const nextState = await api.license.validate();
+      const nextState = await api.license.deactivate();
       setLicenseState(nextState);
-      toast.success("License validated", {
-        description: hasProAccess(nextState)
-          ? "Pro access is active on this device."
-          : "This install is currently using Community limits.",
-      });
-    } catch (error) {
-      await refreshLocalLicenseState().catch(() => null);
-      toast.error("Validation failed", {
-        description:
-          error instanceof Error ? error.message : "Please try again.",
-      });
-    } finally {
-      setIsSavingLicense(false);
-    }
-  };
-
-  const handleClearLicense = async () => {
-    setIsSavingLicense(true);
-    try {
-      const nextState = await api.license.clear();
-      setLicenseState(nextState);
-      setLicenseEmail("");
       setLicenseKey("");
-      toast.success("Pro activation cleared", {
-        description: "This desktop install is back on Community limits.",
+      toast.success("Device deactivated", {
+        description: "This Mac is back on Community limits.",
       });
     } catch (error) {
-      toast.error("Could not clear activation", {
+      toast.error("Could not deactivate this device", {
         description:
           error instanceof Error ? error.message : "Please try again.",
       });
     } finally {
-      setIsSavingLicense(false);
+      setLicenseAction(null);
+    }
+  };
+
+  const handleOpenLostKey = async () => {
+    setIsOpeningLostKey(true);
+    try {
+      const opened = await api.window.openExternalUrl({
+        url: LEMON_MY_ORDERS_URL,
+      });
+      if (!opened) {
+        toast.error("Could not open My Orders", {
+          description: LEMON_MY_ORDERS_URL,
+        });
+      }
+    } catch (error) {
+      toast.error("Could not open My Orders", {
+        description:
+          error instanceof Error ? error.message : LEMON_MY_ORDERS_URL,
+      });
+    } finally {
+      setIsOpeningLostKey(false);
     }
   };
 
@@ -254,14 +302,14 @@ function SettingsModal({ children }: SettingsModalProps) {
               className="w-full justify-start font-normal"
               onClick={() => setActiveTab("agent")}
             >
-              AI Agent
+              Agent
             </Button>
             <Button
               variant={activeTab === "license" ? "secondary" : "ghost"}
               className="w-full justify-start font-normal"
               onClick={() => setActiveTab("license")}
             >
-              Pro License
+              License
             </Button>
           </div>
 
@@ -386,22 +434,27 @@ function SettingsModal({ children }: SettingsModalProps) {
             {activeTab === "license" && (
               <div className="space-y-6">
                 <div>
-                  <h3 className="text-lg font-medium mb-4">Pro License</h3>
+                  <h3 className="text-lg font-medium mb-4">License</h3>
                   <div className="space-y-4 max-w-lg">
                     <div
                       data-testid="settings-modal-license-status"
                       className="rounded-md border border-border/70 bg-muted/40 px-4 py-3 text-sm"
                     >
                       <div className="font-medium">
-                        {formatLicenseSummary(licenseState)}
+                        {licenseStatusCopy.title}
                       </div>
                       <div className="mt-1 text-xs text-muted-foreground">
-                        Community includes up to 2 saved connections and 2 open
-                        tabs.
+                        {licenseStatusCopy.benefits}
                       </div>
-                      {licenseState.updatesUntil ? (
+                      {licenseStatusCopy.detail ? (
                         <div className="mt-1 text-xs text-muted-foreground">
-                          Updates until{" "}
+                          {licenseStatusCopy.detail}
+                        </div>
+                      ) : null}
+                      {licenseState.updatesUntil &&
+                      licenseStatusCopy.updatesLabel ? (
+                        <div className="mt-1 text-xs text-muted-foreground">
+                          {licenseStatusCopy.updatesLabel}{" "}
                           {formatLicenseDate(licenseState.updatesUntil)}
                         </div>
                       ) : null}
@@ -411,35 +464,14 @@ function SettingsModal({ children }: SettingsModalProps) {
                           {formatLicenseDate(licenseState.lastValidatedAt)}
                         </div>
                       ) : null}
-                      {licenseState.status === "active" &&
-                      licenseState.currentVersionAllowed === false ? (
+                      {licenseStatusCopy.warning ? (
                         <div className="mt-1 text-xs text-amber-600 dark:text-amber-400">
-                          This app version is newer than your included Pro
-                          update window.
+                          {licenseStatusCopy.warning}
                         </div>
                       ) : null}
                     </div>
 
                     <div className="space-y-3 pt-2">
-                      <div className="space-y-1">
-                        <Label
-                          htmlFor="license-email"
-                          className="text-xs uppercase tracking-wide text-muted-foreground"
-                        >
-                          Purchase email
-                        </Label>
-                        <Input
-                          id="license-email"
-                          data-testid="settings-modal-license-email-input"
-                          value={licenseEmail}
-                          onChange={(event) =>
-                            setLicenseEmail(event.target.value)
-                          }
-                          autoComplete="email"
-                          placeholder="you@example.com"
-                        />
-                      </div>
-
                       <div className="space-y-1">
                         <Label
                           htmlFor="license-key"
@@ -457,6 +489,7 @@ function SettingsModal({ children }: SettingsModalProps) {
                           className="font-mono"
                           autoComplete="off"
                           placeholder="XXXX-XXXX-XXXX-XXXX"
+                          disabled={isSavingLicense}
                         />
                       </div>
 
@@ -464,35 +497,39 @@ function SettingsModal({ children }: SettingsModalProps) {
                         <Button
                           type="button"
                           onClick={() => void handleActivateLicense()}
-                          disabled={isSavingLicense}
+                          disabled={isSavingLicense || isOpeningLostKey}
                           data-testid="settings-modal-license-activate-button"
                         >
-                          Activate Pro
+                          {licenseAction === "activate" ? (
+                            <>
+                              <Loader className="h-4 w-4 animate-spin" />
+                              Activating...
+                            </>
+                          ) : (
+                            "Activate Pro"
+                          )}
                         </Button>
+                        {licenseState.instanceId ? (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            onClick={() => void handleDeactivateLicense()}
+                            disabled={isSavingLicense || isOpeningLostKey}
+                            data-testid="settings-modal-license-deactivate-button"
+                          >
+                            {licenseAction === "deactivate"
+                              ? "Deactivating..."
+                              : "Deactivate This Device"}
+                          </Button>
+                        ) : null}
                         <Button
                           type="button"
                           variant="outline"
-                          onClick={() => void handleValidateLicense()}
-                          disabled={
-                            isSavingLicense ||
-                            !licenseState.email ||
-                            !licenseState.licenseKey
-                          }
-                          data-testid="settings-modal-license-validate-button"
+                          onClick={() => void handleOpenLostKey()}
+                          disabled={isSavingLicense || isOpeningLostKey}
+                          data-testid="settings-modal-license-lost-key-button"
                         >
-                          Revalidate
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          onClick={() => void handleClearLicense()}
-                          disabled={
-                            isSavingLicense ||
-                            (!licenseState.email && !licenseState.licenseKey)
-                          }
-                          data-testid="settings-modal-license-clear-button"
-                        >
-                          Clear
+                          {isOpeningLostKey ? "Opening..." : "Lost key?"}
                         </Button>
                       </div>
 

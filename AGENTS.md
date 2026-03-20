@@ -80,6 +80,7 @@
 - `src/bun/services/prepared-update-state-service.ts`: persists the latest downloaded updater payload metadata so restart can restore the "ready to install" state without re-downloading
 - `src/bun/services/agent-history-service.ts`: restores the latest local Codex/Claude conversation snapshot for the AI panel
 - `src/bun/services/app-secret-crypto-service.ts`: shared master-key encryption plus the once-per-launch local-auth gate before saved secret reuse
+- `src/bun/services/device-id-service.ts`: stable local device-id resolution using Keychain-backed persistence with macOS machine-id fallback for license instance reuse
 - `src/bun/services/agent-provider-adapter.ts`: Bun-side provider adapter contract for local CLI agents
 - `src/bun/services/agent-providers/`: Codex and Claude CLI launch/parsing adapters that normalize provider event streams
 - `src/bun/services/connection-credential-service.ts`: saved connection persistence, stored secret resolution, and decrypt-on-connect/test flow
@@ -119,7 +120,7 @@
 - `website/src/lib/marketing-content.ts`: shared landing-page, pricing, and FAQ copy data
 - `website/src/lib/server/`: server-only website utilities for runtime env access, D1 billing persistence, Lemon Squeezy API/webhook handling, and CI-driven release metadata sync
 - `website/src/styles/marketing.css`: shared marketing-site styles
-- `website/src/pages/api/`: Astro API routes for Lemon checkout/webhooks, internal release sync, license activate/validate, and update checks
+- `website/src/pages/api/`: Astro API routes for Lemon checkout/webhooks, internal release sync, license activate/validate/deactivate, and update checks
 - `website/src/pages/index.astro`: public landing page
 - `website/src/pages/download.astro`: download relay page that forwards visitors to the latest packaged release asset
 - `website/src/pages/pricing.astro`: pricing page with FAQ

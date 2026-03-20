@@ -27,9 +27,7 @@ class MemoryConfigService {
   }
 
   clearLicenseSettings(): DesktopLicenseState {
-    this.license = {
-      deviceFingerprint: this.license.deviceFingerprint,
-    };
+    this.license = {};
     return this.getLicenseState();
   }
 }
@@ -46,12 +44,20 @@ function createJsonResponse(body: unknown, status = 200): Response {
 describe("desktop license service", () => {
   it("activates and stores a pro license", async () => {
     const configService = new MemoryConfigService();
+    let requestBody: Record<string, unknown> | null = null;
     const service = new DesktopLicenseService(configService as never, {
       platform: "darwin",
       arch: "arm64",
       hostnameProvider: () => "work-mac",
-      fetchImpl: async () =>
-        createJsonResponse({
+      deviceIdService: {
+        getDeviceId: async () => "device-id-1",
+      },
+      fetchImpl: async (_input, init) => {
+        requestBody = JSON.parse(String(init?.body || "{}")) as Record<
+          string,
+          unknown
+        >;
+        return createJsonResponse({
           activated: true,
           currentVersionAllowed: true,
           instance: {
@@ -60,11 +66,11 @@ describe("desktop license service", () => {
           license: {
             updatesUntil: "2027-03-17T00:00:00.000Z",
           },
-        }),
+        });
+      },
     });
 
     const state = await service.activateLicense({
-      email: "pro@example.com",
       licenseKey: "license-key",
       currentVersion: "1.0.0",
     });
@@ -72,18 +78,22 @@ describe("desktop license service", () => {
     expect(state).toMatchObject({
       tier: "pro",
       status: "active",
-      email: "pro@example.com",
       licenseKey: "license-key",
       instanceId: "123",
       currentVersionAllowed: true,
       updatesUntil: "2027-03-17T00:00:00.000Z",
     });
-    expect(state.deviceFingerprint).toBeTruthy();
+    expect(requestBody).toMatchObject({
+      licenseKey: "license-key",
+      deviceFingerprint: "device-id-1",
+      deviceName: "work-mac",
+      platform: "macos",
+      currentVersion: "1.0.0",
+    });
   });
 
   it("marks a blocked license as refunded after validation fails", async () => {
     const configService = new MemoryConfigService({
-      email: "pro@example.com",
       licenseKey: "license-key",
       instanceId: "123",
       status: "active",
@@ -117,9 +127,45 @@ describe("desktop license service", () => {
     });
   });
 
+  it("deactivates the current device and clears saved license state", async () => {
+    const configService = new MemoryConfigService({
+      licenseKey: "license-key",
+      instanceId: "instance-1",
+      status: "active",
+      currentVersionAllowed: true,
+    });
+    let requestBody: Record<string, unknown> | null = null;
+    const service = new DesktopLicenseService(configService as never, {
+      fetchImpl: async (_input, init) => {
+        requestBody = JSON.parse(String(init?.body || "{}")) as Record<
+          string,
+          unknown
+        >;
+        return createJsonResponse({
+          deactivated: true,
+        });
+      },
+    });
+
+    const state = await service.deactivateSavedLicense();
+
+    if (!requestBody) {
+      throw new Error("expected deactivate request body");
+    }
+
+    expect(requestBody).toMatchObject({
+      licenseKey: "license-key",
+      instanceId: "instance-1",
+    });
+    expect(state).toMatchObject({
+      tier: "community",
+      licenseKey: "",
+      instanceId: "",
+    });
+  });
+
   it("detects a newer entitled release for pro updates", async () => {
     const configService = new MemoryConfigService({
-      email: "pro@example.com",
       licenseKey: "license-key",
       instanceId: "123",
       status: "active",

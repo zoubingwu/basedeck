@@ -275,9 +275,7 @@ export class ConfigService {
   }
 
   clearLicenseSettings(): DesktopLicenseState {
-    this.config.license = {
-      deviceFingerprint: this.config.license?.deviceFingerprint,
-    };
+    this.config.license = {};
     this.save();
     return toDesktopLicenseState(this.getLicenseSettings());
   }

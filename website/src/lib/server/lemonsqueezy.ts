@@ -321,6 +321,19 @@ export async function validateRemoteLicense(
   return postLicenseAction(config, "validate", body);
 }
 
+export async function deactivateRemoteLicense(
+  config: BillingConfig,
+  input: {
+    licenseKey: string;
+    instanceId: string;
+  },
+): Promise<LemonLicenseApiResult> {
+  return postLicenseAction(config, "deactivate", {
+    license_key: input.licenseKey,
+    instance_id: input.instanceId,
+  });
+}
+
 export async function createHostedCheckout(
   config: BillingConfig,
   input: {

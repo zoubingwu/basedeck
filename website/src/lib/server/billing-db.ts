@@ -432,6 +432,46 @@ export async function upsertLicenseInstance(
     .run();
 }
 
+export async function findLatestActiveLicenseInstanceByFingerprint(
+  db: D1Database,
+  input: {
+    lemonLicenseId: number;
+    deviceFingerprint: string;
+    platform: string;
+  },
+): Promise<LicenseInstanceRecord | null> {
+  return (
+    (await db
+      .prepare(
+        `SELECT
+          id,
+          lemon_instance_id,
+          lemon_license_id,
+          instance_name,
+          device_name,
+          device_fingerprint,
+          platform,
+          activated_at,
+          last_validated_at,
+          deactivated_at,
+          raw_json
+        FROM license_instances
+        WHERE lemon_license_id = ?
+          AND device_fingerprint = ?
+          AND platform = ?
+          AND deactivated_at IS NULL
+        ORDER BY COALESCE(last_validated_at, activated_at) DESC
+        LIMIT 1`,
+      )
+      .bind(
+        input.lemonLicenseId,
+        input.deviceFingerprint,
+        input.platform,
+      )
+      .first<LicenseInstanceRecord>()) ?? null
+  );
+}
+
 export async function touchLicenseInstanceValidation(
   db: D1Database,
   lemonInstanceId: string,
@@ -445,6 +485,22 @@ export async function touchLicenseInstanceValidation(
       WHERE lemon_instance_id = ?`,
     )
     .bind(lastValidatedAt, rawJson, lemonInstanceId)
+    .run();
+}
+
+export async function markLicenseInstanceDeactivated(
+  db: D1Database,
+  lemonInstanceId: string,
+  deactivatedAt: string,
+  rawJson: string,
+): Promise<void> {
+  await db
+    .prepare(
+      `UPDATE license_instances
+      SET deactivated_at = ?, raw_json = ?
+      WHERE lemon_instance_id = ?`,
+    )
+    .bind(deactivatedAt, rawJson, lemonInstanceId)
     .run();
 }
 

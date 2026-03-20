@@ -46,7 +46,7 @@ function toFriendlyErrorByCode(code: string): string | null {
     case APP_ERROR_CODES.SECRET_STORE_INTERNAL:
       return "Failed to access Keychain due to an internal error.";
     case APP_ERROR_CODES.COMMUNITY_CONNECTION_LIMIT_REACHED:
-      return "Community includes up to 2 saved connections. Activate Pro to save more.";
+      return "Community includes up to 2 saved connections. Activate Pro for unlimited saved connections and open tabs.";
     case APP_ERROR_CODES.CONNECTION_NAME_REQUIRED:
       return "Connection name cannot be empty.";
     case APP_ERROR_CODES.CONNECTION_NAME_ALREADY_EXISTS:
@@ -60,7 +60,14 @@ function toFriendlyErrorByCode(code: string): string | null {
     case APP_ERROR_CODES.CONNECTOR_SQL_NOT_SUPPORTED:
       return "This connector does not support SQL execution.";
     case APP_ERROR_CODES.LICENSE_NOT_ACTIVATED:
-      return "Activate Pro with your email and license key first.";
+      return "Enter your license key to activate Pro.";
+    case APP_ERROR_CODES.LICENSE_INVALID:
+    case APP_ERROR_CODES.LICENSE_NOT_FOUND:
+      return "That license key is invalid. Check it and try again.";
+    case APP_ERROR_CODES.LICENSE_BLOCKED:
+      return "This license is not active. Check your license status or contact support.";
+    case APP_ERROR_CODES.LICENSE_DEVICE_NOT_ACTIVATED:
+      return "This device does not have an active Pro activation to deactivate.";
     case APP_ERROR_CODES.LICENSE_NETWORK_ERROR:
       return "Cannot reach the license server. Check your network and try again.";
     case APP_ERROR_CODES.LICENSE_BAD_RESPONSE:
@@ -70,9 +77,12 @@ function toFriendlyErrorByCode(code: string): string | null {
     case APP_ERROR_CODES.LICENSE_DOWNLOAD_OPEN_FAILED:
       return "Could not open the installer download link. Copy the URL and open it manually.";
     case APP_ERROR_CODES.LICENSE_ACTIVATION_REQUEST_FAILED:
-      return "License activation failed. Please verify your email/license key and try again.";
+      return "Could not activate Pro. Check your license key and try again.";
+    case APP_ERROR_CODES.LICENSE_DEACTIVATION_REQUEST_FAILED:
+    case APP_ERROR_CODES.DEACTIVATE_LICENSE_FAILED:
+      return "Could not deactivate this device right now. Please try again in a moment.";
     case APP_ERROR_CODES.LICENSE_VALIDATION_REQUEST_FAILED:
-      return "License validation failed. Please try again in a moment.";
+      return "Could not refresh license status. Please try again in a moment.";
     case APP_ERROR_CODES.LICENSE_UPDATE_CHECK_REQUEST_FAILED:
       return "Update check failed. Please try again later.";
     case APP_ERROR_CODES.LICENSE_DOWNLOAD_AUTHORIZE_REQUEST_FAILED:
@@ -330,7 +340,7 @@ export const api = {
   license: {
     getState: (): Promise<DesktopLicenseState> =>
       callRPC("getLicenseState", () => getRPC().request.getLicenseState({})),
-    activate: (input: { email: string; licenseKey: string }) =>
+    activate: (input: { licenseKey: string }) =>
       callRPC("activateDesktopLicense", () =>
         getRPC().request.activateDesktopLicense(input),
       ),
@@ -338,9 +348,9 @@ export const api = {
       callRPC("validateDesktopLicense", () =>
         getRPC().request.validateDesktopLicense({}),
       ),
-    clear: (): Promise<DesktopLicenseState> =>
-      callRPC("clearDesktopLicense", () =>
-        getRPC().request.clearDesktopLicense({}),
+    deactivate: (): Promise<DesktopLicenseState> =>
+      callRPC("deactivateDesktopLicense", () =>
+        getRPC().request.deactivateDesktopLicense({}),
       ),
   },
   updater: {

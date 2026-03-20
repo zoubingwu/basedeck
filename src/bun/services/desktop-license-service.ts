@@ -1,4 +1,3 @@
-import { randomBytes } from "node:crypto";
 import { hostname } from "node:os";
 import {
   APP_ERROR_CODES,
@@ -15,6 +14,7 @@ import type {
   LicenseStatus,
 } from "../../shared/contracts";
 import { ConfigService } from "./config-service";
+import { DeviceIdService } from "./device-id-service";
 import { readBundledSmokeConfig } from "./smoke-test-config-service";
 
 type FetchImpl = (input: string, init?: RequestInit) => Promise<Response>;
@@ -25,6 +25,9 @@ type DesktopLicenseServiceOptions = {
   arch?: string;
   hostnameProvider?: () => string;
   websiteUrl?: string;
+  deviceIdService?: {
+    getDeviceId: () => Promise<string>;
+  };
 };
 
 type LicenseActivateResponse = {
@@ -42,6 +45,10 @@ type LicenseValidateResponse = {
   license?: {
     updatesUntil?: string | null;
   } | null;
+};
+
+type LicenseDeactivateResponse = {
+  deactivated?: boolean | null;
 };
 
 type UpdateCheckResponse = {
@@ -113,25 +120,18 @@ function shouldPersistLicenseFailure(code: string): boolean {
   );
 }
 
-function nextDeviceFingerprint(current: string | undefined): string {
-  const existing = current?.trim();
-  return existing || randomBytes(16).toString("hex");
-}
-
 function assertSavedLicense(settings: LicenseSettings): {
-  email: string;
   licenseKey: string;
 } {
-  const email = settings.email?.trim() || "";
   const licenseKey = settings.licenseKey?.trim() || "";
-  if (!email || !licenseKey) {
+  if (!licenseKey) {
     throw createAppError(
       APP_ERROR_CODES.LICENSE_NOT_ACTIVATED,
-      "Activate Pro with your email and license key first.",
+      "Enter your license key to activate Pro.",
     );
   }
 
-  return { email, licenseKey };
+  return { licenseKey };
 }
 
 async function parseResponseJson(response: Response): Promise<unknown> {
@@ -156,6 +156,9 @@ export class DesktopLicenseService {
   private readonly arch: string;
   private readonly hostnameProvider: () => string;
   private readonly websiteUrl: string;
+  private readonly deviceIdService: {
+    getDeviceId: () => Promise<string>;
+  };
 
   constructor(
     private readonly configService: ConfigService,
@@ -165,6 +168,7 @@ export class DesktopLicenseService {
     this.platform = normalizePlatform(options.platform ?? process.platform);
     this.arch = normalizeArch(options.arch ?? process.arch);
     this.hostnameProvider = options.hostnameProvider ?? hostname;
+    this.deviceIdService = options.deviceIdService ?? new DeviceIdService();
     const bundledSmokeConfig = readBundledSmokeConfig();
     const envWebsiteUrl = process.env[APP_WEBSITE_URL_ENV]?.trim();
     this.websiteUrl = (
@@ -180,32 +184,26 @@ export class DesktopLicenseService {
   }
 
   async activateLicense(input: {
-    email: string;
     licenseKey: string;
     currentVersion?: string | null;
   }): Promise<DesktopLicenseState> {
-    const current = this.configService.getLicenseSettings();
-    const email = input.email.trim();
     const licenseKey = input.licenseKey.trim();
-    const deviceFingerprint = nextDeviceFingerprint(current.deviceFingerprint);
+    const deviceId = await this.deviceIdService.getDeviceId();
 
     const payload = (await this.requestJson("/api/licenses/activate", {
-      email,
       licenseKey,
-      deviceFingerprint,
+      deviceFingerprint: deviceId,
       deviceName: this.hostnameProvider(),
       platform: this.platform,
       currentVersion: normalizeVersion(input.currentVersion),
     })) as LicenseActivateResponse;
 
     const next: LicenseSettings = {
-      email,
       licenseKey,
       instanceId:
         payload.instance?.id !== null && payload.instance?.id !== undefined
           ? String(payload.instance.id)
           : "",
-      deviceFingerprint,
       status: "active",
       updatesUntil: payload.license?.updatesUntil ?? undefined,
       lastValidatedAt: new Date().toISOString(),
@@ -227,7 +225,6 @@ export class DesktopLicenseService {
 
     try {
       const payload = (await this.requestJson("/api/licenses/validate", {
-        email: saved.email,
         licenseKey: saved.licenseKey,
         instanceId: current.instanceId?.trim() || null,
         currentVersion: normalizeVersion(input.currentVersion),
@@ -235,7 +232,6 @@ export class DesktopLicenseService {
 
       this.configService.saveLicenseSettings({
         ...current,
-        email: saved.email,
         licenseKey: saved.licenseKey,
         status: "active",
         updatesUntil: payload.license?.updatesUntil ?? current.updatesUntil,
@@ -253,7 +249,44 @@ export class DesktopLicenseService {
     }
   }
 
-  clearLicenseState(): DesktopLicenseState {
+  async deactivateSavedLicense(): Promise<DesktopLicenseState> {
+    const current = this.configService.getLicenseSettings();
+    const saved = assertSavedLicense(current);
+    const instanceId = current.instanceId?.trim() || "";
+
+    if (!instanceId) {
+      throw createAppError(
+        APP_ERROR_CODES.LICENSE_DEVICE_NOT_ACTIVATED,
+        "This device does not have an active Pro activation to deactivate.",
+      );
+    }
+
+    try {
+      const payload = (await this.requestJson("/api/licenses/deactivate", {
+        licenseKey: saved.licenseKey,
+        instanceId,
+      })) as LicenseDeactivateResponse;
+
+      if (payload.deactivated !== true) {
+        throw createAppError(
+          APP_ERROR_CODES.LICENSE_DEACTIVATION_REQUEST_FAILED,
+          "The license server did not confirm device deactivation.",
+        );
+      }
+    } catch (error) {
+      if (
+        isAppError(error) &&
+        error.code === APP_ERROR_CODES.LICENSE_REQUEST_FAILED
+      ) {
+        throw createAppError(
+          APP_ERROR_CODES.LICENSE_DEACTIVATION_REQUEST_FAILED,
+          error.message,
+        );
+      }
+
+      throw error;
+    }
+
     this.configService.clearLicenseSettings();
     return this.getState();
   }
@@ -267,7 +300,6 @@ export class DesktopLicenseService {
 
     try {
       const payload = (await this.requestJson("/api/updates/check", {
-        email: saved.email,
         licenseKey: saved.licenseKey,
         instanceId: current.instanceId?.trim() || null,
         currentVersion: normalizeVersion(input.currentVersion),
@@ -278,7 +310,6 @@ export class DesktopLicenseService {
 
       this.configService.saveLicenseSettings({
         ...current,
-        email: saved.email,
         licenseKey: saved.licenseKey,
         status: "active",
         updatesUntil: payload.updatesUntil ?? current.updatesUntil,
@@ -361,7 +392,7 @@ export class DesktopLicenseService {
       ).error;
       if (errorPayload?.code && errorPayload.message) {
         if (isAppError(errorPayload)) {
-          throw errorPayload;
+          throw createAppError(errorPayload.code, errorPayload.message);
         }
 
         throw createAppError(

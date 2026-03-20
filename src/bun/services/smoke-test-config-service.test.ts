@@ -42,7 +42,6 @@ describe("smoke test config service", () => {
       JSON.stringify({
         websiteUrl: "http://127.0.0.1:8787",
         license: {
-          email: "smoke@basedeck.local",
           licenseKey: "smoke-test-license",
           status: "active",
           updatesUntil: "2099-01-01T00:00:00.000Z",
@@ -60,7 +59,6 @@ describe("smoke test config service", () => {
     expect(readBundledSmokeConfig()).toEqual({
       websiteUrl: "http://127.0.0.1:8787",
       license: {
-        email: "smoke@basedeck.local",
         licenseKey: "smoke-test-license",
         status: "active",
         updatesUntil: "2099-01-01T00:00:00.000Z",

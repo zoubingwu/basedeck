@@ -303,7 +303,6 @@ describe("connection credential service", () => {
       },
       {
         license: {
-          email: "pro@example.com",
           licenseKey: "key",
           status: "active",
           currentVersionAllowed: true,

@@ -517,11 +517,7 @@ export function createBunRPC(windowController: WindowController) {
         async activateDesktopLicense(payload: unknown) {
           try {
             const input = asRecord(payload);
-            const email = input.email;
             const licenseKey = input.licenseKey;
-            if (typeof email !== "string" || !email.trim()) {
-              throw new Error("email cannot be empty");
-            }
             if (typeof licenseKey !== "string" || !licenseKey.trim()) {
               throw new Error("license key cannot be empty");
             }
@@ -536,7 +532,6 @@ export function createBunRPC(windowController: WindowController) {
 
             return toEffectiveLicenseState(
               await desktopLicenseService.activateLicense({
-                email,
                 licenseKey,
                 currentVersion,
               }),
@@ -566,13 +561,13 @@ export function createBunRPC(windowController: WindowController) {
           }
         },
 
-        async clearDesktopLicense(_payload: unknown) {
+        async deactivateDesktopLicense(_payload: unknown) {
           try {
             return toEffectiveLicenseState(
-              desktopLicenseService.clearLicenseState(),
+              await desktopLicenseService.deactivateSavedLicense(),
             );
           } catch (error) {
-            throw toRpcError(error, APP_ERROR_CODES.CLEAR_LICENSE_FAILED);
+            throw toRpcError(error, APP_ERROR_CODES.DEACTIVATE_LICENSE_FAILED);
           }
         },
 

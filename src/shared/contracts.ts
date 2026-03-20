@@ -140,10 +140,8 @@ export type LicenseStatus =
   | "refunded";
 
 export interface LicenseSettings {
-  email?: string;
   licenseKey?: string;
   instanceId?: string;
-  deviceFingerprint?: string;
   status?: LicenseStatus;
   updatesUntil?: string;
   lastValidatedAt?: string;
@@ -153,10 +151,8 @@ export interface LicenseSettings {
 export interface DesktopLicenseState {
   tier: LicenseTier;
   status: LicenseStatus;
-  email: string;
   licenseKey: string;
   instanceId: string;
-  deviceFingerprint: string;
   updatesUntil: string | null;
   lastValidatedAt: string | null;
   currentVersionAllowed: boolean | null;
@@ -559,10 +555,8 @@ export const licenseStatusSchema = z.enum([
 ]);
 
 export const licenseSettingsSchema = z.object({
-  email: z.string().email().optional(),
   licenseKey: z.string().min(1).optional(),
   instanceId: z.string().min(1).optional(),
-  deviceFingerprint: z.string().min(1).optional(),
   status: licenseStatusSchema.optional(),
   updatesUntil: z.string().datetime().optional(),
   lastValidatedAt: z.string().datetime().optional(),
@@ -594,10 +588,8 @@ export function createEmptyDesktopLicenseState(): DesktopLicenseState {
   return {
     tier: "community",
     status: "none",
-    email: "",
     licenseKey: "",
     instanceId: "",
-    deviceFingerprint: "",
     updatesUntil: null,
     lastValidatedAt: null,
     currentVersionAllowed: null,
@@ -624,7 +616,7 @@ export function toDesktopLicenseState(
     typeof settings.currentVersionAllowed === "boolean"
       ? settings.currentVersionAllowed
       : null;
-  const hasSavedLicense = Boolean(settings.email && settings.licenseKey);
+  const hasSavedLicense = Boolean(settings.licenseKey?.trim());
   const tier =
     hasSavedLicense && status === "active" && currentVersionAllowed !== false
       ? "pro"
@@ -633,10 +625,8 @@ export function toDesktopLicenseState(
   return {
     tier,
     status,
-    email: settings.email?.trim() ?? "",
     licenseKey: settings.licenseKey?.trim() ?? "",
     instanceId: settings.instanceId?.trim() ?? "",
-    deviceFingerprint: settings.deviceFingerprint?.trim() ?? "",
     updatesUntil: settings.updatesUntil ?? null,
     lastValidatedAt: settings.lastValidatedAt ?? null,
     currentVersionAllowed,

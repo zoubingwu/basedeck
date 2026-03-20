@@ -121,14 +121,14 @@ type BunRequests = {
     response: DesktopLicenseState;
   };
   activateDesktopLicense: {
-    params: { email: string; licenseKey: string };
+    params: { licenseKey: string };
     response: DesktopLicenseState;
   };
   validateDesktopLicense: {
     params: EmptyParams;
     response: DesktopLicenseState;
   };
-  clearDesktopLicense: {
+  deactivateDesktopLicense: {
     params: EmptyParams;
     response: DesktopLicenseState;
   };

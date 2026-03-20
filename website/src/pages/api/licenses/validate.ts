@@ -7,7 +7,6 @@ import { errorResponse, jsonResponse } from "../../../lib/server/runtime";
 const validateSchema = z.object({
   licenseKey: z.string().min(1),
   instanceId: z.string().trim().min(1).nullable().optional(),
-  email: z.string().email().nullable().optional(),
   currentVersion: z.string().trim().min(1).nullable().optional(),
 });
 
@@ -19,7 +18,6 @@ export const POST: APIRoute = async (context) => {
     const result = await validateLicense(context, {
       licenseKey: input.licenseKey,
       instanceId: input.instanceId ?? null,
-      email: input.email ?? null,
       currentVersion: input.currentVersion ?? null,
     });
 
