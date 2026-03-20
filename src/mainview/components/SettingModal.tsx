@@ -18,7 +18,6 @@ import {
   Dialog,
   DialogClose,
   DialogContent,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -57,7 +56,7 @@ function formatLicenseSummary(licenseState: DesktopLicenseState): string {
   }
 
   if (hasProAccess(licenseState)) {
-    return "Pro is active on this desktop.";
+    return "Pro is active on this device.";
   }
 
   switch (licenseState.status) {
@@ -93,6 +92,10 @@ function SettingsModal({ children }: SettingsModalProps) {
   const setLicenseState = useAppShellStore((state) => state.setLicenseState);
 
   const { data: agentSettings } = useAgentSettingsQuery();
+
+  const [activeTab, setActiveTab] = useState<
+    "appearance" | "agent" | "license"
+  >("appearance");
 
   useEffect(() => {
     return onEvent(APP_EVENTS.appSettingsRequested, () => {
@@ -189,7 +192,7 @@ function SettingsModal({ children }: SettingsModalProps) {
       setLicenseState(nextState);
       toast.success("License validated", {
         description: hasProAccess(nextState)
-          ? "Pro access is active on this desktop."
+          ? "Pro access is active on this device."
           : "This install is currently using Community limits.",
       });
     } catch (error) {
@@ -228,246 +231,302 @@ function SettingsModal({ children }: SettingsModalProps) {
       <DialogTrigger asChild>
         <TooltipTrigger asChild>{children}</TooltipTrigger>
       </DialogTrigger>
-      <DialogContent data-testid="settings-modal-dialog" className="max-w-xl">
-        <DialogHeader>
+      <DialogContent
+        data-testid="settings-modal-dialog"
+        className="w-[720px] p-0 overflow-hidden h-[600px] flex flex-col gap-0 border"
+      >
+        <DialogHeader className="px-6 py-4 border-b">
           <DialogTitle>Preferences</DialogTitle>
         </DialogHeader>
 
-        <fieldset
-          data-testid="settings-modal-mode-field"
-          className="grid grid-cols-4 items-center gap-4"
-        >
-          <Label htmlFor="theme-mode" className="text-right col-span-1">
-            Mode
-          </Label>
-          <RadioGroup
-            data-testid="settings-modal-mode-group"
-            value={mode}
-            onValueChange={(value) => handleModeChange(value as ThemeMode)}
-            className="col-span-3 flex space-x-2"
-            id="theme-mode"
-          >
-            <div className="flex items-center space-x-2">
-              <RadioGroupItem
-                value="light"
-                id="r-light"
-                data-testid="settings-modal-mode-light"
-              />
-              <Label htmlFor="r-light">Light</Label>
-            </div>
-            <div className="flex items-center space-x-2">
-              <RadioGroupItem
-                value="dark"
-                id="r-dark"
-                data-testid="settings-modal-mode-dark"
-              />
-              <Label htmlFor="r-dark">Dark</Label>
-            </div>
-            <div className="flex items-center space-x-2">
-              <RadioGroupItem
-                value="system"
-                id="r-system"
-                data-testid="settings-modal-mode-system"
-              />
-              <Label htmlFor="r-system">System</Label>
-            </div>
-          </RadioGroup>
-        </fieldset>
-
-        <fieldset
-          data-testid="settings-modal-theme-field"
-          className="grid grid-cols-4 items-center gap-4"
-        >
-          <Label htmlFor="base-theme" className="text-right">
-            Theme
-          </Label>
-          <Select value={baseTheme} onValueChange={handleBaseThemeChange}>
-            <SelectTrigger
-              data-testid="settings-modal-theme-select"
-              className="col-span-3 shadow-none font-medium"
-              id="base-theme"
+        <div className="flex flex-1 overflow-hidden">
+          {/* Sidebar */}
+          <div className="w-56 border-r bg-muted/20 p-4 space-y-1 overflow-y-auto">
+            <Button
+              variant={activeTab === "appearance" ? "secondary" : "ghost"}
+              className="w-full justify-start font-normal"
+              onClick={() => setActiveTab("appearance")}
             >
-              <SelectValue placeholder="Select a theme" />
-            </SelectTrigger>
-            <SelectContent>
-              {availableThemes.map((themeName) => (
-                <SelectItem key={themeName} value={themeName}>
-                  {themeName.split("-").map(capitalize).join(" ")}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </fieldset>
-
-        <fieldset
-          data-testid="settings-modal-agent-field"
-          className="grid grid-cols-4 items-start gap-4"
-        >
-          <Label htmlFor="agent-provider" className="text-right pt-2">
-            Agent
-          </Label>
-          <div className="col-span-3 space-y-2">
-            <Select
-              value={agentProvider}
-              onValueChange={(value) =>
-                void handleAgentProviderChange(value as AgentProvider)
-              }
-              disabled={isSavingAgent || isAgentRunning}
+              Appearance
+            </Button>
+            <Button
+              variant={activeTab === "agent" ? "secondary" : "ghost"}
+              className="w-full justify-start font-normal"
+              onClick={() => setActiveTab("agent")}
             >
-              <SelectTrigger
-                data-testid="settings-modal-agent-select"
-                className="shadow-none font-medium"
-                id="agent-provider"
-              >
-                <SelectValue placeholder="Select an agent provider" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="codex">Codex CLI</SelectItem>
-                <SelectItem value="claude">Claude Code</SelectItem>
-              </SelectContent>
-            </Select>
-            <p className="text-xs text-muted-foreground">
-              Changing the provider starts a fresh AI conversation.
-              {isAgentRunning ? " Stop the current run before switching." : ""}
-            </p>
+              AI Agent
+            </Button>
+            <Button
+              variant={activeTab === "license" ? "secondary" : "ghost"}
+              className="w-full justify-start font-normal"
+              onClick={() => setActiveTab("license")}
+            >
+              Pro License
+            </Button>
           </div>
-        </fieldset>
 
-        <fieldset
-          data-testid="settings-modal-license-field"
-          className="grid grid-cols-4 items-start gap-4"
-        >
-          <Label htmlFor="license-email" className="text-right pt-2">
-            License
-          </Label>
-          <div className="col-span-3 space-y-3">
-            <div
-              data-testid="settings-modal-license-status"
-              className="rounded-md border border-border/70 bg-muted/40 px-3 py-2 text-sm"
-            >
-              <div className="font-medium">
-                {formatLicenseSummary(licenseState)}
+          {/* Main Content Pane */}
+          <div className="flex-1 p-6 overflow-y-auto">
+            {activeTab === "appearance" && (
+              <div className="space-y-6">
+                <div>
+                  <h3 className="text-lg font-medium mb-4">Appearance</h3>
+                  <div className="space-y-4 max-w-lg">
+                    <div className="space-y-2">
+                      <Label htmlFor="theme-mode" className="text-sm">
+                        Mode
+                      </Label>
+                      <RadioGroup
+                        data-testid="settings-modal-mode-group"
+                        value={mode}
+                        onValueChange={(value) =>
+                          handleModeChange(value as ThemeMode)
+                        }
+                        className="flex space-x-2"
+                        id="theme-mode"
+                      >
+                        <div className="flex items-center space-x-2">
+                          <RadioGroupItem
+                            value="light"
+                            id="r-light"
+                            data-testid="settings-modal-mode-light"
+                          />
+                          <Label htmlFor="r-light">Light</Label>
+                        </div>
+                        <div className="flex items-center space-x-2">
+                          <RadioGroupItem
+                            value="dark"
+                            id="r-dark"
+                            data-testid="settings-modal-mode-dark"
+                          />
+                          <Label htmlFor="r-dark">Dark</Label>
+                        </div>
+                        <div className="flex items-center space-x-2">
+                          <RadioGroupItem
+                            value="system"
+                            id="r-system"
+                            data-testid="settings-modal-mode-system"
+                          />
+                          <Label htmlFor="r-system">System</Label>
+                        </div>
+                      </RadioGroup>
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label htmlFor="base-theme" className="text-sm">
+                        Theme Color
+                      </Label>
+                      <Select
+                        value={baseTheme}
+                        onValueChange={handleBaseThemeChange}
+                      >
+                        <SelectTrigger
+                          data-testid="settings-modal-theme-select"
+                          className="shadow-none font-medium w-full"
+                          id="base-theme"
+                        >
+                          <SelectValue placeholder="Select a theme" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {availableThemes.map((themeName) => (
+                            <SelectItem key={themeName} value={themeName}>
+                              {themeName.split("-").map(capitalize).join(" ")}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                </div>
               </div>
-              <div className="mt-1 text-xs text-muted-foreground">
-                Community includes up to 2 saved connections and 2 open tabs.
+            )}
+
+            {activeTab === "agent" && (
+              <div className="space-y-6">
+                <div>
+                  <h3 className="text-lg font-medium mb-4">
+                    AI Agent Settings
+                  </h3>
+                  <div className="space-y-4 max-w-lg">
+                    <div className="space-y-2">
+                      <Label htmlFor="agent-provider" className="text-sm">
+                        Agent Provider
+                      </Label>
+                      <Select
+                        value={agentProvider}
+                        onValueChange={(value) =>
+                          void handleAgentProviderChange(value as AgentProvider)
+                        }
+                        disabled={isSavingAgent || isAgentRunning}
+                      >
+                        <SelectTrigger
+                          data-testid="settings-modal-agent-select"
+                          className="shadow-none font-medium w-full"
+                          id="agent-provider"
+                        >
+                          <SelectValue placeholder="Select an agent provider" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="codex">Codex CLI</SelectItem>
+                          <SelectItem value="claude">Claude Code</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <p className="text-xs text-muted-foreground mt-2">
+                        Changing the provider starts a fresh AI conversation.
+                        {isAgentRunning
+                          ? " Stop the current run before switching."
+                          : ""}
+                      </p>
+                    </div>
+                  </div>
+                </div>
               </div>
-              {licenseState.updatesUntil ? (
-                <div className="mt-1 text-xs text-muted-foreground">
-                  Updates until {formatLicenseDate(licenseState.updatesUntil)}
+            )}
+
+            {activeTab === "license" && (
+              <div className="space-y-6">
+                <div>
+                  <h3 className="text-lg font-medium mb-4">Pro License</h3>
+                  <div className="space-y-4 max-w-lg">
+                    <div
+                      data-testid="settings-modal-license-status"
+                      className="rounded-md border border-border/70 bg-muted/40 px-4 py-3 text-sm"
+                    >
+                      <div className="font-medium">
+                        {formatLicenseSummary(licenseState)}
+                      </div>
+                      <div className="mt-1 text-xs text-muted-foreground">
+                        Community includes up to 2 saved connections and 2 open
+                        tabs.
+                      </div>
+                      {licenseState.updatesUntil ? (
+                        <div className="mt-1 text-xs text-muted-foreground">
+                          Updates until{" "}
+                          {formatLicenseDate(licenseState.updatesUntil)}
+                        </div>
+                      ) : null}
+                      {licenseState.lastValidatedAt ? (
+                        <div className="mt-1 text-xs text-muted-foreground">
+                          Last validated{" "}
+                          {formatLicenseDate(licenseState.lastValidatedAt)}
+                        </div>
+                      ) : null}
+                      {licenseState.status === "active" &&
+                      licenseState.currentVersionAllowed === false ? (
+                        <div className="mt-1 text-xs text-amber-600 dark:text-amber-400">
+                          This app version is newer than your included Pro
+                          update window.
+                        </div>
+                      ) : null}
+                    </div>
+
+                    <div className="space-y-3 pt-2">
+                      <div className="space-y-1">
+                        <Label
+                          htmlFor="license-email"
+                          className="text-xs uppercase tracking-wide text-muted-foreground"
+                        >
+                          Purchase email
+                        </Label>
+                        <Input
+                          id="license-email"
+                          data-testid="settings-modal-license-email-input"
+                          value={licenseEmail}
+                          onChange={(event) =>
+                            setLicenseEmail(event.target.value)
+                          }
+                          autoComplete="email"
+                          placeholder="you@example.com"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <Label
+                          htmlFor="license-key"
+                          className="text-xs uppercase tracking-wide text-muted-foreground"
+                        >
+                          License key
+                        </Label>
+                        <Input
+                          id="license-key"
+                          data-testid="settings-modal-license-key-input"
+                          value={licenseKey}
+                          onChange={(event) =>
+                            setLicenseKey(event.target.value)
+                          }
+                          className="font-mono"
+                          autoComplete="off"
+                          placeholder="XXXX-XXXX-XXXX-XXXX"
+                        />
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 pt-2">
+                        <Button
+                          type="button"
+                          onClick={() => void handleActivateLicense()}
+                          disabled={isSavingLicense}
+                          data-testid="settings-modal-license-activate-button"
+                        >
+                          Activate Pro
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => void handleValidateLicense()}
+                          disabled={
+                            isSavingLicense ||
+                            !licenseState.email ||
+                            !licenseState.licenseKey
+                          }
+                          data-testid="settings-modal-license-validate-button"
+                        >
+                          Revalidate
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          onClick={() => void handleClearLicense()}
+                          disabled={
+                            isSavingLicense ||
+                            (!licenseState.email && !licenseState.licenseKey)
+                          }
+                          data-testid="settings-modal-license-clear-button"
+                        >
+                          Clear
+                        </Button>
+                      </div>
+
+                      <p className="text-xs text-muted-foreground pt-2">
+                        Buy or renew Pro at{" "}
+                        <a
+                          href={`${DEFAULT_WEBSITE_URL}/pricing`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="underline underline-offset-2"
+                        >
+                          basedeck.app/pricing
+                        </a>
+                        .
+                      </p>
+                    </div>
+                  </div>
                 </div>
-              ) : null}
-              {licenseState.lastValidatedAt ? (
-                <div className="mt-1 text-xs text-muted-foreground">
-                  Last validated{" "}
-                  {formatLicenseDate(licenseState.lastValidatedAt)}
-                </div>
-              ) : null}
-              {licenseState.status === "active" &&
-              licenseState.currentVersionAllowed === false ? (
-                <div className="mt-1 text-xs text-amber-600 dark:text-amber-400">
-                  This app version is newer than your included Pro update
-                  window.
-                </div>
-              ) : null}
-            </div>
-
-            <div className="space-y-2">
-              <Label
-                htmlFor="license-email"
-                className="text-xs uppercase tracking-wide text-muted-foreground"
-              >
-                Purchase email
-              </Label>
-              <Input
-                id="license-email"
-                data-testid="settings-modal-license-email-input"
-                value={licenseEmail}
-                onChange={(event) => setLicenseEmail(event.target.value)}
-                autoComplete="email"
-                placeholder="you@example.com"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label
-                htmlFor="license-key"
-                className="text-xs uppercase tracking-wide text-muted-foreground"
-              >
-                License key
-              </Label>
-              <Input
-                id="license-key"
-                data-testid="settings-modal-license-key-input"
-                value={licenseKey}
-                onChange={(event) => setLicenseKey(event.target.value)}
-                className="font-mono"
-                autoComplete="off"
-                placeholder="XXXX-XXXX-XXXX-XXXX"
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                onClick={() => void handleActivateLicense()}
-                disabled={isSavingLicense}
-                data-testid="settings-modal-license-activate-button"
-              >
-                Activate Pro
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => void handleValidateLicense()}
-                disabled={
-                  isSavingLicense ||
-                  !licenseState.email ||
-                  !licenseState.licenseKey
-                }
-                data-testid="settings-modal-license-validate-button"
-              >
-                Revalidate
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => void handleClearLicense()}
-                disabled={
-                  isSavingLicense ||
-                  (!licenseState.email && !licenseState.licenseKey)
-                }
-                data-testid="settings-modal-license-clear-button"
-              >
-                Clear
-              </Button>
-            </div>
-
-            <p className="text-xs text-muted-foreground">
-              Buy or renew Pro at{" "}
-              <a
-                href={`${DEFAULT_WEBSITE_URL}/pricing`}
-                target="_blank"
-                rel="noreferrer"
-                className="underline underline-offset-2"
-              >
-                basedeck.app/pricing
-              </a>
-              .
-            </p>
+              </div>
+            )}
           </div>
-        </fieldset>
+        </div>
 
-        <DialogFooter className="mt-4 pt-4">
+        <div className="border-t px-6 py-4 flex justify-end">
           <DialogClose asChild>
             <Button
               type="button"
               variant="default"
               data-testid="settings-modal-close-button"
             >
-              Close
+              Done
             </Button>
           </DialogClose>
-        </DialogFooter>
+        </div>
       </DialogContent>
     </Dialog>
   );

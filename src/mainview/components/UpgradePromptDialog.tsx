@@ -27,7 +27,7 @@ function dialogCopy(kind: UpgradePromptKind | null): {
     return {
       title: "Unlock More Connections",
       description:
-        "Community includes up to 2 saved database connections. Upgrade to Pro to save more connections on this desktop.",
+        "Community includes up to 2 saved database connections. Upgrade to Pro to save more connections on this device.",
     };
   }
 
