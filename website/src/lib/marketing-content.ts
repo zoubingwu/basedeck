@@ -59,18 +59,18 @@ export const pricingPlans = [
     priceNote: null,
     badge: "Start here",
     description:
-      "Try the full workflow and see whether BaseDeck belongs in your daily stack.",
+      "Try the full workflow, then upgrade only when the limits get in your way.",
     features: [
       "Core database workspace",
       "Schema-aware AI workflow",
-      "Limited open tabs",
-      "Limited saved connections",
+      "Up to 2 open tabs",
+      "Up to 2 saved connections",
     ],
     ctaLabel: "Download for macOS",
     ctaHref: downloadUrl,
     ctaExternal: false,
     ctaVariant: "secondary" as const,
-    helperText: "Best for evaluation and light personal use.",
+    helperText: "Free to use with Community limits.",
   },
   {
     name: "Pro License",
@@ -83,14 +83,14 @@ export const pricingPlans = [
     features: [
       "Everything in Community",
       "Unlimited open tabs and saved connections",
-      "Lifetime access to the version you purchased",
-      "1 year of updates included",
+      "Keep using the version you activate",
+      "1 year of Pro updates included",
     ],
     ctaLabel: "Get Pro Access",
     ctaHref: "/api/lemonsqueezy/checkout",
     ctaExternal: false,
     ctaVariant: "primary" as const,
-    helperText: "Perpetual use, with one year of updates included.",
+    helperText: "One-time purchase with one year of Pro updates included.",
   },
 ] as const;
 
@@ -102,12 +102,12 @@ export const pricingComparison = [
   },
   {
     label: "Saved connections",
-    community: "Limited",
+    community: "Up to 2",
     pro: "Unlimited",
   },
   {
     label: "Open tabs",
-    community: "Limited",
+    community: "Up to 2",
     pro: "Unlimited",
   },
   {
@@ -117,8 +117,8 @@ export const pricingComparison = [
   },
   {
     label: "Updates",
-    community: "Community releases",
-    pro: "1 year included",
+    community: "Included",
+    pro: "1 year of Pro updates",
   },
 ] as const;
 
@@ -131,12 +131,12 @@ export const pricingFaqs = [
   {
     question: "Is Pro a subscription?",
     answer:
-      "No. Pro is designed as a one-time license. You keep access to the version you purchased, and one year of updates is included.",
+      "No. Pro is a one-time purchase. You keep using the version you activate, and one year of Pro updates is included.",
   },
   {
     question: "What happens after one year of updates?",
     answer:
-      "Your existing Pro version keeps working. After the included update window ends, you can stay on that version or purchase a newer license when you want the latest releases.",
+      "Your current Pro version keeps working. When the included update window ends, you can stay on that version or renew only when you want newer Pro releases.",
   },
   {
     question: "Do I need my own Codex CLI or Claude Code setup?",
