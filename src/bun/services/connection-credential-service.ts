@@ -192,7 +192,7 @@ export class ConnectionCredentialService {
       if (savedCount >= COMMUNITY_CONNECTION_LIMIT) {
         throw createAppError(
           APP_ERROR_CODES.COMMUNITY_CONNECTION_LIMIT_REACHED,
-          "Community includes up to 2 saved connections. Activate Pro to save more.",
+          "Community includes up to 2 saved connections. Activate Pro for unlimited saved connections and open tabs.",
         );
       }
     }
