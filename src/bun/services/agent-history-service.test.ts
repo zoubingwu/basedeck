@@ -25,17 +25,71 @@ function writeFileWithMtime(
   utimesSync(filePath, timestampMs / 1000, timestampMs / 1000);
 }
 
+function buildConnectionSummary(filePath: string): string {
+  return `sqlite file=${filePath}`;
+}
+
+function buildBaseDeckPrompt(
+  connectionSummary: string,
+  userPrompt: string,
+): string {
+  return [
+    "You are running inside the BaseDeck desktop app.",
+    "",
+    "Runtime context:",
+    `- Connection: ${connectionSummary}`,
+    "",
+    "User request:",
+    userPrompt,
+  ].join("\n");
+}
+
+function buildAGENTSPrelude(configDir: string): string {
+  return `# AGENTS.md instructions for ${configDir}`;
+}
+
+function buildEnvironmentContext(lines: string[]): string {
+  return [
+    "<environment_context>",
+    ...lines.map((line) => `  ${line}`),
+    "</environment_context>",
+  ].join("\n");
+}
+
 describe("agent history service", () => {
   let homeDir = "";
-  const sqliteConnection: ConnectionProfile = {
-    kind: "sqlite",
-    options: {
-      filePath: "/Users/zou/workspace/shushan/data/runtime/shushan.db",
-    },
-  };
+  let appConfigDir = "";
+  let sqliteFilePath = "";
+  let otherSqliteFilePath = "";
+  let workspaceDir = "";
+  let sqliteConnection: ConnectionProfile;
 
   beforeEach(() => {
     homeDir = mkdtempSync(join(tmpdir(), "basedeck-agent-history-"));
+    appConfigDir = join(homeDir, ".basedeck");
+    sqliteFilePath = join(
+      homeDir,
+      "workspace",
+      "shushan",
+      "data",
+      "runtime",
+      "shushan.db",
+    );
+    otherSqliteFilePath = join(
+      homeDir,
+      "workspace",
+      "other",
+      "data",
+      "runtime",
+      "other.db",
+    );
+    workspaceDir = join(homeDir, "workspace", "velodeck");
+    sqliteConnection = {
+      kind: "sqlite",
+      options: {
+        filePath: sqliteFilePath,
+      },
+    };
   });
 
   afterEach(() => {
@@ -44,7 +98,6 @@ describe("agent history service", () => {
 
   it("restores the latest Codex app session and strips injected prompt context", () => {
     const service = new AgentHistoryService({ homeDir });
-    const appConfigDir = join(homeDir, ".basedeck");
     const latestWrongConnectionPath = join(
       homeDir,
       ".codex",
@@ -84,7 +137,10 @@ describe("agent history service", () => {
             content: [
               {
                 type: "input_text",
-                text: "You are running inside the BaseDeck desktop app.\n\nRuntime context:\n- Connection: sqlite file=/Users/zou/workspace/other/data/runtime/other.db\n\nUser request:\nwrong db",
+                text: buildBaseDeckPrompt(
+                  buildConnectionSummary(otherSqliteFilePath),
+                  "wrong db",
+                ),
               },
             ],
           },
@@ -113,7 +169,7 @@ describe("agent history service", () => {
             content: [
               {
                 type: "input_text",
-                text: "# AGENTS.md instructions for /Users/zou/.basedeck",
+                text: buildAGENTSPrelude(appConfigDir),
               },
             ],
           },
@@ -128,7 +184,10 @@ describe("agent history service", () => {
             content: [
               {
                 type: "input_text",
-                text: "You are running inside the BaseDeck desktop app.\n\nRuntime context:\n- Connection: sqlite file=/Users/zou/workspace/shushan/data/runtime/shushan.db\n\nUser request:\nhi",
+                text: buildBaseDeckPrompt(
+                  buildConnectionSummary(sqliteFilePath),
+                  "hi",
+                ),
               },
             ],
           },
@@ -178,7 +237,6 @@ describe("agent history service", () => {
 
   it("restores Claude sessions from the current app config directory", () => {
     const service = new AgentHistoryService({ homeDir });
-    const appConfigDir = join(homeDir, ".basedeck");
     const projectDir = join(
       homeDir,
       ".claude",
@@ -202,8 +260,10 @@ describe("agent history service", () => {
           type: "user",
           message: {
             role: "user",
-            content:
-              "You are running inside the BaseDeck desktop app.\n\nRuntime context:\n- Connection: sqlite file=/Users/zou/workspace/shushan/data/runtime/shushan.db\n\nUser request:\nshow me the last run",
+            content: buildBaseDeckPrompt(
+              buildConnectionSummary(sqliteFilePath),
+              "show me the last run",
+            ),
           },
           uuid: "user-1",
         }),
@@ -270,7 +330,6 @@ describe("agent history service", () => {
 
   it("skips Codex platform-injected user messages during restore", () => {
     const service = new AgentHistoryService({ homeDir });
-    const appConfigDir = join(homeDir, ".basedeck");
     const appSessionPath = join(
       homeDir,
       ".codex",
@@ -301,11 +360,14 @@ describe("agent history service", () => {
             content: [
               {
                 type: "input_text",
-                text: "# AGENTS.md instructions for /Users/zou/.basedeck",
+                text: buildAGENTSPrelude(appConfigDir),
               },
               {
                 type: "input_text",
-                text: "<environment_context>\n  <cwd>/Users/zou/.basedeck</cwd>\n  <shell>zsh</shell>\n</environment_context>",
+                text: buildEnvironmentContext([
+                  `<cwd>${appConfigDir}</cwd>`,
+                  "<shell>zsh</shell>",
+                ]),
               },
             ],
           },
@@ -315,7 +377,7 @@ describe("agent history service", () => {
           type: "turn_context",
           payload: {
             turn_id: "turn-0",
-            cwd: "/Users/zou/.basedeck",
+            cwd: appConfigDir,
           },
         }),
         JSON.stringify({
@@ -328,7 +390,10 @@ describe("agent history service", () => {
             content: [
               {
                 type: "input_text",
-                text: "You are running inside the BaseDeck desktop app.\n\nRuntime context:\n- Connection: sqlite file=/Users/zou/workspace/shushan/data/runtime/shushan.db\n\nUser request:\nhi",
+                text: buildBaseDeckPrompt(
+                  buildConnectionSummary(sqliteFilePath),
+                  "hi",
+                ),
               },
             ],
           },
@@ -338,8 +403,10 @@ describe("agent history service", () => {
           type: "event_msg",
           payload: {
             type: "user_message",
-            message:
-              "You are running inside the BaseDeck desktop app.\n\nRuntime context:\n- Connection: sqlite file=/Users/zou/workspace/shushan/data/runtime/shushan.db\n\nUser request:\nhi",
+            message: buildBaseDeckPrompt(
+              buildConnectionSummary(sqliteFilePath),
+              "hi",
+            ),
           },
         }),
         JSON.stringify({
@@ -367,7 +434,11 @@ describe("agent history service", () => {
             content: [
               {
                 type: "input_text",
-                text: "<environment_context>\n  <shell>zsh</shell>\n  <current_date>2026-03-19</current_date>\n  <timezone>Asia/Shanghai</timezone>\n</environment_context>",
+                text: buildEnvironmentContext([
+                  "<shell>zsh</shell>",
+                  "<current_date>2026-03-19</current_date>",
+                  "<timezone>Asia/Shanghai</timezone>",
+                ]),
               },
             ],
           },
@@ -377,7 +448,7 @@ describe("agent history service", () => {
           type: "turn_context",
           payload: {
             turn_id: "turn-1",
-            cwd: "/Users/zou/workspace/velodeck",
+            cwd: workspaceDir,
           },
         }),
         JSON.stringify({
@@ -462,7 +533,6 @@ describe("agent history service", () => {
 
   it("restores Codex MCP tool calls from transcript items", () => {
     const service = new AgentHistoryService({ homeDir });
-    const appConfigDir = join(homeDir, ".basedeck");
     const appSessionPath = join(
       homeDir,
       ".codex",
@@ -493,7 +563,7 @@ describe("agent history service", () => {
             content: [
               {
                 type: "input_text",
-                text: "# AGENTS.md instructions for /Users/zou/.basedeck",
+                text: buildAGENTSPrelude(appConfigDir),
               },
             ],
           },
@@ -508,7 +578,10 @@ describe("agent history service", () => {
             content: [
               {
                 type: "input_text",
-                text: "You are running inside the BaseDeck desktop app.\n\nRuntime context:\n- Connection: sqlite file=/Users/zou/workspace/shushan/data/runtime/shushan.db\n\nUser request:\ninspect schema",
+                text: buildBaseDeckPrompt(
+                  buildConnectionSummary(sqliteFilePath),
+                  "inspect schema",
+                ),
               },
             ],
           },
@@ -627,7 +700,6 @@ describe("agent history service", () => {
 
   it("restores Claude MCP tool calls from transcript items", () => {
     const service = new AgentHistoryService({ homeDir });
-    const appConfigDir = join(homeDir, ".basedeck");
     const projectDir = join(
       homeDir,
       ".claude",
@@ -651,8 +723,10 @@ describe("agent history service", () => {
           type: "user",
           message: {
             role: "user",
-            content:
-              "You are running inside the BaseDeck desktop app.\n\nRuntime context:\n- Connection: sqlite file=/Users/zou/workspace/shushan/data/runtime/shushan.db\n\nUser request:\nshow me the table shape",
+            content: buildBaseDeckPrompt(
+              buildConnectionSummary(sqliteFilePath),
+              "show me the table shape",
+            ),
           },
           uuid: "user-1",
         }),
