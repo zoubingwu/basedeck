@@ -1,6 +1,15 @@
 import type { ConnectionProfile } from "@shared/contracts";
 import { readStringOption } from "@shared/options";
-import { Clock, Database, Loader, MoreHorizontal } from "lucide-react";
+import {
+  Clock,
+  Cloud,
+  Database,
+  File,
+  Loader,
+  type LucideIcon,
+  MoreHorizontal,
+  Server,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 import {
   AlertDialog,
@@ -40,31 +49,51 @@ type ConnectionCardProps = {
   lastUsed: string;
 };
 
-function connectionSummary(profile: ConnectionProfile): string {
+type ConnectionSummaryMeta = {
+  icon: LucideIcon;
+  text: string;
+};
+
+function getConnectionSummaryMeta(
+  profile: ConnectionProfile,
+): ConnectionSummaryMeta {
   const options = profile.options;
   const host = readStringOption(options, "host");
   const port = readStringOption(options, "port");
   const user = readStringOption(options, "user");
   const filePath = readStringOption(options, "filePath");
   const projectId = readStringOption(options, "projectId");
+  const databaseId = readStringOption(options, "databaseId");
+  const accountId = readStringOption(options, "accountId");
 
   if (host || port) {
     const endpoint = [host, port].filter((item) => item).join(":");
-    if (user) {
-      return `${endpoint} (${user})`;
-    }
-    return endpoint;
+    return {
+      icon: Server,
+      text: user ? `${endpoint} (${user})` : endpoint,
+    };
   }
 
   if (filePath) {
-    return filePath;
+    return {
+      icon: File,
+      text: filePath,
+    };
   }
 
-  if (projectId) {
-    return projectId;
+  const cloudIdentifier = projectId || databaseId || accountId;
+
+  if (cloudIdentifier) {
+    return {
+      icon: Cloud,
+      text: cloudIdentifier,
+    };
   }
 
-  return profile.kind;
+  return {
+    icon: Server,
+    text: profile.kind,
+  };
 }
 
 export const ConnectionCard = ({
@@ -80,7 +109,11 @@ export const ConnectionCard = ({
 }: ConnectionCardProps) => {
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const summary = useMemo(() => connectionSummary(profile), [profile]);
+  const summaryMeta = useMemo(
+    () => getConnectionSummaryMeta(profile),
+    [profile],
+  );
+  const SummaryIcon = summaryMeta.icon;
 
   const handleDeleteConfirm = async () => {
     setIsDeleting(true);
@@ -110,8 +143,8 @@ export const ConnectionCard = ({
       </CardHeader>
       <CardContent className="flex-grow space-y-2 text-sm text-muted-foreground">
         <div className="flex items-center gap-2">
-          <Database className="h-4 w-4 shrink-0" />
-          <span className="truncate">{summary}</span>
+          <SummaryIcon className="h-4 w-4 shrink-0" />
+          <span className="truncate">{summaryMeta.text}</span>
         </div>
         <div className="flex items-center gap-2">
           <Database className="h-4 w-4 shrink-0" />
