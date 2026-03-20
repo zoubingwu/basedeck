@@ -6,6 +6,7 @@ function makeTreeNode(overrides: Partial<ExplorerTreeNode>): ExplorerTreeNode {
   return {
     nodeId: "node",
     label: "node",
+    kind: "catalog-entity",
     expandable: false,
     children: [],
     ...overrides,

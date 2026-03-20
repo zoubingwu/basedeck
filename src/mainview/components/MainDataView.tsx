@@ -1,4 +1,8 @@
-import { type DataEntityRef, hasProAccess } from "@shared/contracts";
+import {
+  type DataEntityRef,
+  hasProAccess,
+  type SavedQuerySummary,
+} from "@shared/contracts";
 import { useMemoizedFn } from "ahooks";
 import { Allotment as ReactSplitView } from "allotment";
 import { api } from "@/bridge";
@@ -7,6 +11,7 @@ import { DatabaseTree } from "@/components/DatabaseTree";
 import MainDataStatusBar, {
   STATUS_BAR_HEIGHT,
 } from "@/components/MainDataStatusBar";
+import { SavedQueryTabPanel } from "@/components/SavedQueryTabPanel";
 import { SQLSnapshotTabPanel } from "@/components/SQLSnapshotTabPanel";
 import TablePlaceholder from "@/components/TablePlaceHolder";
 import { WorkspaceEmptyState } from "@/components/WorkspaceEmptyState";
@@ -32,7 +37,9 @@ import {
   MAX_AI_PANEL_WIDTH,
   MIN_AI_PANEL_WIDTH,
   makeEntityTabId,
+  makeSavedQueryTabId,
   useActiveEntityTab,
+  useActiveSavedQueryTab,
   useActiveWorkspaceTab,
   useWorkspaceStore,
 } from "@/stores/workspace-store";
@@ -53,21 +60,28 @@ const MainDataView = () => {
   const proAccess = hasProAccess(licenseState);
   const activeTab = useActiveWorkspaceTab();
   const activeEntityTab = useActiveEntityTab();
+  const activeSavedQueryTab = useActiveSavedQueryTab();
   const tabs = useWorkspaceStore((state) => state.tabs);
   const toolCallsById = useWorkspaceStore(
     (state) => state.agentSession.toolCallsById,
   );
+  const savedQueryExecutionsById = useWorkspaceStore(
+    (state) => state.savedQueryExecutionsById,
+  );
   const lastSelectedEntity = useWorkspaceStore(
     (state) => state.lastSelectedEntity,
   );
-  const selectedEntityNodeId = useWorkspaceStore(
-    (state) => state.selectedEntityNodeId,
+  const selectedExplorerNodeId = useWorkspaceStore(
+    (state) => state.selectedExplorerNodeId,
   );
   const dbTreeWidth = useWorkspaceStore((state) => state.dbTreeWidth);
   const aiPanelWidth = useWorkspaceStore((state) => state.aiPanelWidth);
   const showAIPanel = useWorkspaceStore((state) => state.showAIPanel);
   const updateStatus = useWorkspaceStore((state) => state.updateStatus);
   const openEntityTab = useWorkspaceStore((state) => state.openEntityTab);
+  const openSavedQueryTab = useWorkspaceStore(
+    (state) => state.openSavedQueryTab,
+  );
   const activateTab = useWorkspaceStore((state) => state.activateTab);
   const closeTab = useWorkspaceStore((state) => state.closeTab);
   const updateEntityTabPagination = useWorkspaceStore(
@@ -87,7 +101,9 @@ const MainDataView = () => {
   const explorerMarkdown = useMemo(
     () =>
       buildExplorerMarkdownContext({
-        rootTreeNodes,
+        rootTreeNodes: rootTreeNodes.filter(
+          (node) => node.kind !== "saved-root",
+        ),
         isLoadingRootNodes,
         loadError,
       }),
@@ -134,6 +150,18 @@ const MainDataView = () => {
       openEntityTab(entity, nodeId);
     },
   );
+  const handleSelectSavedQuery = useMemoizedFn(
+    (savedQuery: SavedQuerySummary, nodeId: string) => {
+      const tabId = makeSavedQueryTabId(savedQuery.id);
+      const alreadyOpen = tabs.some((tab) => tab.id === tabId);
+      if (!alreadyOpen && !proAccess && tabs.length >= 2) {
+        openUpgradePrompt("tabs");
+        return;
+      }
+
+      openSavedQueryTab(savedQuery, nodeId);
+    },
+  );
 
   const triggerDisconnect = useMemoizedFn(() => {
     void api.connection.disconnect();
@@ -143,6 +171,9 @@ const MainDataView = () => {
     activeTab?.kind === "sql-snapshot"
       ? toolCallsById[activeTab.toolCallId] || null
       : null;
+  const activeSavedQueryExecution = activeSavedQueryTab
+    ? savedQueryExecutionsById[activeSavedQueryTab.savedQueryId]
+    : null;
 
   useLayoutEffect(() => {
     const element = rootRef.current;
@@ -175,7 +206,8 @@ const MainDataView = () => {
     setTitleBarBusy(
       isLoadingRootNodes ||
         tableViewState === "loading" ||
-        isRefreshingCurrentPage,
+        isRefreshingCurrentPage ||
+        activeSavedQueryExecution?.status === "running",
     );
 
     return () => {
@@ -184,6 +216,7 @@ const MainDataView = () => {
   }, [
     isLoadingRootNodes,
     isRefreshingCurrentPage,
+    activeSavedQueryExecution?.status,
     setTitleBarBusy,
     tableViewState,
   ]);
@@ -224,7 +257,8 @@ const MainDataView = () => {
               loadError={loadError}
               onExpandNode={expandNode}
               onSelectEntity={handleSelectEntity}
-              selectedEntityNodeId={selectedEntityNodeId}
+              onSelectSavedQuery={handleSelectSavedQuery}
+              selectedExplorerNodeId={selectedExplorerNodeId}
             />
           </ReactSplitView.Pane>
 
@@ -290,8 +324,16 @@ const MainDataView = () => {
                       </div>
                     ) : activeTab?.kind === "sql-snapshot" ? (
                       <SQLSnapshotTabPanel
+                        connectionId={connectionProfile?.id}
                         toolCall={activeSQLToolCall}
                         connectionKind={connectionProfile?.kind}
+                      />
+                    ) : activeTab?.kind === "saved-query" ? (
+                      <SavedQueryTabPanel
+                        connectionId={connectionProfile?.id}
+                        connectionKind={connectionProfile?.kind}
+                        savedQueryId={activeTab.savedQueryId}
+                        tabId={activeTab.id}
                       />
                     ) : (
                       <WorkspaceEmptyState />

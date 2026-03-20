@@ -25,6 +25,10 @@ function tabLabel(
     return formatEntityTabTitle(tab.entity);
   }
 
+  if (tab.kind === "saved-query") {
+    return tab.title;
+  }
+
   const toolCall = toolCallsById[tab.toolCallId];
   if (!toolCall) {
     return "SQL";

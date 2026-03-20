@@ -14,6 +14,9 @@ import {
   type ExecuteSQLInput,
   type ExtractMetadataInput,
   type ReadEntityInput,
+  type SavedQueryDetail,
+  type SavedQuerySummary,
+  type SaveSavedQueryInput,
   type StartAgentRunInput,
   type StartAgentRunOutput,
   type ThemeSettings,
@@ -59,6 +62,8 @@ function toFriendlyErrorByCode(code: string): string | null {
       return "The selected connector is not available.";
     case APP_ERROR_CODES.CONNECTOR_SQL_NOT_SUPPORTED:
       return "This connector does not support SQL execution.";
+    case APP_ERROR_CODES.SAVED_QUERY_NOT_FOUND:
+      return "Saved SQL was not found. Refresh the Saved list and try again.";
     case APP_ERROR_CODES.LICENSE_NOT_ACTIVATED:
       return "Enter your license key to activate Pro.";
     case APP_ERROR_CODES.LICENSE_INVALID:
@@ -302,6 +307,18 @@ export const api = {
       ),
     readEntity: (input: ReadEntityInput) =>
       callRPC("readEntity", () => getRPC().request.readEntity(input)),
+    listSavedQueries: (): Promise<SavedQuerySummary[]> =>
+      callRPC("listSavedQueries", () => getRPC().request.listSavedQueries({})),
+    readSavedQuery: (input: {
+      savedQueryId: string;
+    }): Promise<SavedQueryDetail> =>
+      callRPC("readSavedQuery", () => getRPC().request.readSavedQuery(input)),
+    saveSavedQuery: (input: SaveSavedQueryInput): Promise<SavedQueryDetail> =>
+      callRPC("saveSavedQuery", () => getRPC().request.saveSavedQuery(input)),
+    deleteSavedQuery: (input: { savedQueryId: string }) =>
+      callRPC("deleteSavedQuery", () =>
+        getRPC().request.deleteSavedQuery(input),
+      ),
     getEntitySchema: (input: { entity: DataEntityRef }) =>
       callRPC("getEntitySchema", () => getRPC().request.getEntitySchema(input)),
   },

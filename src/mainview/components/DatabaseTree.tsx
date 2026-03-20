@@ -1,5 +1,9 @@
-import type { ConnectorKind, DataEntityRef } from "@shared/contracts";
-import { Table2Icon } from "lucide-react";
+import type {
+  ConnectorKind,
+  DataEntityRef,
+  SavedQuerySummary,
+} from "@shared/contracts";
+import { FileTextIcon, Table2Icon } from "lucide-react";
 import { memo } from "react";
 import { File, Folder, Tree } from "@/components/ui/file-tree";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -14,32 +18,48 @@ type DatabaseTreeProps = {
   loadError: Error | null;
   onExpandNode: (nodeId: string) => void;
   onSelectEntity: (entity: DataEntityRef, nodeId: string) => void;
-  selectedEntityNodeId: string;
+  onSelectSavedQuery: (savedQuery: SavedQuerySummary, nodeId: string) => void;
+  selectedExplorerNodeId: string;
 };
 
 function renderNode(
   node: ExplorerTreeNode,
   onExpandNode: (nodeId: string) => void,
   onSelectEntity: (entity: DataEntityRef, nodeId: string) => void,
-  selectedEntityNodeId: string,
+  onSelectSavedQuery: (savedQuery: SavedQuerySummary, nodeId: string) => void,
+  selectedExplorerNodeId: string,
 ) {
   if (!node.expandable) {
+    const isSelected = selectedExplorerNodeId === node.nodeId;
+    const isSavedQuery = node.kind === "saved-query";
+
     return (
       <File
         key={node.nodeId}
         data-testid="database-tree-node"
         data-node-id={node.nodeId}
-        data-node-kind="entity"
-        data-selected={selectedEntityNodeId === node.nodeId ? "true" : "false"}
+        data-node-kind={isSavedQuery ? "saved-query" : "entity"}
+        data-selected={isSelected ? "true" : "false"}
         value={node.nodeId}
-        isSelect={selectedEntityNodeId === node.nodeId}
+        isSelect={isSelected}
         onClick={(event) => {
           event.stopPropagation();
+          if (isSavedQuery && node.savedQuery) {
+            onSelectSavedQuery(node.savedQuery, node.nodeId);
+            return;
+          }
+
           if (node.entityRef) {
             onSelectEntity(node.entityRef, node.nodeId);
           }
         }}
-        fileIcon={<Table2Icon className="size-4" />}
+        fileIcon={
+          isSavedQuery ? (
+            <FileTextIcon className="size-4" />
+          ) : (
+            <Table2Icon className="size-4" />
+          )
+        }
       >
         {node.label}
       </File>
@@ -51,7 +71,13 @@ function renderNode(
       key={node.nodeId}
       data-testid="database-tree-node"
       data-node-id={node.nodeId}
-      data-node-kind="namespace"
+      data-node-kind={
+        node.kind === "saved-root"
+          ? "saved-root"
+          : node.kind === "saved-folder"
+            ? "saved-folder"
+            : "namespace"
+      }
       element={node.label}
       value={node.nodeId}
       onExpand={onExpandNode}
@@ -69,7 +95,13 @@ function renderNode(
         </File>
       ) : node.children.length > 0 ? (
         node.children.map((child) =>
-          renderNode(child, onExpandNode, onSelectEntity, selectedEntityNodeId),
+          renderNode(
+            child,
+            onExpandNode,
+            onSelectEntity,
+            onSelectSavedQuery,
+            selectedExplorerNodeId,
+          ),
         )
       ) : (
         <File
@@ -95,7 +127,8 @@ export const DatabaseTree = memo(
     loadError,
     onExpandNode,
     onSelectEntity,
-    selectedEntityNodeId,
+    onSelectSavedQuery,
+    selectedExplorerNodeId,
   }: DatabaseTreeProps) => {
     const defaultExpandedItems = rootNodes
       .filter((node) =>
@@ -134,7 +167,8 @@ export const DatabaseTree = memo(
                 node,
                 onExpandNode,
                 onSelectEntity,
-                selectedEntityNodeId,
+                onSelectSavedQuery,
+                selectedExplorerNodeId,
               ),
             )}
           </Tree>

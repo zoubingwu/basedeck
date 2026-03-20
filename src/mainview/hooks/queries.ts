@@ -5,6 +5,8 @@ import type {
   ConnectionProfile,
   ConnectorManifest,
   DesktopLicenseState,
+  SavedQueryDetail,
+  SavedQuerySummary,
   ThemeSettings,
 } from "@shared/contracts";
 import { useQuery } from "@tanstack/react-query";
@@ -47,6 +49,51 @@ export function useSavedConnectionsQuery() {
     meta: {
       errorMode: "toast",
     },
+  });
+}
+
+export function useSavedQueriesQuery(
+  connectionId?: string | null,
+  options: QueryHookOptions = {},
+) {
+  return useQuery<SavedQuerySummary[], Error>({
+    queryKey: queryKeys.savedQueries.list(connectionId),
+    queryFn: async () => {
+      const queries = await api.query.listSavedQueries();
+      return queries || [];
+    },
+    enabled: Boolean(connectionId) && options.enabled !== false,
+    meta: {
+      errorMode: "inline",
+    },
+    refetchOnWindowFocus: false,
+  });
+}
+
+export function useSavedQueryDetailQuery(
+  connectionId?: string | null,
+  savedQueryId?: string | null,
+  options: QueryHookOptions = {},
+) {
+  return useQuery<SavedQueryDetail, Error>({
+    queryKey: queryKeys.savedQueries.detail(connectionId, savedQueryId),
+    queryFn: async () => {
+      if (!savedQueryId) {
+        throw new Error("saved query ID is required");
+      }
+
+      return await api.query.readSavedQuery({
+        savedQueryId,
+      });
+    },
+    enabled:
+      Boolean(connectionId) &&
+      Boolean(savedQueryId) &&
+      options.enabled !== false,
+    meta: {
+      errorMode: "inline",
+    },
+    refetchOnWindowFocus: false,
   });
 }
 

@@ -22,6 +22,20 @@ export const queryKeys = {
       pageSize,
       pageIndex,
     ] as const,
+  savedQueries: {
+    detail: (
+      connectionId: string | null | undefined,
+      savedQueryId: string | null | undefined,
+    ) =>
+      [
+        "savedQueries",
+        "detail",
+        connectionId ?? null,
+        savedQueryId ?? null,
+      ] as const,
+    list: (connectionId: string | null | undefined) =>
+      ["savedQueries", "list", connectionId ?? null] as const,
+  },
   explorer: {
     root: (connectionId?: string) =>
       ["explorer", "root", connectionId ?? null] as const,

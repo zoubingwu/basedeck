@@ -7,6 +7,7 @@ import {
   type DataEntityRef,
   MCP_TOOL_NAMES,
   makeAgentSQLToolCallId,
+  type SavedQuerySummary,
   type SQLResult,
 } from "@shared/contracts";
 import { create } from "zustand";
@@ -70,7 +71,25 @@ export type WorkspaceSQLSnapshotTab = {
   toolCallId: string;
 };
 
-export type WorkspaceTab = WorkspaceEntityTab | WorkspaceSQLSnapshotTab;
+export type WorkspaceSavedQueryTab = {
+  id: string;
+  kind: "saved-query";
+  savedQueryId: string;
+  title: string;
+  nodeId: string;
+};
+
+export type WorkspaceTab =
+  | WorkspaceEntityTab
+  | WorkspaceSQLSnapshotTab
+  | WorkspaceSavedQueryTab;
+
+export type SavedQueryExecutionState = {
+  status: "idle" | "running" | "completed" | "failed";
+  result?: SQLResult;
+  error?: string;
+  completedAt?: number;
+};
 
 type AgentSessionState = {
   messages: WorkspaceChatMessage[];
@@ -84,7 +103,7 @@ type AgentSessionState = {
 type WorkspaceStore = {
   tabs: WorkspaceTab[];
   activeTabId: string | null;
-  selectedEntityNodeId: string;
+  selectedExplorerNodeId: string;
   lastSelectedEntity: DataEntityRef | null;
   dbTreeWidth: number;
   aiPanelWidth: number;
@@ -92,8 +111,10 @@ type WorkspaceStore = {
   titleBarBusy: boolean;
   updateStatus: UpdateStatusState;
   agentSession: AgentSessionState;
+  savedQueryExecutionsById: Record<string, SavedQueryExecutionState>;
   openEntityTab: (entity: DataEntityRef, nodeId?: string) => void;
   openSQLSnapshotTab: (toolCallId: string) => void;
+  openSavedQueryTab: (savedQuery: SavedQuerySummary, nodeId: string) => void;
   activateTab: (tabId: string) => void;
   closeTab: (tabId: string) => void;
   updateEntityTabPagination: (
@@ -130,6 +151,14 @@ type WorkspaceStore = {
   setAgentIdle: () => void;
   finishAgentRun: (runId: string) => void;
   setAgentConversation: (conversation: AgentConversationHandle | null) => void;
+  setSavedQueryExecutionRunning: (savedQueryId: string) => void;
+  setSavedQueryExecutionCompleted: (input: {
+    savedQueryId: string;
+    result?: SQLResult;
+    error?: string;
+    status: "completed" | "failed";
+  }) => void;
+  clearSavedQueryExecution: (savedQueryId: string) => void;
   upsertSQLToolCallStarted: (input: {
     runId: string;
     itemId: string;
@@ -180,6 +209,10 @@ export function makeSQLSnapshotTabId(toolCallId: string): string {
   return `sql:${toolCallId}`;
 }
 
+export function makeSavedQueryTabId(savedQueryId: string): string {
+  return `saved:${savedQueryId}`;
+}
+
 export function formatEntityTabTitle(entity: DataEntityRef): string {
   return entity.name;
 }
@@ -228,7 +261,7 @@ function initialAgentSession(): AgentSessionState {
 
 function getAgentSessionResetState(state: WorkspaceStore): Pick<
   WorkspaceStore,
-  "tabs" | "activeTabId" | "selectedEntityNodeId" | "lastSelectedEntity"
+  "tabs" | "activeTabId" | "selectedExplorerNodeId" | "lastSelectedEntity"
 > & {
   agentSession: AgentSessionState;
 } {
@@ -240,9 +273,9 @@ function getAgentSessionResetState(state: WorkspaceStore): Pick<
     agentSession: initialAgentSession(),
     tabs: nextTabs,
     activeTabId: clearedActiveSQL ? fallbackTab?.id || null : state.activeTabId,
-    ...activateDerivedEntityState(
+    ...activateDerivedTabState(
       clearedActiveSQL ? fallbackTab : null,
-      state.selectedEntityNodeId,
+      state.selectedExplorerNodeId,
       state.lastSelectedEntity,
     ),
   };
@@ -251,11 +284,12 @@ function getAgentSessionResetState(state: WorkspaceStore): Pick<
 const runtimeDefaults = {
   tabs: [] as WorkspaceTab[],
   activeTabId: null as string | null,
-  selectedEntityNodeId: "",
+  selectedExplorerNodeId: "",
   lastSelectedEntity: null as DataEntityRef | null,
   titleBarBusy: false,
   updateStatus: "idle" as UpdateStatusState,
   agentSession: initialAgentSession(),
+  savedQueryExecutionsById: {} as Record<string, SavedQueryExecutionState>,
 };
 
 function appendMessage(
@@ -342,20 +376,34 @@ function nextObservedSQLToolCallId(
   );
 }
 
-function activateDerivedEntityState(
+function activateDerivedTabState(
   tab: WorkspaceTab | null,
-  currentSelectedEntityNodeId: string,
+  currentSelectedExplorerNodeId: string,
   currentLastSelectedEntity: DataEntityRef | null,
-): Pick<WorkspaceStore, "selectedEntityNodeId" | "lastSelectedEntity"> {
-  if (!tab || tab.kind !== "entity") {
+): Pick<WorkspaceStore, "selectedExplorerNodeId" | "lastSelectedEntity"> {
+  if (!tab) {
     return {
-      selectedEntityNodeId: currentSelectedEntityNodeId,
+      selectedExplorerNodeId: currentSelectedExplorerNodeId,
+      lastSelectedEntity: currentLastSelectedEntity,
+    };
+  }
+
+  if (tab.kind === "saved-query") {
+    return {
+      selectedExplorerNodeId: tab.nodeId || currentSelectedExplorerNodeId,
+      lastSelectedEntity: currentLastSelectedEntity,
+    };
+  }
+
+  if (tab.kind !== "entity") {
+    return {
+      selectedExplorerNodeId: currentSelectedExplorerNodeId,
       lastSelectedEntity: currentLastSelectedEntity,
     };
   }
 
   return {
-    selectedEntityNodeId: tab.nodeId || currentSelectedEntityNodeId,
+    selectedExplorerNodeId: tab.nodeId || currentSelectedExplorerNodeId,
     lastSelectedEntity: tab.entity,
   };
 }
@@ -389,7 +437,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
             return {
               tabs: nextTabs,
               activeTabId: tabId,
-              selectedEntityNodeId:
+              selectedExplorerNodeId:
                 nodeId || existingTab.nodeId || entity.nodeId || "",
               lastSelectedEntity: entity,
             };
@@ -407,7 +455,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
           return {
             tabs: [...state.tabs, nextTab],
             activeTabId: nextTab.id,
-            selectedEntityNodeId: nextTab.nodeId,
+            selectedExplorerNodeId: nextTab.nodeId,
             lastSelectedEntity: entity,
           };
         }),
@@ -435,14 +483,52 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
             activeTabId: tabId,
           };
         }),
+      openSavedQueryTab: (savedQuery, nodeId) =>
+        set((state) => {
+          const tabId = makeSavedQueryTabId(savedQuery.id);
+          const existingTab = state.tabs.find(
+            (tab): tab is WorkspaceSavedQueryTab =>
+              tab.kind === "saved-query" && tab.id === tabId,
+          );
+
+          if (existingTab) {
+            return {
+              tabs: state.tabs.map((tab) =>
+                tab.id === tabId
+                  ? {
+                      ...tab,
+                      title: savedQuery.title,
+                      nodeId,
+                    }
+                  : tab,
+              ),
+              activeTabId: tabId,
+              selectedExplorerNodeId: nodeId,
+            };
+          }
+
+          const nextTab: WorkspaceSavedQueryTab = {
+            id: tabId,
+            kind: "saved-query",
+            savedQueryId: savedQuery.id,
+            title: savedQuery.title,
+            nodeId,
+          };
+
+          return {
+            tabs: [...state.tabs, nextTab],
+            activeTabId: nextTab.id,
+            selectedExplorerNodeId: nodeId,
+          };
+        }),
       activateTab: (tabId) =>
         set((state) => {
           const tab = findTab(state.tabs, tabId);
           return {
             activeTabId: tabId,
-            ...activateDerivedEntityState(
+            ...activateDerivedTabState(
               tab,
-              state.selectedEntityNodeId,
+              state.selectedExplorerNodeId,
               state.lastSelectedEntity,
             ),
           };
@@ -460,9 +546,9 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
           return {
             tabs: nextTabs,
             activeTabId: nextActiveId,
-            ...activateDerivedEntityState(
+            ...activateDerivedTabState(
               nextActiveTab,
-              state.selectedEntityNodeId,
+              state.selectedExplorerNodeId,
               state.lastSelectedEntity,
             ),
           };
@@ -601,6 +687,36 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
             conversation,
           },
         })),
+      setSavedQueryExecutionRunning: (savedQueryId) =>
+        set((state) => ({
+          savedQueryExecutionsById: {
+            ...state.savedQueryExecutionsById,
+            [savedQueryId]: {
+              status: "running",
+              result: state.savedQueryExecutionsById[savedQueryId]?.result,
+            },
+          },
+        })),
+      setSavedQueryExecutionCompleted: (input) =>
+        set((state) => ({
+          savedQueryExecutionsById: {
+            ...state.savedQueryExecutionsById,
+            [input.savedQueryId]: {
+              status: input.status,
+              result: input.result,
+              error: input.error,
+              completedAt: Date.now(),
+            },
+          },
+        })),
+      clearSavedQueryExecution: (savedQueryId) =>
+        set((state) => {
+          const next = { ...state.savedQueryExecutionsById };
+          delete next[savedQueryId];
+          return {
+            savedQueryExecutionsById: next,
+          };
+        }),
       upsertSQLToolCallStarted: (input) =>
         set((state) => {
           const toolCallId =
@@ -817,5 +933,12 @@ export function useActiveEntityTab(): WorkspaceEntityTab | null {
   return useWorkspaceStore((state) => {
     const tab = state.tabs.find((entry) => entry.id === state.activeTabId);
     return tab?.kind === "entity" ? tab : null;
+  });
+}
+
+export function useActiveSavedQueryTab(): WorkspaceSavedQueryTab | null {
+  return useWorkspaceStore((state) => {
+    const tab = state.tabs.find((entry) => entry.id === state.activeTabId);
+    return tab?.kind === "saved-query" ? tab : null;
   });
 }

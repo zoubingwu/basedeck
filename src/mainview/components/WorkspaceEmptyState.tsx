@@ -8,7 +8,7 @@ export function WorkspaceEmptyState() {
         <div className="space-y-1">
           <div className="text-sm font-medium">Nothing selected</div>
           <div className="text-xs text-muted-foreground">
-            Open a table from the explorer or inspect an agent SQL snapshot.
+            Open a table, saved SQL, or agent SQL snapshot from the workspace.
           </div>
         </div>
       </div>

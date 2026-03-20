@@ -15,6 +15,7 @@
 ## Data Model and Persistence
 
 - Config file (settings, non-sensitive connection fields, and encrypted connection secret payloads): `~/.basedeck/config.json`
+- Saved SQL files are stored per connection under `~/.basedeck/saved-sql/<connectionId>/`; nested subdirectories are allowed and mirrored in the Saved tree
 - Prepared auto-update state for downloaded-but-not-yet-applied updates: `~/.basedeck/prepared-update.json`
 - Global agent provider preference (`codex` or `claude`) is stored in `~/.basedeck/config.json`
 - Desktop license activation state (email, license key, instance id, validation timestamps, and update entitlement state) is stored in `~/.basedeck/config.json`
@@ -87,6 +88,7 @@
 - `src/bun/services/desktop-license-service.ts`: local Pro license persistence plus website activation/validation/update-authorization bridge for the desktop app
 - `src/bun/services/smoke-test-config-service.ts`: reads per-bundle smoke-test overrides from app Resources so generated local test apps can carry their own website and license fixtures
 - `src/bun/services/schema-context-cache-service.ts`: encrypted per-connection schema/sample cache used to inject schema-aware Markdown context into agent runs
+- `src/bun/services/saved-query-service.ts`: local file-backed Saved SQL list/read/save/delete service under `~/.basedeck/saved-sql`
 - `src/bun/connectors/`: manifest-backed connector implementations for supported backends
 - `src/bun/utils/`: shared connector and SQL helper utilities
 - `src/mainview/`: React renderer app shell
@@ -95,6 +97,8 @@
 - `src/mainview/components/`: renderer UI surfaces for welcome, workspace, title bar, tabs, tables, settings, and AI panel
 - `src/mainview/components/MainDataView.tsx`: main workspace shell with explorer, center pane, status bar, and AI sidebar split layout
 - `src/mainview/components/AIPanel.tsx`: AI chat panel with SQL approval controls and SQL snapshot links
+- `src/mainview/components/SavedQueryTabPanel.tsx`: Saved SQL viewer with explicit Run/Delete actions and write-query confirmation
+- `src/mainview/components/SQLResultView.tsx`: shared SQL/result renderer reused by snapshots and Saved SQL tabs
 - `src/mainview/components/SettingModal.tsx`: desktop preferences for theme, AI provider, and Pro license activation/validation
 - `src/mainview/components/TitleBar.tsx`: custom draggable title bar with double-click maximize toggle
 - `src/mainview/hooks/`: renderer data/query composition hooks for explorer, entity data, table state, updater state, and agent session bridging

@@ -1,106 +1,31 @@
-import type { ConnectorKind, SQLResult } from "@shared/contracts";
-import { getSQLFormatterLanguage } from "@shared/contracts";
+import type { ConnectorKind } from "@shared/contracts";
+import { useQueryClient } from "@tanstack/react-query";
+import { useMemoizedFn } from "ahooks";
+import { SaveIcon } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { api } from "@/bridge";
 import {
-  type ColumnDef,
-  getCoreRowModel,
-  useReactTable,
-} from "@tanstack/react-table";
-import { DatabaseZapIcon } from "lucide-react";
-import { useMemo } from "react";
-import { format as formatSQL } from "sql-formatter";
-import DataTable from "@/components/DataTable";
-import { sqlToolCallStatusTextClasses } from "@/components/sql-tool-call-status";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { renderDataTableCellValue } from "@/lib/data-table-cell";
-import { cn } from "@/lib/utils";
+  formatSQLResultSummary,
+  SQLResultView,
+} from "@/components/SQLResultView";
+import { Button } from "@/components/ui/button";
+import { queryKeys } from "@/lib/query-keys";
 import type { AgentSQLToolCall } from "@/stores/workspace-store";
 
-type SnapshotRow = Record<string, unknown>;
-
 type SQLSnapshotTabPanelProps = {
+  connectionId?: string | null;
   toolCall: AgentSQLToolCall | null;
   connectionKind?: ConnectorKind | null;
 };
 
-function formatSnapshotSQL(
-  sql: string,
-  connectionKind?: ConnectorKind | null,
-): string {
-  if (!sql.trim()) {
-    return sql;
-  }
-
-  try {
-    return formatSQL(sql, {
-      language: getSQLFormatterLanguage(connectionKind),
-    });
-  } catch {
-    return sql;
-  }
-}
-
-function resultColumns(result?: SQLResult): ColumnDef<SnapshotRow>[] {
-  const columns = result?.columns?.length
-    ? result.columns
-    : result?.rows?.length
-      ? Object.keys(result.rows[0] || {})
-      : [];
-
-  return columns.map(
-    (column): ColumnDef<SnapshotRow> => ({
-      accessorKey: column,
-      header: column,
-      cell: (info) => renderDataTableCellValue(info.getValue()),
-    }),
-  );
-}
-
-function resultSummary(result?: SQLResult): string {
-  if (!result) {
-    return "No structured result";
-  }
-
-  if (Array.isArray(result.rows)) {
-    return `${result.rows.length} rows`;
-  }
-
-  if (typeof result.rowsAffected === "number") {
-    return `${result.rowsAffected} rows affected`;
-  }
-
-  if (typeof result.lastInsertId === "number") {
-    return `Last insert id ${result.lastInsertId}`;
-  }
-
-  return result.message || "Completed";
-}
-
 export function SQLSnapshotTabPanel({
+  connectionId,
   toolCall,
   connectionKind,
 }: SQLSnapshotTabPanelProps) {
-  const columns = useMemo(
-    () => resultColumns(toolCall?.result),
-    [toolCall?.result],
-  );
-  const formattedSQL = useMemo(
-    () => (toolCall ? formatSnapshotSQL(toolCall.sql, connectionKind) : ""),
-    [connectionKind, toolCall?.sql],
-  );
-  const rows = useMemo<SnapshotRow[]>(
-    () => toolCall?.result?.rows ?? [],
-    [toolCall?.result?.rows],
-  );
-  const table = useReactTable({
-    data: rows,
-    columns,
-    getCoreRowModel: getCoreRowModel(),
-    defaultColumn: {
-      minSize: 0,
-      size: Number.MAX_SAFE_INTEGER,
-      maxSize: Number.MAX_SAFE_INTEGER,
-    },
-  });
+  const queryClient = useQueryClient();
+  const [isSaving, setIsSaving] = useState(false);
 
   if (!toolCall) {
     return (
@@ -113,61 +38,56 @@ export function SQLSnapshotTabPanel({
     );
   }
 
-  return (
-    <div
-      data-testid="sql-snapshot-tab-panel"
-      className="flex h-full min-h-0 flex-col bg-background"
-    >
-      <div
-        data-testid="sql-snapshot-tab-panel-header"
-        className="flex max-h-[50%] shrink-0 flex-col overflow-hidden border-b border-border/60"
-      >
-        <div className="flex items-center gap-2 border-b border-border/60 px-3 py-2 text-xs font-medium text-muted-foreground">
-          <DatabaseZapIcon className="size-3.5" />
-          {toolCall.description || "Executed SQL"}
-        </div>
-        <ScrollArea
-          data-testid="sql-snapshot-tab-panel-sql"
-          className="min-h-0 flex-1 bg-muted/[0.2]"
-        >
-          <pre className="force-select-text min-w-full px-3 py-3 font-mono text-[12px] leading-5 whitespace-pre-wrap break-words text-foreground">
-            {formattedSQL}
-          </pre>
-        </ScrollArea>
-      </div>
+  const handleSave = useMemoizedFn(async () => {
+    setIsSaving(true);
+    try {
+      const savedQuery = await api.query.saveSavedQuery({
+        sql: toolCall.sql,
+        title: toolCall.description,
+      });
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.savedQueries.list(connectionId),
+      });
+      toast.success("SQL saved", {
+        description: savedQuery.title,
+      });
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : String(error ?? "Failed to save SQL"),
+      );
+    } finally {
+      setIsSaving(false);
+    }
+  });
 
-      <div
-        data-testid="sql-snapshot-tab-panel-result"
-        className="flex-1 min-h-0 overflow-hidden"
-      >
-        {toolCall.error ? (
-          <div
-            data-testid="sql-snapshot-tab-panel-error"
-            className="rounded-md border border-rose-500/25 bg-rose-500/[0.05] px-4 py-3"
+  return (
+    <div data-testid="sql-snapshot-tab-panel" className="h-full">
+      <SQLResultView
+        connectionKind={connectionKind}
+        emptySummary={formatSQLResultSummary(toolCall.result)}
+        error={toolCall.error}
+        headerActions={
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={isSaving}
+            onClick={() => {
+              void handleSave();
+            }}
+            className="h-7 px-2.5 text-xs text-muted-foreground hover:text-foreground"
+            data-testid="sql-snapshot-tab-panel-save-button"
           >
-            <div
-              className={cn(
-                "mb-2 text-xs font-medium uppercase tracking-[0.12em]",
-                sqlToolCallStatusTextClasses("failed"),
-              )}
-            >
-              Execution Error
-            </div>
-            <pre className="force-select-text font-mono text-[12px] leading-5 whitespace-pre-wrap break-words text-foreground">
-              {toolCall.error}
-            </pre>
-          </div>
-        ) : columns.length > 0 && rows.length > 0 ? (
-          <DataTable table={table} />
-        ) : (
-          <div
-            data-testid="sql-snapshot-tab-panel-summary"
-            className="rounded-md bg-muted/[0.16] px-4 py-3 text-sm text-muted-foreground"
-          >
-            {resultSummary(toolCall.result)}
-          </div>
-        )}
-      </div>
+            <SaveIcon className="size-3.5" />
+            Save
+          </Button>
+        }
+        result={toolCall.result}
+        sql={toolCall.sql}
+        title={toolCall.description || "Executed SQL"}
+      />
     </div>
   );
 }

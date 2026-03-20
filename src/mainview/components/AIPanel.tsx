@@ -143,18 +143,20 @@ function SQLToolCallCard({
             {summary}
           </div>
         </div>
-        {toolCall.status === "completed" && (
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => onOpenSnapshot(toolCall.id)}
-            className="h-7 px-2.5 text-xs text-muted-foreground hover:text-foreground"
-            data-testid="ai-panel-sql-tool-call-open-snapshot-button"
-            data-tool-call-id={toolCall.id}
-          >
-            <ExternalLinkIcon className="size-3.5" />
-          </Button>
-        )}
+        <div className="flex items-center gap-1">
+          {toolCall.status === "completed" && (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => onOpenSnapshot(toolCall.id)}
+              className="h-7 px-2.5 text-xs text-muted-foreground hover:text-foreground"
+              data-testid="ai-panel-sql-tool-call-open-snapshot-button"
+              data-tool-call-id={toolCall.id}
+            >
+              <ExternalLinkIcon className="size-3.5" />
+            </Button>
+          )}
+        </div>
       </div>
 
       {toolCall.status === "awaiting_approval" && toolCall.approvalId ? (
