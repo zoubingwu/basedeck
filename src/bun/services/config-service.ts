@@ -24,6 +24,7 @@ import {
   toDesktopLicenseState,
   type WindowSettings,
 } from "../../shared/contracts";
+import { readBundledSmokeConfig } from "./smoke-test-config-service";
 
 function generateConnectionId(): string {
   return randomBytes(4).toString("hex");
@@ -60,6 +61,7 @@ function omitConnectionId(
 export class ConfigService {
   private readonly configPath: string;
   private config: ConfigData;
+  private readonly bundledSmokeConfig = readBundledSmokeConfig();
 
   constructor() {
     this.configPath = join(homedir(), CONFIG_DIR_NAME, CONFIG_FILE_NAME);
@@ -257,11 +259,12 @@ export class ConfigService {
   getLicenseSettings(): LicenseSettings {
     return {
       ...(this.config.license || {}),
+      ...(this.bundledSmokeConfig?.license || {}),
     };
   }
 
   getLicenseState(): DesktopLicenseState {
-    return toDesktopLicenseState(this.config.license);
+    return toDesktopLicenseState(this.getLicenseSettings());
   }
 
   saveLicenseSettings(settings: LicenseSettings): void {
@@ -276,6 +279,6 @@ export class ConfigService {
       deviceFingerprint: this.config.license?.deviceFingerprint,
     };
     this.save();
-    return toDesktopLicenseState(this.config.license);
+    return toDesktopLicenseState(this.getLicenseSettings());
   }
 }

@@ -4,6 +4,7 @@ import { ZodError } from "zod";
 export interface BillingRuntimeEnv {
   APP_URL?: string;
   NODE_ENV?: string;
+  BASEDECK_LOCAL_LICENSE_DEV_MODE?: string;
   LEMONSQUEEZY_API_KEY?: string;
   LEMONSQUEEZY_STORE_ID?: string;
   LEMONSQUEEZY_WEBHOOK_SECRET?: string;
@@ -55,6 +56,14 @@ function readRuntimeValue(
   }
 
   return undefined;
+}
+
+export function readRuntimeFlag(
+  context: APIContext,
+  name: keyof BillingRuntimeEnv,
+): boolean {
+  const value = readRuntimeValue(context, name);
+  return value === "1" || value === "true";
 }
 
 function requireString(

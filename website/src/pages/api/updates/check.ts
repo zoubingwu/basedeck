@@ -18,7 +18,8 @@ export const prerender = false;
 
 export const POST: APIRoute = async (context) => {
   try {
-    const input = updateCheckSchema.parse(await context.request.json());
+    const body = await context.request.json();
+    const input = updateCheckSchema.parse(body);
     const result = await checkForUpdates(context, {
       licenseKey: input.licenseKey,
       instanceId: input.instanceId ?? null,

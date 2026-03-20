@@ -5,13 +5,17 @@ import {
   createAppError,
   isAppError,
 } from "../../shared/app-errors";
-import { DEFAULT_WEBSITE_URL } from "../../shared/app-identity";
+import {
+  APP_WEBSITE_URL_ENV,
+  DEFAULT_WEBSITE_URL,
+} from "../../shared/app-identity";
 import type {
   DesktopLicenseState,
   LicenseSettings,
   LicenseStatus,
 } from "../../shared/contracts";
 import { ConfigService } from "./config-service";
+import { readBundledSmokeConfig } from "./smoke-test-config-service";
 
 type FetchImpl = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -161,10 +165,14 @@ export class DesktopLicenseService {
     this.platform = normalizePlatform(options.platform ?? process.platform);
     this.arch = normalizeArch(options.arch ?? process.arch);
     this.hostnameProvider = options.hostnameProvider ?? hostname;
-    this.websiteUrl = (options.websiteUrl ?? DEFAULT_WEBSITE_URL).replace(
-      /\/+$/,
-      "",
-    );
+    const bundledSmokeConfig = readBundledSmokeConfig();
+    const envWebsiteUrl = process.env[APP_WEBSITE_URL_ENV]?.trim();
+    this.websiteUrl = (
+      options.websiteUrl ??
+      envWebsiteUrl ??
+      bundledSmokeConfig?.websiteUrl ??
+      DEFAULT_WEBSITE_URL
+    ).replace(/\/+$/, "");
   }
 
   getState(): DesktopLicenseState {

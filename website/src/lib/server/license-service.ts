@@ -40,6 +40,7 @@ import {
   getBillingConfig,
   getBillingDb,
   normalizeEmail,
+  readRuntimeFlag,
   toBoolean,
   toIsoString,
   toNumber,
@@ -185,7 +186,7 @@ async function ensureLocalLicenseFromRemote(
   return getLicenseByKey(db, remoteLicense.licenseKey);
 }
 
-async function getRequiredLicense(
+async function getValidatedLicense(
   context: APIContext,
   input: {
     licenseKey: string;
@@ -196,27 +197,42 @@ async function getRequiredLicense(
   remote: LemonLicenseApiResult;
 }> {
   const db = getBillingDb(context);
-  const config = getBillingConfig(context);
-  let license = await getLicenseByKey(db, input.licenseKey);
+  const localDevMode = readRuntimeFlag(context, "BASEDECK_LOCAL_LICENSE_DEV_MODE");
 
-  if (!license) {
-    const remote = await validateRemoteLicense(config, {
-      licenseKey: input.licenseKey,
-      instanceId: input.instanceId,
-    });
-
-    if (!remote.ok || !remote.valid) {
-      throw new HttpError(404, "license_not_found", remote.error ?? "License is not valid.");
-    }
-
-    license = await ensureLocalLicenseFromRemote(context, remote);
+  if (localDevMode) {
+    const license = await getLicenseByKey(db, input.licenseKey);
     if (!license) {
-      throw new HttpError(404, "license_not_ready", "License exists remotely but is not ready locally yet.");
+      throw new HttpError(
+        404,
+        "license_not_found",
+        "License is not seeded in local dev mode.",
+      );
     }
 
-    return { license, remote };
+    return {
+      license,
+      remote: {
+        ok: true,
+        valid: true,
+        error: null,
+        licenseKey: null,
+        instance: input.instanceId
+          ? {
+              id: input.instanceId,
+              name: null,
+              created_at: null,
+            }
+          : null,
+        meta: null,
+        raw: {
+          devMode: true,
+          licenseKey: license.license_key,
+        },
+      },
+    };
   }
 
+  const config = getBillingConfig(context);
   const remote = await validateRemoteLicense(config, {
     licenseKey: input.licenseKey,
     instanceId: input.instanceId,
@@ -226,12 +242,62 @@ async function getRequiredLicense(
     throw new HttpError(403, "license_invalid", remote.error ?? "License validation failed.");
   }
 
-  const refreshed = await ensureLocalLicenseFromRemote(context, remote);
-  if (refreshed) {
-    license = refreshed;
+  const license = await ensureLocalLicenseFromRemote(context, remote);
+  if (!license) {
+    throw new HttpError(
+      404,
+      "license_not_ready",
+      "License exists remotely but is not ready locally yet.",
+    );
   }
 
   return { license, remote };
+}
+
+async function getCachedLicense(
+  context: APIContext,
+  input: {
+    licenseKey: string;
+    instanceId?: string;
+  },
+): Promise<LicenseRecord> {
+  const db = getBillingDb(context);
+  const localDevMode = readRuntimeFlag(context, "BASEDECK_LOCAL_LICENSE_DEV_MODE");
+
+  if (localDevMode) {
+    const { license } = await getValidatedLicense(context, input);
+    return license;
+  }
+
+  const license = await getLicenseByKey(db, input.licenseKey);
+  if (!license) {
+    throw new HttpError(404, "license_not_found", "License is not cached locally.");
+  }
+
+  return license;
+}
+
+async function getCachedOrValidatedLicense(
+  context: APIContext,
+  input: {
+    licenseKey: string;
+    instanceId?: string;
+  },
+): Promise<LicenseRecord> {
+  try {
+    return await getCachedLicense(context, input);
+  } catch (error) {
+    if (
+      error instanceof HttpError &&
+      error.status === 404 &&
+      error.code === "license_not_found"
+    ) {
+      const { license } = await getValidatedLicense(context, input);
+      return license;
+    }
+
+    throw error;
+  }
 }
 
 async function resolveCurrentVersionEligibility(
@@ -445,19 +511,11 @@ export async function activateLicense(
   },
 ): Promise<unknown> {
   const config = getBillingConfig(context);
-  const licenseLookup = await getRequiredLicense(context, {
+  const license = await getCachedOrValidatedLicense(context, {
     licenseKey: input.licenseKey,
   });
 
-  compareEmails(licenseLookup.license.customer_email, input.email);
-
-  if (licenseLookup.license.local_status !== "active") {
-    throw new HttpError(
-      403,
-      "license_blocked",
-      `License is ${licenseLookup.license.local_status}.`,
-    );
-  }
+  compareEmails(license.customer_email, input.email);
 
   const remoteActivation = await activateRemoteLicense(config, {
     licenseKey: input.licenseKey,
@@ -476,8 +534,16 @@ export async function activateLicense(
   }
 
   const refreshedLicense = await ensureLocalLicenseFromRemote(context, remoteActivation);
-  const activeLicense = refreshedLicense ?? licenseLookup.license;
+  const activeLicense = refreshedLicense ?? license;
   const remoteInstance = toInstanceInputFromLicenseApi(remoteActivation);
+
+  if (activeLicense.local_status !== "active") {
+    throw new HttpError(
+      403,
+      "license_blocked",
+      `License is ${activeLicense.local_status}.`,
+    );
+  }
 
   await persistRemoteInstance(context, activeLicense, remoteInstance, {
     deviceFingerprint: input.deviceFingerprint,
@@ -516,7 +582,7 @@ export async function validateLicense(
   },
 ): Promise<unknown> {
   const db = getBillingDb(context);
-  const licenseLookup = await getRequiredLicense(context, {
+  const licenseLookup = await getValidatedLicense(context, {
     licenseKey: input.licenseKey,
     instanceId: input.instanceId ?? undefined,
   });
@@ -568,18 +634,18 @@ export async function checkForUpdates(
   },
 ): Promise<unknown> {
   const db = getBillingDb(context);
-  const licenseLookup = await getRequiredLicense(context, {
+  const license = await getCachedOrValidatedLicense(context, {
     licenseKey: input.licenseKey,
     instanceId: input.instanceId ?? undefined,
   });
 
-  compareEmails(licenseLookup.license.customer_email, input.email);
+  compareEmails(license.customer_email, input.email);
 
-  if (licenseLookup.license.local_status !== "active") {
+  if (license.local_status !== "active") {
     throw new HttpError(
       403,
       "license_blocked",
-      `License is ${licenseLookup.license.local_status}.`,
+      `License is ${license.local_status}.`,
     );
   }
 
@@ -587,7 +653,7 @@ export async function checkForUpdates(
   const { latestAllowed, latestOverall } = await getReleaseSnapshot(
     db,
     input.channel,
-    licenseLookup.license.updates_until,
+    license.updates_until,
   );
 
   const latestAllowedManifest = latestAllowed
@@ -601,9 +667,9 @@ export async function checkForUpdates(
   return {
     currentVersionAllowed: isReleaseAllowed(
       currentRelease,
-      licenseLookup.license.updates_until,
+      license.updates_until,
     ),
-    updatesUntil: licenseLookup.license.updates_until,
+    updatesUntil: license.updates_until,
     latestVersion: latestAllowed?.version ?? null,
     latestManifestUrl: latestAllowedManifest?.downloadUrl ?? null,
     latestPublicVersion: latestOverall?.version ?? null,
