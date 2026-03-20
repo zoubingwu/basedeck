@@ -18,6 +18,7 @@
     "build:mac:stable:raw": "bun run build:native:keychain && vite build && electrobun build --mac --env=stable",
     "finalize:mac:stable": "bash ./scripts/macos-finalize-release.sh",
     "build:mac:stable": "bun run build:mac:stable:raw && bun run finalize:mac:stable",
+    "smoke:update": "bun ./scripts/smoke-test-updater.ts",
     "release:minor": "bun pm version minor && git push --follow-tags",
     "release:patch": "bun pm version patch && git push --follow-tags",
     "test:ssh-integration": "BASEDECK_RUN_DOCKER_TESTS=1 bun test src/bun/services/ssh-integration.test.ts",

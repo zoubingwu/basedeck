@@ -84,6 +84,7 @@
 - `src/bun/services/agent-providers/`: Codex and Claude CLI launch/parsing adapters that normalize provider event streams
 - `src/bun/services/connection-credential-service.ts`: saved connection persistence, stored secret resolution, and decrypt-on-connect/test flow
 - `src/bun/services/desktop-license-service.ts`: local Pro license persistence plus website activation/validation/update-authorization bridge for the desktop app
+- `src/bun/services/smoke-test-config-service.ts`: reads per-bundle smoke-test overrides from app Resources so generated local test apps can carry their own website and license fixtures
 - `src/bun/services/schema-context-cache-service.ts`: encrypted per-connection schema/sample cache used to inject schema-aware Markdown context into agent runs
 - `src/bun/connectors/`: manifest-backed connector implementations for supported backends
 - `src/bun/utils/`: shared connector and SQL helper utilities
@@ -109,7 +110,7 @@
 - `src/shared/string-utils.ts`: shared pure string helpers safe across Bun and renderer
 - `native/auth-prompt-macos/`: standalone macOS local-auth helper executable and build scripts
 - `native/keychain-macos/`: Node-API macOS Keychain addon and build scripts
-- `scripts/`: local developer utility scripts, including disposable database bootstrap helpers
+- `scripts/`: local developer utility scripts, including disposable database bootstrap helpers and the Bun/TypeScript smoke updater runner that keeps local smoke services in the foreground until interrupted
 - `scripts/macos-finalize-release.sh`: finalizes stable macOS release artifacts after Electrobun packaging by re-signing inner and outer app bundles, rebuilding the DMG, and regenerating finalized patch assets
 - `scripts/sync-release-metadata.mjs`: posts GitHub Release payloads from CI to the website internal release-sync endpoint
 - `website/`: Astro marketing website used for the public landing and pricing pages
