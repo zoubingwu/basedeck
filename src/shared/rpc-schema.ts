@@ -19,6 +19,9 @@ import type {
   ExplorerNode,
   ExtractMetadataInput,
   ReadEntityInput,
+  SavedQueryDetail,
+  SavedQuerySummary,
+  SaveSavedQueryInput,
   SQLResult,
   StartAgentRunInput,
   StartAgentRunOutput,
@@ -87,6 +90,22 @@ type BunRequests = {
   readEntity: {
     params: ReadEntityInput;
     response: EntityDataPage;
+  };
+  listSavedQueries: {
+    params: EmptyParams;
+    response: SavedQuerySummary[];
+  };
+  readSavedQuery: {
+    params: { savedQueryId: string };
+    response: SavedQueryDetail;
+  };
+  saveSavedQuery: {
+    params: SaveSavedQueryInput;
+    response: SavedQueryDetail;
+  };
+  deleteSavedQuery: {
+    params: { savedQueryId: string };
+    response: void;
   };
   getEntitySchema: {
     params: { entity: DataEntityRef };

@@ -21,6 +21,8 @@ import {
   pickSQLiteFileSchema,
   readEntitySchema,
   resolveAgentSQLApprovalSchema,
+  savedQueryIdSchema,
+  saveSavedQuerySchema,
   startAgentRunSchema,
   themeSettingsSchema,
   windowSettingsSchema,
@@ -41,6 +43,7 @@ import { DevFlagsService } from "./services/dev-flags-service";
 import { logger } from "./services/logger-service";
 import { MetadataService } from "./services/metadata-service";
 import { PreparedUpdateStateService } from "./services/prepared-update-state-service";
+import { SavedQueryService } from "./services/saved-query-service";
 import { SchemaContextCacheService } from "./services/schema-context-cache-service";
 import { SessionService } from "./services/session-service";
 import { UpdaterService } from "./services/updater-service";
@@ -77,6 +80,7 @@ export const agentMCPService = new AgentMCPService(
 );
 export const agentHistoryService = new AgentHistoryService();
 export const preparedUpdateStateService = new PreparedUpdateStateService();
+export const savedQueryService = new SavedQueryService();
 export const agentService = new AgentService(
   events,
   agentMCPService,
@@ -445,6 +449,48 @@ export function createBunRPC(windowController: WindowController) {
             return await connectorService.readEntity(profile, input);
           } catch (error) {
             throw toRpcError(error, APP_ERROR_CODES.READ_ENTITY_FAILED);
+          }
+        },
+
+        async listSavedQueries(_payload: unknown) {
+          try {
+            const { connectionId } = assertActiveConnection();
+            return await savedQueryService.list(connectionId);
+          } catch (error) {
+            throw toRpcError(error, APP_ERROR_CODES.LIST_SAVED_QUERIES_FAILED);
+          }
+        },
+
+        async readSavedQuery(payload: unknown) {
+          try {
+            const input = savedQueryIdSchema.parse(payload);
+            const { connectionId } = assertActiveConnection();
+            return await savedQueryService.read(
+              connectionId,
+              input.savedQueryId,
+            );
+          } catch (error) {
+            throw toRpcError(error, APP_ERROR_CODES.READ_SAVED_QUERY_FAILED);
+          }
+        },
+
+        async saveSavedQuery(payload: unknown) {
+          try {
+            const input = saveSavedQuerySchema.parse(payload);
+            const { connectionId } = assertActiveConnection();
+            return await savedQueryService.save(connectionId, input);
+          } catch (error) {
+            throw toRpcError(error, APP_ERROR_CODES.SAVE_SAVED_QUERY_FAILED);
+          }
+        },
+
+        async deleteSavedQuery(payload: unknown) {
+          try {
+            const input = savedQueryIdSchema.parse(payload);
+            const { connectionId } = assertActiveConnection();
+            await savedQueryService.delete(connectionId, input.savedQueryId);
+          } catch (error) {
+            throw toRpcError(error, APP_ERROR_CODES.DELETE_SAVED_QUERY_FAILED);
           }
         },
 

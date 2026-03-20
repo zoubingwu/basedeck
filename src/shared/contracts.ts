@@ -287,6 +287,18 @@ export interface SQLResult {
   message?: string;
 }
 
+export interface SavedQuerySummary {
+  id: string;
+  title: string;
+  fileName: string;
+  updatedAt: string;
+}
+
+export interface SavedQueryDetail extends SavedQuerySummary {
+  sql: string;
+  classification: AgentSQLClassification;
+}
+
 export interface EntityMetadata extends EntitySchema {
   key: string;
   label: string;
@@ -340,6 +352,11 @@ export interface ExtractMetadataInput {
 export interface ExecuteSQLInput {
   query: string;
   namespace?: string;
+}
+
+export interface SaveSavedQueryInput {
+  sql: string;
+  title?: string;
 }
 
 export interface AppRpcError {
@@ -665,6 +682,15 @@ export const readEntitySchema = z.object({
   limit: z.number().int().positive(),
   offset: z.number().int().nonnegative().optional(),
   cursor: z.string().optional(),
+});
+
+export const savedQueryIdSchema = z.object({
+  savedQueryId: z.string().min(1),
+});
+
+export const saveSavedQuerySchema = z.object({
+  sql: z.string().min(1),
+  title: z.string().optional(),
 });
 
 export const getEntitySchemaSchema = z.object({
