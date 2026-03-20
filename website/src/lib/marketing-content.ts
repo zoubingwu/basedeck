@@ -77,7 +77,7 @@ export const pricingPlans = [
     price: "$39",
     originalPrice: "$59",
     priceNote: "Early bird",
-    badge: "Free for now",
+    badge: "One-time purchase",
     description:
       "Unlock the full workspace for daily use across multiple databases and projects.",
     features: [
