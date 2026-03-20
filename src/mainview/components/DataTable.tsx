@@ -1,6 +1,15 @@
-import { flexRender, Table as ReactTable } from "@tanstack/react-table";
+import {
+  type Cell,
+  flexRender,
+  type Table as ReactTable,
+} from "@tanstack/react-table";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useCallback, useRef, useState } from "react";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import {
   TableBody,
   TableCell,
@@ -8,6 +17,13 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  type DataTableCellMeta,
+  getDataTableCellDetails,
+  getDataTableCellType,
+  getDataTableCellValueText,
+  isDataTableCellExpandable,
+} from "@/lib/data-table-cell";
 
 interface DataTableProps<TData> {
   table: ReactTable<TData>;
@@ -17,6 +33,7 @@ function DataTable<TData>({ table }: DataTableProps<TData>) {
   const parentRef = useRef<HTMLDivElement>(null);
   const { rows } = table.getRowModel();
 
+  const [openCellId, setOpenCellId] = useState<string | null>(null);
   const [thumbTop, setThumbTop] = useState(0);
   const [thumbHeight, setThumbHeight] = useState(0);
   const [thumbLeft, setThumbLeft] = useState(0);
@@ -35,28 +52,36 @@ function DataTable<TData>({ table }: DataTableProps<TData>) {
       clientWidth,
     } = el;
 
-    // Vertical
     if (scrollHeight > clientHeight) {
       const ratio = clientHeight / scrollHeight;
-      const trackH = clientHeight - 8;
-      const h = Math.max(ratio * trackH, 24);
-      setThumbHeight(h);
-      setThumbTop((scrollTop / (scrollHeight - clientHeight)) * (trackH - h));
+      const trackHeight = clientHeight - 8;
+      const nextHeight = Math.max(ratio * trackHeight, 24);
+      setThumbHeight(nextHeight);
+      setThumbTop(
+        (scrollTop / (scrollHeight - clientHeight)) *
+          (trackHeight - nextHeight),
+      );
     } else {
       setThumbHeight(0);
     }
 
-    // Horizontal
     if (scrollWidth > clientWidth) {
       const ratio = clientWidth / scrollWidth;
-      const trackW = clientWidth - 8;
-      const w = Math.max(ratio * trackW, 24);
-      setThumbWidth(w);
-      setThumbLeft((scrollLeft / (scrollWidth - clientWidth)) * (trackW - w));
+      const trackWidth = clientWidth - 8;
+      const nextWidth = Math.max(ratio * trackWidth, 24);
+      setThumbWidth(nextWidth);
+      setThumbLeft(
+        (scrollLeft / (scrollWidth - clientWidth)) * (trackWidth - nextWidth),
+      );
     } else {
       setThumbWidth(0);
     }
   }, []);
+
+  const handleScroll = useCallback(() => {
+    setOpenCellId(null);
+    syncThumb();
+  }, [syncThumb]);
 
   const virtualizer = useVirtualizer({
     count: rows.length,
@@ -78,7 +103,7 @@ function DataTable<TData>({ table }: DataTableProps<TData>) {
       <div
         ref={parentRef}
         data-testid="data-table-scroll"
-        onScroll={syncThumb}
+        onScroll={handleScroll}
         className="data-table-scroll h-full min-h-0 overflow-auto bg-background tabular-nums"
       >
         <table data-testid="data-table-table" className="min-w-full text-sm">
@@ -136,22 +161,18 @@ function DataTable<TData>({ table }: DataTableProps<TData>) {
                       data-testid="data-table-row"
                       data-row-id={row.id}
                       data-row-index={virtualRow.index}
-                      className={`${virtualRow.index % 2 === 0 ? "bg-background" : "bg-muted/[0.18]"}  hover:bg-muted/60`}
+                      className={`${virtualRow.index % 2 === 0 ? "bg-background" : "bg-muted/[0.18]"} hover:bg-muted/60`}
                       style={{ height: virtualRow.size }}
                     >
                       {row.getVisibleCells().map((cell) => (
-                        <TableCell
+                        <DataTableValueCell
                           key={cell.id}
-                          data-testid="data-table-cell"
-                          data-column-id={cell.column.id}
-                          style={{ width: cell.column.getSize() }}
-                          className="max-w-[250px] truncate overflow-hidden px-4 select-text!"
-                        >
-                          {flexRender(
-                            cell.column.columnDef.cell,
-                            cell.getContext(),
-                          )}
-                        </TableCell>
+                          cell={cell}
+                          isOpen={openCellId === cell.id}
+                          onOpenChange={(nextOpen) =>
+                            setOpenCellId(nextOpen ? cell.id : null)
+                          }
+                        />
                       ))}
                     </TableRow>
                   );
@@ -186,7 +207,6 @@ function DataTable<TData>({ table }: DataTableProps<TData>) {
         </div>
       )}
 
-      {/* Custom vertical scrollbar */}
       {thumbHeight > 0 && (
         <div
           data-testid="data-table-vertical-scrollbar"
@@ -199,11 +219,10 @@ function DataTable<TData>({ table }: DataTableProps<TData>) {
         </div>
       )}
 
-      {/* Custom horizontal scrollbar */}
       {thumbWidth > 0 && (
         <div
           data-testid="data-table-horizontal-scrollbar"
-          className={`pointer-events-none absolute bottom-0.5 left-1 right-1 h-[6px] rounded-full transition-opacity duration-200 ${isHovered ? "opacity-100" : "opacity-0"}`}
+          className={`pointer-events-none absolute right-1 bottom-0.5 left-1 h-[6px] rounded-full transition-opacity duration-200 ${isHovered ? "opacity-100" : "opacity-0"}`}
         >
           <div
             className="absolute h-full rounded-full bg-border/80"
@@ -213,6 +232,121 @@ function DataTable<TData>({ table }: DataTableProps<TData>) {
       )}
     </div>
   );
+}
+
+type DataTableValueCellProps<TData> = {
+  cell: Cell<TData, unknown>;
+  isOpen: boolean;
+  onOpenChange: (open: boolean) => void;
+};
+
+function DataTableValueCell<TData>({
+  cell,
+  isOpen,
+  onOpenChange,
+}: DataTableValueCellProps<TData>) {
+  const rawValue = cell.getValue();
+  const columnMeta = cell.column.columnDef.meta as
+    | DataTableCellMeta
+    | undefined;
+  const isExpandable = isDataTableCellExpandable(rawValue);
+  const valueType = getDataTableCellType(rawValue, columnMeta?.dataType);
+  const valueText = getDataTableCellValueText(rawValue);
+  const valueDetails = getDataTableCellDetails(rawValue);
+  const columnLabel = getColumnLabel(
+    cell.column.columnDef.header,
+    cell.column.id,
+  );
+
+  return (
+    <TableCell
+      data-testid="data-table-cell"
+      data-cell-id={cell.id}
+      data-column-id={cell.column.id}
+      data-row-id={cell.row.id}
+      style={{ width: cell.column.getSize() }}
+      className="max-w-[250px] overflow-hidden px-4"
+    >
+      {isExpandable ? (
+        <Popover open={isOpen} onOpenChange={onOpenChange}>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              data-testid="data-table-cell-trigger"
+              data-cell-id={cell.id}
+              data-column-id={cell.column.id}
+              data-row-id={cell.row.id}
+              className="focus-visible:ring-ring/50 block w-full cursor-pointer truncate text-left outline-none transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:outline-1"
+            >
+              {flexRender(cell.column.columnDef.cell, cell.getContext())}
+            </button>
+          </PopoverTrigger>
+          <PopoverContent
+            align="start"
+            side="bottom"
+            sideOffset={4}
+            withArrow
+            data-testid="data-table-cell-popover"
+            data-cell-id={cell.id}
+            data-column-id={cell.column.id}
+            data-row-id={cell.row.id}
+            className="w-fit min-w-[16rem] max-w-[min(80vw,56rem)] p-0"
+          >
+            <div className="border-b border-border/60 px-4 py-3">
+              <div className="flex items-center gap-3">
+                <div className="min-w-0 flex-1">
+                  <div className="text-[10px] font-medium tracking-[0.12em] text-muted-foreground uppercase">
+                    Column
+                  </div>
+                  <div className="truncate text-sm font-medium text-foreground">
+                    {columnLabel}
+                  </div>
+                </div>
+                <div className="rounded-full border border-border/70 bg-muted/[0.3] px-2.5 py-1 font-mono text-[11px] leading-none text-muted-foreground">
+                  {valueType}
+                </div>
+              </div>
+              {valueDetails.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {valueDetails.map((detail) => (
+                    <div
+                      key={detail.label}
+                      className="rounded-full border border-border/60 bg-background px-2.5 py-1 text-[11px] text-muted-foreground"
+                    >
+                      {detail.label}: {detail.value}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div
+              data-testid="data-table-cell-popover-scroll"
+              className="max-h-[min(60vh,28rem)] overflow-auto"
+            >
+              <pre
+                data-testid="data-table-cell-popover-value"
+                className="force-select-text min-w-0 px-4 py-3 font-mono text-[12px] leading-5 whitespace-pre-wrap break-words text-foreground"
+              >
+                {valueText}
+              </pre>
+            </div>
+          </PopoverContent>
+        </Popover>
+      ) : (
+        <div className="truncate select-text!">
+          {flexRender(cell.column.columnDef.cell, cell.getContext())}
+        </div>
+      )}
+    </TableCell>
+  );
+}
+
+function getColumnLabel(header: unknown, columnId: string): string {
+  if (typeof header === "string" && header.trim()) {
+    return header;
+  }
+
+  return columnId;
 }
 
 export default DataTable;

@@ -11,6 +11,7 @@ import { format as formatSQL } from "sql-formatter";
 import DataTable from "@/components/DataTable";
 import { sqlToolCallStatusTextClasses } from "@/components/sql-tool-call-status";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { renderDataTableCellValue } from "@/lib/data-table-cell";
 import { cn } from "@/lib/utils";
 import type { AgentSQLToolCall } from "@/stores/workspace-store";
 
@@ -49,18 +50,7 @@ function resultColumns(result?: SQLResult): ColumnDef<SnapshotRow>[] {
     (column): ColumnDef<SnapshotRow> => ({
       accessorKey: column,
       header: column,
-      cell: (info) => {
-        const value = info.getValue();
-        if (value === null || value === undefined) {
-          return <span className="italic text-muted-foreground">NULL</span>;
-        }
-
-        if (value === "") {
-          return <span className="italic text-muted-foreground">EMPTY</span>;
-        }
-
-        return String(value).slice(0, 10000);
-      },
+      cell: (info) => renderDataTableCellValue(info.getValue()),
     }),
   );
 }

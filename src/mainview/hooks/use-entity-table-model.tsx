@@ -10,7 +10,12 @@ import {
   useReactTable,
 } from "@tanstack/react-table";
 import { useMemoizedFn } from "ahooks";
+import { CalendarIcon, HashIcon, TypeIcon } from "lucide-react";
 import { useMemo } from "react";
+import {
+  type DataTableCellMeta,
+  renderDataTableCellValue,
+} from "@/lib/data-table-cell";
 
 type TableRowData = Record<string, any>;
 
@@ -30,16 +35,8 @@ export function useEntityTableModel({
   totalRowCount,
 }: UseEntityTableModelInput): ReactTable<TableRowData> {
   const columns = useMemo<ColumnDef<TableRowData>[]>(() => {
-    const renderCell = (info: CellContext<TableRowData, unknown>) => {
-      const value = info.getValue();
-      if (value === null || value === undefined) {
-        return <span className="text-muted-foreground italic">NULL</span>;
-      }
-      if (value === "") {
-        return <span className="text-muted-foreground italic">EMPTY</span>;
-      }
-      return String(value).slice(0, 10000);
-    };
+    const renderCell = (info: CellContext<TableRowData, unknown>) =>
+      renderDataTableCellValue(info.getValue());
 
     if (!entityData?.fields) {
       return [];
@@ -50,6 +47,12 @@ export function useEntityTableModel({
         accessorKey: field.name,
         header: field.name,
         cell: renderCell,
+        meta: {
+          displayName: field.name,
+          icon: getColumnIcon(field.type),
+          type: getColumnFilterType(field.type),
+          dataType: field.type,
+        } as DataTableCellMeta,
       }),
     );
   }, [entityData?.fields]);
@@ -99,4 +102,43 @@ export function useEntityTableModel({
       maxSize: Number.MAX_SAFE_INTEGER,
     },
   });
+}
+
+function getColumnFilterType(fieldType: string): "date" | "number" | "text" {
+  const normalizedType = fieldType.trim().toLowerCase();
+
+  if (
+    normalizedType.includes("int") ||
+    normalizedType.includes("decimal") ||
+    normalizedType.includes("numeric") ||
+    normalizedType.includes("float") ||
+    normalizedType.includes("double") ||
+    normalizedType.includes("real")
+  ) {
+    return "number";
+  }
+
+  if (
+    normalizedType.includes("date") ||
+    normalizedType.includes("time") ||
+    normalizedType.includes("year")
+  ) {
+    return "date";
+  }
+
+  return "text";
+}
+
+function getColumnIcon(fieldType: string) {
+  const filterType = getColumnFilterType(fieldType);
+
+  if (filterType === "number") {
+    return HashIcon;
+  }
+
+  if (filterType === "date") {
+    return CalendarIcon;
+  }
+
+  return TypeIcon;
 }
