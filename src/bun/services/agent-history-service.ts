@@ -70,7 +70,29 @@ function encodeClaudeProjectDir(path: string): string {
   return path.replaceAll("/", "-").replaceAll(".", "");
 }
 
-function extractVisibleUserMessage(text: string): string {
+function readCodexAdjacentEventType(
+  record: Record<string, unknown> | null,
+): string {
+  if (!record) {
+    return "";
+  }
+
+  const recordType = asString(record.type);
+  if (recordType === "turn_context") {
+    return "turn_context";
+  }
+
+  if (recordType !== "event_msg") {
+    return "";
+  }
+
+  return asString(asRecord(record.payload)?.type);
+}
+
+function extractVisibleUserMessage(
+  text: string,
+  nextRecord: Record<string, unknown> | null,
+): string {
   const trimmed = text.trim();
   if (!trimmed) {
     return "";
@@ -79,6 +101,14 @@ function extractVisibleUserMessage(text: string): string {
   const marker = "User request:";
   const index = trimmed.lastIndexOf(marker);
   if (index < 0) {
+    const adjacentEventType = readCodexAdjacentEventType(nextRecord);
+    if (
+      adjacentEventType === "turn_context" ||
+      adjacentEventType === "turn_aborted"
+    ) {
+      return "";
+    }
+
     return trimmed;
   }
 
@@ -297,7 +327,10 @@ function extractSQLHistoryOutcome(input: unknown): SQLHistoryOutcome {
   }
 }
 
-function readCodexMessageText(payload: Record<string, unknown>): {
+function readCodexMessageText(
+  payload: Record<string, unknown>,
+  nextRecord: Record<string, unknown> | null,
+): {
   kind: AgentConversationSnapshotMessage["kind"];
   content: string;
   rawText: string;
@@ -340,7 +373,9 @@ function readCodexMessageText(payload: Record<string, unknown>): {
 
   const rawText = textParts.join("\n\n");
   const contentText =
-    role === "user" ? extractVisibleUserMessage(rawText) : rawText.trim();
+    role === "user"
+      ? extractVisibleUserMessage(rawText, nextRecord)
+      : rawText.trim();
   if (!contentText) {
     return null;
   }
@@ -377,7 +412,7 @@ function readClaudeAssistantTextBlocks(
 function normalizeCodexItems(
   items: AgentConversationSnapshotItem[],
 ): AgentConversationSnapshotItem[] {
-  return items.length > 1 && items[0]?.kind === "user" ? items.slice(1) : items;
+  return items;
 }
 
 export class AgentHistoryService {
@@ -513,13 +548,17 @@ export class AgentHistoryService {
       }
 
       const createdAt = toTimestamp(record?.timestamp, index);
-      const message = readCodexMessageText(entryPayload);
+      const nextRecord = index + 1 < records.length ? records[index + 1] : null;
+      const message = readCodexMessageText(entryPayload, nextRecord);
       if (message) {
-        if (
+        const matchesConnection =
           message.kind === "user" &&
-          matchesConnectionSummary(message.rawText, connectionSummary)
-        ) {
+          matchesConnectionSummary(message.rawText, connectionSummary);
+        if (matchesConnection) {
           matchedConnection = true;
+        }
+        if (!matchedConnection) {
+          continue;
         }
 
         items.push({
@@ -528,6 +567,10 @@ export class AgentHistoryService {
           content: message.content,
           createdAt,
         });
+        continue;
+      }
+
+      if (!matchedConnection) {
         continue;
       }
 
@@ -670,7 +713,7 @@ export class AgentHistoryService {
         const message = asRecord(payload.message);
         const content = message?.content;
         if (typeof content === "string") {
-          const text = extractVisibleUserMessage(content);
+          const text = extractVisibleUserMessage(content, null);
           if (!text) {
             continue;
           }

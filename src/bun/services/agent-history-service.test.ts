@@ -268,6 +268,198 @@ describe("agent history service", () => {
     });
   });
 
+  it("skips Codex platform-injected user messages during restore", () => {
+    const service = new AgentHistoryService({ homeDir });
+    const appConfigDir = join(homeDir, ".basedeck");
+    const appSessionPath = join(
+      homeDir,
+      ".codex",
+      "sessions",
+      "2026",
+      "03",
+      "19",
+      "rollout-app-with-injected-user-messages.jsonl",
+    );
+
+    writeFileWithMtime(
+      appSessionPath,
+      [
+        JSON.stringify({
+          type: "session_meta",
+          payload: {
+            id: "codex-injected-session",
+            cwd: appConfigDir,
+          },
+        }),
+        JSON.stringify({
+          timestamp: "2026-03-19T12:00:00.000Z",
+          type: "response_item",
+          payload: {
+            id: "prelude-1",
+            type: "message",
+            role: "user",
+            content: [
+              {
+                type: "input_text",
+                text: "# AGENTS.md instructions for /Users/zou/.basedeck",
+              },
+              {
+                type: "input_text",
+                text: "<environment_context>\n  <cwd>/Users/zou/.basedeck</cwd>\n  <shell>zsh</shell>\n</environment_context>",
+              },
+            ],
+          },
+        }),
+        JSON.stringify({
+          timestamp: "2026-03-19T12:00:00.001Z",
+          type: "turn_context",
+          payload: {
+            turn_id: "turn-0",
+            cwd: "/Users/zou/.basedeck",
+          },
+        }),
+        JSON.stringify({
+          timestamp: "2026-03-19T12:00:01.000Z",
+          type: "response_item",
+          payload: {
+            id: "user-1",
+            type: "message",
+            role: "user",
+            content: [
+              {
+                type: "input_text",
+                text: "You are running inside the BaseDeck desktop app.\n\nRuntime context:\n- Connection: sqlite file=/Users/zou/workspace/shushan/data/runtime/shushan.db\n\nUser request:\nhi",
+              },
+            ],
+          },
+        }),
+        JSON.stringify({
+          timestamp: "2026-03-19T12:00:01.001Z",
+          type: "event_msg",
+          payload: {
+            type: "user_message",
+            message:
+              "You are running inside the BaseDeck desktop app.\n\nRuntime context:\n- Connection: sqlite file=/Users/zou/workspace/shushan/data/runtime/shushan.db\n\nUser request:\nhi",
+          },
+        }),
+        JSON.stringify({
+          timestamp: "2026-03-19T12:00:02.000Z",
+          type: "response_item",
+          payload: {
+            id: "assistant-1",
+            type: "message",
+            role: "assistant",
+            content: [
+              {
+                type: "output_text",
+                text: "First answer",
+              },
+            ],
+          },
+        }),
+        JSON.stringify({
+          timestamp: "2026-03-19T12:00:03.000Z",
+          type: "response_item",
+          payload: {
+            id: "user-injected-env",
+            type: "message",
+            role: "user",
+            content: [
+              {
+                type: "input_text",
+                text: "<environment_context>\n  <shell>zsh</shell>\n  <current_date>2026-03-19</current_date>\n  <timezone>Asia/Shanghai</timezone>\n</environment_context>",
+              },
+            ],
+          },
+        }),
+        JSON.stringify({
+          timestamp: "2026-03-19T12:00:03.001Z",
+          type: "turn_context",
+          payload: {
+            turn_id: "turn-1",
+            cwd: "/Users/zou/workspace/velodeck",
+          },
+        }),
+        JSON.stringify({
+          timestamp: "2026-03-19T12:00:04.000Z",
+          type: "response_item",
+          payload: {
+            id: "user-aborted-turn",
+            type: "message",
+            role: "user",
+            content: [
+              {
+                type: "input_text",
+                text: "<turn_aborted>\nThe user interrupted the previous turn on purpose.\n</turn_aborted>",
+              },
+            ],
+          },
+        }),
+        JSON.stringify({
+          timestamp: "2026-03-19T12:00:04.001Z",
+          type: "event_msg",
+          payload: {
+            type: "turn_aborted",
+            turn_id: "turn-1",
+          },
+        }),
+        JSON.stringify({
+          timestamp: "2026-03-19T12:00:05.000Z",
+          type: "response_item",
+          payload: {
+            id: "user-2",
+            type: "message",
+            role: "user",
+            content: [
+              {
+                type: "input_text",
+                text: "next real message",
+              },
+            ],
+          },
+        }),
+        JSON.stringify({
+          timestamp: "2026-03-19T12:00:05.001Z",
+          type: "event_msg",
+          payload: {
+            type: "user_message",
+            message: "next real message",
+          },
+        }),
+      ].join("\n"),
+      Date.parse("2026-03-19T12:00:06.000Z"),
+    );
+
+    expect(
+      service.getLatestConversationSnapshot("codex", sqliteConnection),
+    ).toEqual({
+      conversation: {
+        provider: "codex",
+        sessionId: "codex-injected-session",
+      },
+      items: [
+        {
+          id: "user-1",
+          kind: "user",
+          content: "hi",
+          createdAt: Date.parse("2026-03-19T12:00:01.000Z"),
+        },
+        {
+          id: "assistant-1",
+          kind: "assistant",
+          content: "First answer",
+          createdAt: Date.parse("2026-03-19T12:00:02.000Z"),
+        },
+        {
+          id: "user-2",
+          kind: "user",
+          content: "next real message",
+          createdAt: Date.parse("2026-03-19T12:00:05.000Z"),
+        },
+      ],
+    });
+  });
+
   it("restores Codex MCP tool calls from transcript items", () => {
     const service = new AgentHistoryService({ homeDir });
     const appConfigDir = join(homeDir, ".basedeck");
