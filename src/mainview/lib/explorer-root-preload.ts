@@ -82,7 +82,7 @@ export function isSystemExplorerNamespace(
   );
 }
 
-export function shouldAutoExpandRootExplorerNode(
+export function shouldPreloadRootExplorerNode(
   connectorKind?: ConnectorKind | null,
   nodeId?: string | null,
 ): boolean {

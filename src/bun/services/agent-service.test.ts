@@ -20,6 +20,8 @@ describe("agent prompt builder", () => {
     expect(prompt).toContain(
       "start with `get_entity_schema`, then use `execute_sql` as needed.",
     );
+    expect(prompt).toContain("Use `get_entity_schema` with `database`");
+    expect(prompt).toContain("and `table`");
   });
 
   it("injects explorer markdown between execution rules and user request", () => {
@@ -46,6 +48,19 @@ describe("agent prompt builder", () => {
     );
     expect(prompt).toContain("`get_connection_info`");
     expect(prompt).toContain("`browse_catalog`");
+  });
+
+  it("injects connection ID when one is available", () => {
+    const prompt = buildAgentPrompt({
+      userPrompt: "count orders",
+      connectionSummary: "sqlite:///tmp/app.db",
+      connectionId: "conn-1",
+      activeEntitySummary: "none",
+      dbVersion: "SQLite 3.45",
+      terminology: resolveMCPConnectionTerminology("sqlite"),
+    });
+
+    expect(prompt).toContain("- Connection ID: conn-1");
   });
 
   it("injects cached schema context before the user request", () => {

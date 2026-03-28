@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import {
   isSystemExplorerNamespace,
-  shouldAutoExpandRootExplorerNode,
-} from "./explorer-default-expansion";
+  shouldPreloadRootExplorerNode,
+} from "./explorer-root-preload";
 
 describe("isSystemExplorerNamespace", () => {
   it("matches known mysql and tidb system namespaces", () => {
@@ -27,17 +27,17 @@ describe("isSystemExplorerNamespace", () => {
   });
 });
 
-describe("shouldAutoExpandRootExplorerNode", () => {
-  it("collapses known system namespaces by default", () => {
+describe("shouldPreloadRootExplorerNode", () => {
+  it("skips known system namespaces", () => {
     expect(
-      shouldAutoExpandRootExplorerNode("mysql", "ns:information_schema"),
+      shouldPreloadRootExplorerNode("mysql", "ns:information_schema"),
     ).toBe(false);
-    expect(shouldAutoExpandRootExplorerNode("sqlite", "ns:temp")).toBe(false);
+    expect(shouldPreloadRootExplorerNode("sqlite", "ns:temp")).toBe(false);
   });
 
-  it("keeps regular namespaces expanded by default", () => {
-    expect(shouldAutoExpandRootExplorerNode("mysql", "ns:sakila")).toBe(true);
-    expect(shouldAutoExpandRootExplorerNode("bigquery", "ns:analytics")).toBe(
+  it("keeps regular namespaces eligible for preload", () => {
+    expect(shouldPreloadRootExplorerNode("mysql", "ns:sakila")).toBe(true);
+    expect(shouldPreloadRootExplorerNode("bigquery", "ns:analytics")).toBe(
       true,
     );
   });

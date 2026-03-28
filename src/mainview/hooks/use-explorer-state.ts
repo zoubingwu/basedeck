@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useImmer } from "use-immer";
 import { api } from "@/bridge";
 import { useSavedQueriesQuery } from "@/hooks/queries";
-import { shouldAutoExpandRootExplorerNode } from "@/lib/explorer-default-expansion";
+import { shouldPreloadRootExplorerNode } from "@/lib/explorer-root-preload";
 import type { ExplorerTreeNode } from "@/lib/explorer-tree";
 import { queryKeys } from "@/lib/query-keys";
 
@@ -170,6 +170,7 @@ export function useExplorerState({
   );
   const [treeLoadError, setTreeLoadError] = useState<Error | null>(null);
   const loadedParentRef = useRef(new Set<string>());
+  const treeGenerationRef = useRef(0);
   const {
     data: savedQueriesData,
     isLoading: isLoadingSavedQueries,
@@ -207,37 +208,61 @@ export function useExplorerState({
     [normalizedRootNodes],
   );
 
-  const loadChildren = useMemoizedFn(async (parentNodeId: string) => {
-    if (loadedParentRef.current.has(parentNodeId)) {
-      return;
-    }
+  const loadChildren = useMemoizedFn(
+    async (parentNodeId: string, generation = treeGenerationRef.current) => {
+      if (
+        generation !== treeGenerationRef.current ||
+        loadedParentRef.current.has(parentNodeId)
+      ) {
+        return;
+      }
 
-    setLoadingParents((draft) => {
-      draft[parentNodeId] = true;
-    });
-
-    try {
-      const children = await api.query.listExplorerNodes({ parentNodeId });
-      setChildrenByParent((draft) => {
-        draft[parentNodeId] = normalizeExplorerNodes(children);
-      });
-      loadedParentRef.current.add(parentNodeId);
-      setTreeLoadError(null);
-    } catch (error) {
-      const normalized =
-        error instanceof Error ? error : new Error(String(error ?? "unknown"));
-      setTreeLoadError(normalized);
-    } finally {
       setLoadingParents((draft) => {
-        draft[parentNodeId] = false;
+        draft[parentNodeId] = true;
       });
-    }
-  });
+
+      try {
+        const children = await api.query.listExplorerNodes({ parentNodeId });
+        if (generation !== treeGenerationRef.current) {
+          return;
+        }
+
+        setChildrenByParent((draft) => {
+          draft[parentNodeId] = normalizeExplorerNodes(children);
+        });
+        loadedParentRef.current.add(parentNodeId);
+        setTreeLoadError(null);
+      } catch (error) {
+        if (generation !== treeGenerationRef.current) {
+          return;
+        }
+
+        const normalized =
+          error instanceof Error
+            ? error
+            : new Error(String(error ?? "unknown"));
+        setTreeLoadError(normalized);
+      } finally {
+        if (generation !== treeGenerationRef.current) {
+          return;
+        }
+
+        setLoadingParents((draft) => {
+          draft[parentNodeId] = false;
+        });
+      }
+    },
+  );
 
   useEffect(() => {
-    setChildrenByParent((draft) => {
-      draft[ROOT_PARENT_KEY] = normalizedRootNodes;
+    treeGenerationRef.current += 1;
+    const generation = treeGenerationRef.current;
+
+    setChildrenByParent({
+      [ROOT_PARENT_KEY]: normalizedRootNodes,
     });
+    setLoadingParents({});
+    setTreeLoadError(null);
 
     loadedParentRef.current.clear();
     loadedParentRef.current.add(ROOT_PARENT_KEY);
@@ -245,12 +270,19 @@ export function useExplorerState({
     for (const node of normalizedRootNodes) {
       if (
         node.expandable &&
-        shouldAutoExpandRootExplorerNode(connectionKind, node.nodeId)
+        shouldPreloadRootExplorerNode(connectionKind, node.nodeId)
       ) {
-        void loadChildren(node.nodeId);
+        void loadChildren(node.nodeId, generation);
       }
     }
-  }, [connectionKind, loadChildren, rootNodeIdsKey, setChildrenByParent]);
+  }, [
+    connectionId,
+    connectionKind,
+    loadChildren,
+    rootNodeIdsKey,
+    setChildrenByParent,
+    setLoadingParents,
+  ]);
 
   const catalogRootTreeNodes = useMemo(
     () => toTreeNodes(ROOT_PARENT_KEY, childrenByParent, loadingParents),

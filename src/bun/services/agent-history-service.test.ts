@@ -32,12 +32,14 @@ function buildConnectionSummary(filePath: string): string {
 function buildBaseDeckPrompt(
   connectionSummary: string,
   userPrompt: string,
+  connectionId?: string,
 ): string {
   return [
     "You are running inside the BaseDeck desktop app.",
     "",
     "Runtime context:",
     `- Connection: ${connectionSummary}`,
+    ...(connectionId ? [`- Connection ID: ${connectionId}`] : []),
     "",
     "User request:",
     userPrompt,
@@ -85,6 +87,7 @@ describe("agent history service", () => {
     );
     workspaceDir = join(homeDir, "workspace", "velodeck");
     sqliteConnection = {
+      id: "sqlite-conn",
       kind: "sqlite",
       options: {
         filePath: sqliteFilePath,
@@ -229,6 +232,133 @@ describe("agent history service", () => {
           id: "assistant-1",
           kind: "assistant",
           content: "Hello from Codex",
+          createdAt: Date.parse("2026-03-17T12:00:01.000Z"),
+        },
+      ],
+    });
+  });
+
+  it("prefers connection ID over summary when restoring Codex sessions", () => {
+    const service = new AgentHistoryService({ homeDir });
+    const sharedSummary = buildConnectionSummary(sqliteFilePath);
+    const latestWrongConnectionPath = join(
+      homeDir,
+      ".codex",
+      "sessions",
+      "2026",
+      "03",
+      "17",
+      "rollout-wrong-id.jsonl",
+    );
+    const correctConnectionPath = join(
+      homeDir,
+      ".codex",
+      "sessions",
+      "2026",
+      "03",
+      "17",
+      "rollout-correct-id.jsonl",
+    );
+
+    writeFileWithMtime(
+      latestWrongConnectionPath,
+      [
+        JSON.stringify({
+          type: "session_meta",
+          payload: {
+            id: "wrong-connection-id-session",
+            cwd: appConfigDir,
+          },
+        }),
+        JSON.stringify({
+          timestamp: "2026-03-17T12:04:59.000Z",
+          type: "response_item",
+          payload: {
+            id: "user-wrong-id-1",
+            type: "message",
+            role: "user",
+            content: [
+              {
+                type: "input_text",
+                text: buildBaseDeckPrompt(
+                  sharedSummary,
+                  "wrong id",
+                  "other-conn",
+                ),
+              },
+            ],
+          },
+        }),
+      ].join("\n"),
+      Date.parse("2026-03-17T12:05:00.000Z"),
+    );
+
+    writeFileWithMtime(
+      correctConnectionPath,
+      [
+        JSON.stringify({
+          type: "session_meta",
+          payload: {
+            id: "correct-connection-id-session",
+            cwd: appConfigDir,
+          },
+        }),
+        JSON.stringify({
+          timestamp: "2026-03-17T12:00:00.000Z",
+          type: "response_item",
+          payload: {
+            id: "user-correct-id-1",
+            type: "message",
+            role: "user",
+            content: [
+              {
+                type: "input_text",
+                text: buildBaseDeckPrompt(
+                  sharedSummary,
+                  "right id",
+                  sqliteConnection.id,
+                ),
+              },
+            ],
+          },
+        }),
+        JSON.stringify({
+          timestamp: "2026-03-17T12:00:01.000Z",
+          type: "response_item",
+          payload: {
+            id: "assistant-correct-id-1",
+            type: "message",
+            role: "assistant",
+            content: [
+              {
+                type: "output_text",
+                text: "Matched by ID",
+              },
+            ],
+          },
+        }),
+      ].join("\n"),
+      Date.parse("2026-03-17T12:00:02.000Z"),
+    );
+
+    expect(
+      service.getLatestConversationSnapshot("codex", sqliteConnection),
+    ).toEqual({
+      conversation: {
+        provider: "codex",
+        sessionId: "correct-connection-id-session",
+      },
+      items: [
+        {
+          id: "user-correct-id-1",
+          kind: "user",
+          content: "right id",
+          createdAt: Date.parse("2026-03-17T12:00:00.000Z"),
+        },
+        {
+          id: "assistant-correct-id-1",
+          kind: "assistant",
+          content: "Matched by ID",
           createdAt: Date.parse("2026-03-17T12:00:01.000Z"),
         },
       ],
@@ -693,6 +823,260 @@ describe("agent history service", () => {
             columns: ["player_count"],
             rows: [{ player_count: 42 }],
           },
+        },
+      ],
+    });
+  });
+
+  it("restores Codex MCP tool call failures from transcript outputs", () => {
+    const service = new AgentHistoryService({ homeDir });
+    const sessionPath = join(
+      homeDir,
+      ".codex",
+      "sessions",
+      "2026",
+      "03",
+      "18",
+      "rollout-tools-failed-output.jsonl",
+    );
+
+    writeFileWithMtime(
+      sessionPath,
+      [
+        JSON.stringify({
+          type: "session_meta",
+          payload: {
+            id: "codex-tools-failed-output-session",
+            cwd: appConfigDir,
+          },
+        }),
+        JSON.stringify({
+          timestamp: "2026-03-18T10:10:00.000Z",
+          type: "response_item",
+          payload: {
+            id: "prelude-1",
+            type: "message",
+            role: "user",
+            content: [
+              {
+                type: "input_text",
+                text: buildAGENTSPrelude(appConfigDir),
+              },
+            ],
+          },
+        }),
+        JSON.stringify({
+          timestamp: "2026-03-18T10:10:01.000Z",
+          type: "response_item",
+          payload: {
+            id: "user-1",
+            type: "message",
+            role: "user",
+            content: [
+              {
+                type: "input_text",
+                text: buildBaseDeckPrompt(
+                  buildConnectionSummary(sqliteFilePath),
+                  "check schema",
+                ),
+              },
+            ],
+          },
+        }),
+        JSON.stringify({
+          timestamp: "2026-03-18T10:10:02.000Z",
+          type: "response_item",
+          payload: {
+            type: "function_call",
+            name: "mcp__basedeck_sql__get_entity_schema",
+            arguments: JSON.stringify({
+              table: {
+                connectorKind: "sqlite",
+                entityType: "table",
+                namespace: "main",
+                name: "players",
+              },
+            }),
+            call_id: "call-schema-1",
+          },
+        }),
+        JSON.stringify({
+          timestamp: "2026-03-18T10:10:03.000Z",
+          type: "response_item",
+          payload: {
+            type: "function_call_output",
+            call_id: "call-schema-1",
+            output: JSON.stringify([
+              {
+                type: "text",
+                text: "user cancelled MCP tool call",
+              },
+            ]),
+          },
+        }),
+      ].join("\n"),
+      Date.parse("2026-03-18T10:10:04.000Z"),
+    );
+
+    expect(
+      service.getLatestConversationSnapshot("codex", sqliteConnection),
+    ).toEqual({
+      conversation: {
+        provider: "codex",
+        sessionId: "codex-tools-failed-output-session",
+      },
+      items: [
+        {
+          id: "user-1",
+          kind: "user",
+          content: "check schema",
+          createdAt: Date.parse("2026-03-18T10:10:01.000Z"),
+        },
+        {
+          id: "call-schema-1",
+          kind: "mcp-tool-call",
+          itemId: "call-schema-1",
+          toolName: MCP_TOOL_NAMES.entitySchemaGet,
+          input: {
+            table: {
+              connectorKind: "sqlite",
+              entityType: "table",
+              namespace: "main",
+              name: "players",
+            },
+          },
+          status: "failed",
+          startedAt: Date.parse("2026-03-18T10:10:02.000Z"),
+          completedAt: Date.parse("2026-03-18T10:10:03.000Z"),
+          outputText: "user cancelled MCP tool call",
+          error: "MCP tool call failed.",
+        },
+      ],
+    });
+  });
+
+  it("restores Codex MCP tool call failures from event messages", () => {
+    const service = new AgentHistoryService({ homeDir });
+    const sessionPath = join(
+      homeDir,
+      ".codex",
+      "sessions",
+      "2026",
+      "03",
+      "18",
+      "rollout-codex-event-tools.jsonl",
+    );
+
+    writeFileWithMtime(
+      sessionPath,
+      [
+        JSON.stringify({
+          type: "session_meta",
+          payload: {
+            id: "codex-event-tools-session",
+            cwd: appConfigDir,
+          },
+          timestamp: "2026-03-18T10:20:00.000Z",
+        }),
+        JSON.stringify({
+          timestamp: "2026-03-18T10:20:01.000Z",
+          type: "response_item",
+          payload: {
+            type: "message",
+            role: "user",
+            id: "user-1",
+            content: [
+              {
+                type: "input_text",
+                text: buildBaseDeckPrompt(
+                  buildConnectionSummary(sqliteFilePath),
+                  "check schema",
+                ),
+              },
+            ],
+          },
+        }),
+        JSON.stringify({
+          timestamp: "2026-03-18T10:20:02.000Z",
+          type: "event_msg",
+          payload: {
+            type: "item.started",
+            item: {
+              id: "item-schema-1",
+              type: "mcp_tool_call",
+              tool: "get_entity_schema",
+              arguments: {
+                table: {
+                  connectorKind: "sqlite",
+                  entityType: "table",
+                  namespace: "main",
+                  name: "players",
+                },
+              },
+              status: "in_progress",
+            },
+          },
+        }),
+        JSON.stringify({
+          timestamp: "2026-03-18T10:20:03.000Z",
+          type: "event_msg",
+          payload: {
+            type: "item.completed",
+            item: {
+              id: "item-schema-1",
+              type: "mcp_tool_call",
+              tool: "get_entity_schema",
+              arguments: {
+                table: {
+                  connectorKind: "sqlite",
+                  entityType: "table",
+                  namespace: "main",
+                  name: "players",
+                },
+              },
+              status: "failed",
+              result: null,
+              error: {
+                message: "user cancelled MCP tool call",
+              },
+            },
+          },
+        }),
+      ].join("\n"),
+      Date.parse("2026-03-18T10:20:04.000Z"),
+    );
+
+    expect(
+      service.getLatestConversationSnapshot("codex", sqliteConnection),
+    ).toEqual({
+      conversation: {
+        provider: "codex",
+        sessionId: "codex-event-tools-session",
+      },
+      items: [
+        {
+          id: "user-1",
+          kind: "user",
+          content: "check schema",
+          createdAt: Date.parse("2026-03-18T10:20:01.000Z"),
+        },
+        {
+          id: "item-schema-1",
+          kind: "mcp-tool-call",
+          itemId: "item-schema-1",
+          toolName: MCP_TOOL_NAMES.entitySchemaGet,
+          input: {
+            table: {
+              connectorKind: "sqlite",
+              entityType: "table",
+              namespace: "main",
+              name: "players",
+            },
+          },
+          status: "failed",
+          startedAt: Date.parse("2026-03-18T10:20:02.000Z"),
+          completedAt: Date.parse("2026-03-18T10:20:03.000Z"),
+          error: "MCP tool call failed.",
         },
       ],
     });

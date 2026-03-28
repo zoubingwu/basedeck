@@ -122,17 +122,28 @@ export function useLicenseStateQuery() {
 
 export function useLatestConversationSnapshotQuery(
   provider: AgentProvider,
+  connectionId?: string | null,
   options: QueryHookOptions = {},
 ) {
   return useQuery<AgentConversationSnapshot | null, Error>({
-    queryKey: queryKeys.agent.latestConversationSnapshot(provider),
-    queryFn: () =>
-      api.agent.getLatestConversationSnapshot({
+    queryKey: queryKeys.agent.latestConversationSnapshot(
+      provider,
+      connectionId,
+    ),
+    queryFn: () => {
+      if (!connectionId) {
+        return null;
+      }
+
+      return api.agent.getLatestConversationSnapshot({
         provider,
-      }),
-    enabled: options.enabled,
+        connectionId,
+      });
+    },
+    enabled: Boolean(connectionId) && options.enabled !== false,
     meta: {
       errorMode: "silent",
     },
+    refetchOnWindowFocus: false,
   });
 }

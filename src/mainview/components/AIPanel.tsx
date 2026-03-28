@@ -245,8 +245,21 @@ function describeCatalogScope(input?: Record<string, unknown>): string {
 }
 
 function mcpToolCallSummary(toolCall: AgentMCPToolCall): string {
-  if (toolCall.error) {
-    return toolCall.error;
+  if (toolCall.status === "failed") {
+    switch (toolCall.toolName) {
+      case MCP_TOOL_NAMES.connectionInfo:
+        return "Get connection info failed";
+      case MCP_TOOL_NAMES.catalogBrowse:
+        return "Browsing catalog failed";
+      case MCP_TOOL_NAMES.entitySchemaGet: {
+        const entity = describeEntityInput(toolCall.input);
+        return entity
+          ? `Checking schema for ${entity} failed, ${toolCall.error || "unknown error"}`
+          : "Checking schema failed";
+      }
+      default:
+        return "Working...";
+    }
   }
 
   if (toolCall.status === "running") {
@@ -424,6 +437,7 @@ export const AIPanel = ({
   );
   const isComposingRef = useRef(false);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
+  const connectionId = useAppShellStore((state) => state.connectionProfile?.id);
   const licenseState = useAppShellStore((state) => state.licenseState);
   const openUpgradePrompt = useAppShellStore(
     (state) => state.openUpgradePrompt,
@@ -463,19 +477,18 @@ export const AIPanel = ({
     (state) => state.setAgentCurrentRun,
   );
   const setAgentIdle = useWorkspaceStore((state) => state.setAgentIdle);
-  const attemptedRestoreProvidersRef = useRef<Set<AgentProvider>>(new Set());
-  const restoreAttemptIdRef = useRef(0);
-  const currentProviderRef = useRef(agentProvider);
-  const previousProviderRef = useRef(agentProvider);
+  const attemptedRestoreScopesRef = useRef<Set<string>>(new Set());
   const { data: agentSettings } = useAgentSettingsQuery();
+  const restoreScopeKey = `${agentProvider}:${connectionId ?? "none"}`;
   const shouldRestoreSession =
     Boolean(opened) &&
+    Boolean(connectionId) &&
     Boolean(agentSettings) &&
     !isLoading &&
     messages.length === 0 &&
-    !attemptedRestoreProvidersRef.current.has(agentProvider);
+    !attemptedRestoreScopesRef.current.has(restoreScopeKey);
   const { data: latestConversationSnapshot } =
-    useLatestConversationSnapshotQuery(agentProvider, {
+    useLatestConversationSnapshotQuery(agentProvider, connectionId, {
       enabled: shouldRestoreSession,
     });
 
@@ -486,19 +499,6 @@ export const AIPanel = ({
 
     setAgentProvider(agentSettings.provider);
   }, [agentSettings]);
-
-  useEffect(() => {
-    currentProviderRef.current = agentProvider;
-  }, [agentProvider]);
-
-  useEffect(() => {
-    if (previousProviderRef.current === agentProvider) {
-      return;
-    }
-
-    attemptedRestoreProvidersRef.current.delete(agentProvider);
-    previousProviderRef.current = agentProvider;
-  }, [agentProvider]);
 
   const handleOpenSQLSnapshot = (toolCallId: string) => {
     const tabId = makeSQLSnapshotTabId(toolCallId);
@@ -665,28 +665,18 @@ export const AIPanel = ({
       return;
     }
 
-    attemptedRestoreProvidersRef.current.add(agentProvider);
-    const attemptId = restoreAttemptIdRef.current + 1;
-    restoreAttemptIdRef.current = attemptId;
-
-    if (attemptId !== restoreAttemptIdRef.current) {
-      return;
-    }
-
-    if (
-      currentProviderRef.current !==
-      latestConversationSnapshot.conversation.provider
-    ) {
-      return;
-    }
-
+    attemptedRestoreScopesRef.current.add(restoreScopeKey);
     const session = useWorkspaceStore.getState().agentSession;
     if (session.messages.length > 0 || session.isRunning) {
       return;
     }
 
     restoreAgentSessionSnapshot(latestConversationSnapshot);
-  }, [agentProvider, latestConversationSnapshot, restoreAgentSessionSnapshot]);
+  }, [
+    latestConversationSnapshot,
+    restoreAgentSessionSnapshot,
+    restoreScopeKey,
+  ]);
 
   const handleAgentProviderChange = async (nextProvider: AgentProvider) => {
     if (nextProvider === agentProvider || isSavingAgentProvider) {

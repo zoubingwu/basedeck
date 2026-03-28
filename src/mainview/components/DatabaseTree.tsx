@@ -1,18 +1,13 @@
-import type {
-  ConnectorKind,
-  DataEntityRef,
-  SavedQuerySummary,
-} from "@shared/contracts";
+import type { DataEntityRef, SavedQuerySummary } from "@shared/contracts";
 import { FileTextIcon, Table2Icon } from "lucide-react";
 import { memo } from "react";
 import { File, Folder, Tree } from "@/components/ui/file-tree";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
-import { shouldAutoExpandRootExplorerNode } from "@/lib/explorer-default-expansion";
 import type { ExplorerTreeNode } from "@/lib/explorer-tree";
 
 type DatabaseTreeProps = {
-  connectionKind?: ConnectorKind | null;
+  connectionId?: string;
   rootNodes: ExplorerTreeNode[];
   isLoading: boolean;
   loadError: Error | null;
@@ -121,7 +116,7 @@ function renderNode(
 
 export const DatabaseTree = memo(
   ({
-    connectionKind,
+    connectionId,
     rootNodes,
     isLoading,
     loadError,
@@ -130,11 +125,9 @@ export const DatabaseTree = memo(
     onSelectSavedQuery,
     selectedExplorerNodeId,
   }: DatabaseTreeProps) => {
-    const defaultExpandedItems = rootNodes
-      .filter((node) =>
-        shouldAutoExpandRootExplorerNode(connectionKind, node.nodeId),
-      )
-      .map((node) => node.nodeId);
+    const treeKey = `${connectionId ?? "disconnected"}:${rootNodes
+      .map((node) => node.nodeId)
+      .join("|")}`;
 
     return (
       <ScrollArea
@@ -157,10 +150,9 @@ export const DatabaseTree = memo(
           </div>
         ) : (
           <Tree
-            key={defaultExpandedItems.join("|")}
+            key={treeKey}
             data-testid="database-tree-container"
             className="p-2"
-            initialExpandedItems={defaultExpandedItems}
           >
             {rootNodes.map((node) =>
               renderNode(

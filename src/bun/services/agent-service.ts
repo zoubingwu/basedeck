@@ -27,6 +27,7 @@ import {
 import { resolveAgentPATH } from "./agent-cli-env";
 import type { AgentMCPService } from "./agent-mcp-service";
 import {
+  getItemArgKeys,
   getScopeArgKeys,
   type MCPConnectionTerminology,
   resolveMCPConnectionTerminology,
@@ -65,6 +66,7 @@ const TOOL_INPUT_LOG_CLIP_LIMIT = 800;
 type AgentPromptInput = {
   userPrompt: string;
   connectionSummary: string;
+  connectionId?: string;
   activeEntitySummary: string;
   dbVersion?: string;
   terminology: MCPConnectionTerminology;
@@ -125,6 +127,13 @@ export function buildAgentPrompt(input: AgentPromptInput): string {
     scopeAliases.length > 0
       ? ` (aliases: ${scopeAliases.map((key) => `\`${key}\``).join(", ")})`
       : "";
+  const itemPrimary = input.terminology.item.primaryParam;
+  const itemKeys = getItemArgKeys(input.terminology);
+  const itemAliases = itemKeys.filter((key) => key !== itemPrimary);
+  const itemAliasText =
+    itemAliases.length > 0
+      ? ` (aliases: ${itemAliases.map((key) => `\`${key}\``).join(", ")})`
+      : "";
   const scopeHint = input.terminology.scope.hint
     ? `- ${input.terminology.scope.hint}`
     : "";
@@ -140,6 +149,7 @@ export function buildAgentPrompt(input: AgentPromptInput): string {
     "",
     "Runtime context:",
     `- Connection: ${input.connectionSummary}`,
+    ...(input.connectionId ? [`- Connection ID: ${input.connectionId}`] : []),
     `- Database version: ${input.dbVersion || "unknown"}`,
     `- Focused entity in UI: ${input.activeEntitySummary}`,
     "",
@@ -148,7 +158,7 @@ export function buildAgentPrompt(input: AgentPromptInput): string {
     ...(focusedEntityShortcut ? [focusedEntityShortcut] : []),
     `- Discover catalog structure with \`${MCP_TOOL_NAMES.catalogBrowse}\`: call it without \`${scopePrimary}\` for the two-level tree, or with \`${scopePrimary}\`${scopeAliasText} to narrow to one ${input.terminology.scope.singular}.`,
     `- If \`${MCP_TOOL_NAMES.catalogBrowse}\` returns \`truncated=true\`, narrow to one ${input.terminology.scope.singular} before continuing.`,
-    `- Use \`${MCP_TOOL_NAMES.entitySchemaGet}\` to inspect one ${input.terminology.item.singular}, then use \`${MCP_TOOL_NAMES.sqlExecute}\` for sample rows and all reads/writes.`,
+    `- Use \`${MCP_TOOL_NAMES.entitySchemaGet}\` with \`${scopePrimary}\`${scopeAliasText} and \`${itemPrimary}\`${itemAliasText} to inspect one ${input.terminology.item.singular}, then use \`${MCP_TOOL_NAMES.sqlExecute}\` for sample rows and all reads/writes.`,
     ...(scopeHint ? [scopeHint] : []),
     "- Return end-user output as concise Markdown.",
     "- Do not output raw JSON event objects.",
@@ -284,19 +294,28 @@ export class AgentService {
     }
   }
 
-  cancelRun(runId: string): boolean {
+  cancelRun(runId: string, reason = "unspecified"): boolean {
     const run = this.runs.get(runId);
     if (!run) {
+      logger.warn(
+        `[agent:${runId}] cancel requested for missing run reason=${reason}`,
+      );
       return false;
     }
 
+    logger.info(
+      `[agent:${runId}:${run.provider}] cancel requested reason=${reason}`,
+    );
     run.cancelled = true;
     run.process.kill();
     return true;
   }
 
-  cancelAllRuns(): void {
-    for (const run of this.runs.values()) {
+  cancelAllRuns(reason = "unspecified"): void {
+    for (const [runId, run] of this.runs.entries()) {
+      logger.info(
+        `[agent:${runId}:${run.provider}] cancel requested reason=${reason}`,
+      );
       run.cancelled = true;
       run.process.kill();
     }
@@ -329,6 +348,7 @@ export class AgentService {
     return buildAgentPrompt({
       userPrompt,
       connectionSummary,
+      connectionId: activeConnectionId || undefined,
       activeEntitySummary,
       dbVersion,
       terminology,

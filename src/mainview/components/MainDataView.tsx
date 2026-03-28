@@ -251,7 +251,7 @@ const MainDataView = () => {
             maxSize={DEFAULT_DB_TREE_WIDTH * 2}
           >
             <DatabaseTree
-              connectionKind={connectionProfile?.kind}
+              connectionId={connectionProfile?.id}
               rootNodes={rootTreeNodes}
               isLoading={isLoadingRootNodes && rootTreeNodes.length === 0}
               loadError={loadError}
