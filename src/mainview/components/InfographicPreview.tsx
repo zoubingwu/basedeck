@@ -64,7 +64,7 @@ export function InfographicPreview({
   return (
     <div
       data-testid="infographic-preview"
-      className="w-full overflow-hidden"
+      className="force-select-text w-full overflow-hidden"
       ref={containerRef}
       style={{
         aspectRatio: aspectRatio ? String(aspectRatio) : undefined,

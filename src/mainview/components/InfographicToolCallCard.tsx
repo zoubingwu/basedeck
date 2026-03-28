@@ -44,7 +44,7 @@ export function InfographicToolCallCard({
       className="my-2 rounded-md border border-border/70 bg-background p-3"
     >
       {parsed.reason ? (
-        <p className="mb-3 text-xs whitespace-pre-wrap break-words text-muted-foreground">
+        <p className="force-select-text mb-3 text-xs whitespace-pre-wrap break-words text-muted-foreground">
           {parsed.reason}
         </p>
       ) : null}
@@ -55,10 +55,10 @@ export function InfographicToolCallCard({
 
       {nextError ? (
         <>
-          <div className="text-xs whitespace-pre-wrap break-words text-destructive">
+          <div className="force-select-text text-xs whitespace-pre-wrap break-words text-destructive">
             {nextError}
           </div>
-          <pre className="mt-3 overflow-auto rounded-md bg-muted/[0.2] px-3 py-3 font-mono text-[12px] leading-5 whitespace-pre-wrap break-words text-foreground">
+          <pre className="force-select-text mt-3 overflow-auto rounded-md bg-muted/[0.2] px-3 py-3 font-mono text-[12px] leading-5 whitespace-pre-wrap break-words text-foreground">
             {rawContent}
           </pre>
         </>

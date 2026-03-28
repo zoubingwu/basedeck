@@ -399,14 +399,16 @@ function renderMarkdownMessage(message: WorkspaceChatMessage) {
     case "system":
       return (
         <div
-          className={`${baseClasses} text-center text-xs text-muted-foreground`}
+          className={`${baseClasses} force-select-text text-center text-xs text-muted-foreground`}
         >
           {message.content}
         </div>
       );
     case "error":
       return (
-        <div className={`${baseClasses} whitespace-pre-wrap text-destructive`}>
+        <div
+          className={`${baseClasses} force-select-text whitespace-pre-wrap text-destructive`}
+        >
           {message.content}
         </div>
       );

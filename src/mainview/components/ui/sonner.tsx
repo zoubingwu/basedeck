@@ -7,7 +7,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner
       theme={mode}
-      className="toaster group"
+      className="toaster group force-select-text"
       style={
         {
           "--normal-bg": "var(--popover)",
