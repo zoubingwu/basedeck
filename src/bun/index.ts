@@ -17,6 +17,7 @@ import {
   toEffectiveLicenseState,
   updaterService,
 } from "./rpc";
+import { BundledSkillService } from "./services/bundled-skill-service";
 import { logger } from "./services/logger-service";
 
 const APP_TITLE = APP_DISPLAY_NAME;
@@ -45,6 +46,12 @@ let updateCheckInProgress = false;
 let showDevelopMenu = false;
 
 process.title = APP_DISPLAY_NAME;
+
+try {
+  new BundledSkillService().installBundledSkills();
+} catch (error) {
+  logger.warn(`failed to install bundled skills: ${toErrorMessage(error)}`);
+}
 
 function toErrorMessage(error: unknown): string {
   if (error instanceof Error) {

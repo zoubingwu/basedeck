@@ -21,6 +21,7 @@ export default {
     copy: {
       "dist/index.html": "views/mainview/index.html",
       "dist/assets": "views/mainview/assets",
+      "resources/skills": "skills",
       "native/keychain-macos/build/Release/keychain.node":
         "native/keychain-macos/build/Release/keychain.node",
       [`native/auth-prompt-macos/build/Release/${AUTH_PROMPT_BINARY_NAME}`]:
