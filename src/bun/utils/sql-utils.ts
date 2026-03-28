@@ -117,6 +117,7 @@ export function buildSqlEntityExplorerNodes(
     kind: "entity",
     label: table.tableName,
     expandable: false,
+    description: table.tableType === "external" ? "external" : undefined,
     entityRef: {
       connectorKind,
       entityType: table.tableType,

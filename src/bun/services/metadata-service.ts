@@ -8,6 +8,7 @@ import type {
 } from "../../shared/contracts";
 import { ConfigService } from "./config-service";
 import { ConnectorGatewayService } from "./connector-gateway-service";
+import { logger } from "./logger-service";
 
 const ENTITY_INDEX_CAP = 500;
 
@@ -215,6 +216,7 @@ export class MetadataService {
       connectionId,
       profile.name || connectionId,
     );
+    let encounteredErrors = false;
 
     const visitedParents = new Set<string>();
     const queue: Array<string | null> = scopeNodeId ? [scopeNodeId] : [null];
@@ -227,10 +229,22 @@ export class MetadataService {
       }
       visitedParents.add(parentKey);
 
-      const nodes = await this.connectorService.listExplorerNodes(
-        profile,
-        parentNodeId,
-      );
+      let nodes;
+      try {
+        nodes = await this.connectorService.listExplorerNodes(
+          profile,
+          parentNodeId,
+        );
+      } catch (error) {
+        encounteredErrors = true;
+        logger.warn(
+          `metadata namespace listing skipped for connection '${connectionId}' parent '${parentNodeId || "<root>"}': ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+        continue;
+      }
+
       for (const node of nodes) {
         metadata.explorer.push(node);
         if (node.expandable) {
@@ -239,16 +253,30 @@ export class MetadataService {
       }
     }
 
-    const entityNodes = metadata.explorer.filter((node) => node.entityRef);
+    const entityNodes = metadata.explorer.filter(
+      (node) =>
+        Boolean(node.entityRef) && node.entityRef?.entityType !== "external",
+    );
     const discoveredEntityCount = entityNodes.length;
     const entityNodesToIndex = entityNodes.slice(0, ENTITY_INDEX_CAP);
 
     for (const node of entityNodesToIndex) {
       const entityRef = node.entityRef as DataEntityRef;
-      const schema = await this.connectorService.getEntitySchema(
-        profile,
-        entityRef,
-      );
+      let schema;
+      try {
+        schema = await this.connectorService.getEntitySchema(
+          profile,
+          entityRef,
+        );
+      } catch (error) {
+        encounteredErrors = true;
+        logger.warn(
+          `metadata entity schema skipped for connection '${connectionId}' entity '${entityRef.namespace || ""}.${entityRef.name}': ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+        continue;
+      }
       const key = toEntityKey(schema.entity);
 
       metadata.entities[key] = {
@@ -264,7 +292,10 @@ export class MetadataService {
     metadata.lastExtracted = new Date().toISOString();
     metadata.indexStatus = {
       storage: "memory",
-      state: discoveredEntityCount > indexedEntityCount ? "partial" : "ready",
+      state:
+        encounteredErrors || discoveredEntityCount > indexedEntityCount
+          ? "partial"
+          : "ready",
       entityCap: ENTITY_INDEX_CAP,
       indexedEntityCount,
       discoveredEntityCount,

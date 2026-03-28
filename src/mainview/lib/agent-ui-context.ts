@@ -28,6 +28,8 @@ function formatNodeSuffix(node: ExplorerTreeNode): string {
   const tags: string[] = [];
   if (node.entityRef?.entityType === "view") {
     tags.push("view");
+  } else if (node.entityRef?.entityType === "external") {
+    tags.push("external");
   }
 
   const description = cleanText(node.description);
