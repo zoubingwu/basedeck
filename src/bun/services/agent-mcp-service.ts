@@ -46,6 +46,8 @@ import type { SchemaContextCacheService } from "./schema-context-cache-service";
 const MCP_PATH = "/mcp";
 const MCP_PROTOCOL_VERSION = "2025-06-18";
 const MCP_CACHE_TTL_MS = 30_000;
+const MCP_LOG_CLIP_LIMIT = 600;
+const MCP_SSE_HEARTBEAT_MS = 15_000;
 
 type JSONRPCId = string | number | null;
 
@@ -92,13 +94,49 @@ type PendingApproval = {
   resolve: (resolution: ApprovalResolution) => void;
 };
 
-function jsonResponse(status: number, payload: unknown): Response {
+function buildMCPHeaders(
+  extraHeaders: Record<string, string> = {},
+): Record<string, string> {
+  return {
+    "content-type": "application/json; charset=utf-8",
+    "MCP-Protocol-Version": MCP_PROTOCOL_VERSION,
+    ...extraHeaders,
+  };
+}
+
+function jsonResponse(
+  status: number,
+  payload: unknown,
+  extraHeaders: Record<string, string> = {},
+): Response {
   return new Response(JSON.stringify(payload), {
     status,
-    headers: {
-      "content-type": "application/json; charset=utf-8",
-    },
+    headers: buildMCPHeaders(extraHeaders),
   });
+}
+
+function clipForMCPLog(input: string, limit = MCP_LOG_CLIP_LIMIT): string {
+  if (input.length <= limit) {
+    return input;
+  }
+
+  return `${input.slice(0, limit - 16)}...<truncated>`;
+}
+
+function summarizeForMCPLog(value: unknown): string {
+  if (value === undefined) {
+    return "";
+  }
+
+  if (typeof value === "string") {
+    return clipForMCPLog(value);
+  }
+
+  try {
+    return clipForMCPLog(JSON.stringify(value));
+  } catch {
+    return clipForMCPLog(String(value));
+  }
 }
 
 function cloneConnection(
@@ -155,6 +193,9 @@ export class AgentMCPService {
 
     this.runs.set(runId, context);
     this.tokenToRun.set(token, runId);
+    logger.info(
+      `[agent:mcp:${runId}] registered connection=${connectionId || "none"} kind=${connection?.kind || "none"}`,
+    );
     return token;
   }
 
@@ -167,6 +208,9 @@ export class AgentMCPService {
     this.rejectPendingApprovalsForRun(runId, "agent run ended before approval");
     this.runs.delete(runId);
     this.tokenToRun.delete(context.token);
+    logger.info(
+      `[agent:mcp:${runId}] revoked pendingApprovals=${context.pendingApprovalIds.size}`,
+    );
   }
 
   async resolveApproval(input: AgentSQLApprovalResolveInput): Promise<void> {
@@ -211,6 +255,7 @@ export class AgentMCPService {
     this.server = Bun.serve({
       hostname: "127.0.0.1",
       port: 0,
+      idleTimeout: 0,
       fetch: (request) => this.handleRequest(request),
     });
 
@@ -219,31 +264,46 @@ export class AgentMCPService {
 
   private async handleRequest(request: Request): Promise<Response> {
     const url = new URL(request.url);
+    const authHeader = request.headers.get("authorization") || "";
+    const hasBearer = authHeader.startsWith("Bearer ");
+    logger.info(
+      `[agent:mcp] http method=${request.method} path=${url.pathname} accept=${request.headers.get("accept") || ""} contentType=${request.headers.get("content-type") || ""} protocol=${request.headers.get("mcp-protocol-version") || ""} session=${request.headers.get("mcp-session-id") ? "present" : "none"} auth=${hasBearer ? "bearer" : "missing"}`,
+    );
     if (url.pathname !== MCP_PATH) {
       return jsonResponse(404, {
         error: "not found",
       });
     }
 
-    const context = this.getRunContextFromRequest(request);
+    const auth = this.getRunContextFromRequest(request);
+    const context = auth.context;
     if (!context) {
+      logger.warn(`[agent:mcp] unauthorized reason=${auth.reason}`);
       return jsonResponse(401, {
         error: "unauthorized",
       });
     }
 
     if (request.method === "GET") {
-      return new Response(`event: endpoint\ndata: ${MCP_PATH}\n\n`, {
-        status: 200,
+      this.server?.timeout(request, 0);
+      logger.info(`[agent:mcp:${context.runId}] opening GET SSE stream`);
+      return this.createSSEStreamResponse(context, request);
+    }
+
+    if (request.method === "DELETE") {
+      logger.info(`[agent:mcp:${context.runId}] accepted DELETE session close`);
+      return new Response(null, {
+        status: 204,
         headers: {
-          "content-type": "text/event-stream; charset=utf-8",
-          "cache-control": "no-cache",
-          connection: "keep-alive",
+          "MCP-Protocol-Version": MCP_PROTOCOL_VERSION,
         },
       });
     }
 
     if (request.method !== "POST") {
+      logger.warn(
+        `[agent:mcp:${context.runId}] method not allowed method=${request.method}`,
+      );
       return jsonResponse(405, {
         error: "method not allowed",
       });
@@ -253,6 +313,7 @@ export class AgentMCPService {
     try {
       rpcRequest = (await request.json()) as JSONRPCRequest;
     } catch {
+      logger.warn(`[agent:mcp:${context.runId}] invalid JSON body`);
       return jsonResponse(400, {
         error: "invalid json body",
       });
@@ -263,6 +324,9 @@ export class AgentMCPService {
       rpcRequest.jsonrpc !== "2.0" ||
       typeof rpcRequest.method !== "string"
     ) {
+      logger.warn(
+        `[agent:mcp:${context.runId}] invalid JSON-RPC payload payload=${summarizeForMCPLog(rpcRequest)}`,
+      );
       const invalid = this.rpcErrorResponse(
         null,
         -32600,
@@ -272,6 +336,10 @@ export class AgentMCPService {
     }
 
     const hasId = Object.prototype.hasOwnProperty.call(rpcRequest, "id");
+    const requestId = hasId ? String(rpcRequest.id ?? "null") : "notification";
+    logger.info(
+      `[agent:mcp:${context.runId}] rpc method=${rpcRequest.method} id=${requestId} params=${summarizeForMCPLog(rpcRequest.params)}`,
+    );
 
     try {
       const result = await this.handleRPCMethod(
@@ -281,26 +349,118 @@ export class AgentMCPService {
       );
 
       if (!hasId) {
-        return new Response(null, { status: 202 });
+        logger.info(
+          `[agent:mcp:${context.runId}] rpc completed method=${rpcRequest.method} id=${requestId} status=accepted`,
+        );
+        return new Response(null, {
+          status: 202,
+          headers: buildMCPHeaders(),
+        });
       }
 
-      return jsonResponse(200, {
-        jsonrpc: "2.0",
-        id: rpcRequest.id ?? null,
-        result,
-      } satisfies JSONRPCResponse);
+      logger.info(
+        `[agent:mcp:${context.runId}] rpc completed method=${rpcRequest.method} id=${requestId} status=ok`,
+      );
+      const responseHeaders: Record<string, string> =
+        rpcRequest.method === "initialize"
+          ? {
+              "MCP-Session-Id": context.runId,
+            }
+          : {};
+      return jsonResponse(
+        200,
+        {
+          jsonrpc: "2.0",
+          id: rpcRequest.id ?? null,
+          result,
+        } satisfies JSONRPCResponse,
+        responseHeaders,
+      );
     } catch (error) {
+      const errorText =
+        error instanceof Error
+          ? error.message
+          : String(error ?? "unknown error");
+      logger.warn(
+        `[agent:mcp:${context.runId}] rpc failed method=${rpcRequest.method} id=${requestId} error=${clipForMCPLog(errorText)}`,
+      );
       if (!hasId) {
-        return new Response(null, { status: 202 });
+        return new Response(null, {
+          status: 202,
+          headers: buildMCPHeaders(),
+        });
       }
 
       const response = this.rpcErrorResponse(
         rpcRequest.id ?? null,
         -32000,
-        error instanceof Error ? error.message : String(error),
+        errorText,
       );
       return jsonResponse(200, response);
     }
+  }
+
+  private createSSEStreamResponse(
+    context: RunContext,
+    request: Request,
+  ): Response {
+    const encoder = new TextEncoder();
+    let heartbeat: ReturnType<typeof setInterval> | null = null;
+
+    const stream = new ReadableStream<Uint8Array>({
+      start: (controller) => {
+        const send = (chunk: string) => {
+          controller.enqueue(encoder.encode(chunk));
+        };
+
+        // Prime the stream with a resumable event id and empty payload.
+        send(`id: ${Date.now()}\ndata:\n\n`);
+        heartbeat = setInterval(() => {
+          try {
+            send(`: keepalive ${Date.now()}\n\n`);
+          } catch {
+            if (heartbeat) {
+              clearInterval(heartbeat);
+              heartbeat = null;
+            }
+          }
+        }, MCP_SSE_HEARTBEAT_MS);
+
+        request.signal.addEventListener(
+          "abort",
+          () => {
+            if (heartbeat) {
+              clearInterval(heartbeat);
+              heartbeat = null;
+            }
+            try {
+              controller.close();
+            } catch {
+              // Ignore stream close races.
+            }
+            logger.info(`[agent:mcp:${context.runId}] GET SSE stream closed`);
+          },
+          { once: true },
+        );
+      },
+      cancel: () => {
+        if (heartbeat) {
+          clearInterval(heartbeat);
+          heartbeat = null;
+        }
+      },
+    });
+
+    return new Response(stream, {
+      status: 200,
+      headers: {
+        ...buildMCPHeaders({
+          "content-type": "text/event-stream; charset=utf-8",
+          "cache-control": "no-cache, no-transform",
+          connection: "keep-alive",
+        }),
+      },
+    });
   }
 
   private rpcErrorResponse(
@@ -320,22 +480,35 @@ export class AgentMCPService {
     };
   }
 
-  private getRunContextFromRequest(request: Request): RunContext | null {
+  private getRunContextFromRequest(request: Request): {
+    context: RunContext | null;
+    reason: string;
+  } {
     const authHeader = request.headers.get("authorization") || "";
     const token = authHeader.startsWith("Bearer ")
       ? authHeader.slice("Bearer ".length).trim()
       : "";
 
     if (!token) {
-      return null;
+      return {
+        context: null,
+        reason: "missing_bearer_token",
+      };
     }
 
     const runId = this.tokenToRun.get(token);
     if (!runId) {
-      return null;
+      return {
+        context: null,
+        reason: "unknown_bearer_token",
+      };
     }
 
-    return this.runs.get(runId) || null;
+    const context = this.runs.get(runId) || null;
+    return {
+      context,
+      reason: context ? "" : "run_context_missing",
+    };
   }
 
   private async handleRPCMethod(
@@ -365,8 +538,12 @@ export class AgentMCPService {
         return {};
       }
       case "tools/list": {
+        const tools = getMCPToolDefinitions(context.connection?.kind);
+        logger.info(
+          `[agent:mcp:${context.runId}] tools.list kind=${context.connection?.kind || "none"} tools=${tools.map((tool) => tool.name).join(",")}`,
+        );
         return {
-          tools: getMCPToolDefinitions(context.connection?.kind),
+          tools,
         };
       }
       case "tools/call": {
@@ -407,23 +584,28 @@ export class AgentMCPService {
     };
     const toolName = typeof candidate.name === "string" ? candidate.name : "";
     const args = asObject(candidate.arguments);
+    const startedAt = Date.now();
+    logger.info(
+      `[agent:mcp:${context.runId}] tool.call name=${toolName || "unknown"} connection=${context.connectionId || "none"} kind=${context.connection?.kind || "none"} args=${summarizeForMCPLog(args)}`,
+    );
 
     try {
+      let result: unknown;
       switch (toolName) {
         case MCP_TOOL_NAMES.connectionInfo: {
           const payload = await this.getConnectionInfoForRun(context);
-          return formatToolResult(payload);
+          result = formatToolResult(payload);
+          break;
         }
         case MCP_TOOL_NAMES.catalogBrowse: {
           const scope = this.readScopeArg(context, args, false);
           const payload = await this.browseCatalogForRun(context, scope);
-          return formatToolResult(payload);
+          result = formatToolResult(payload);
+          break;
         }
         case MCP_TOOL_NAMES.entitySchemaGet: {
           const profile = this.requireActiveConnection(context);
-          const entity = dataEntityRefSchema.parse(
-            this.readEntityArg(context, args),
-          );
+          const entity = await this.resolveEntityRefForSchema(context, args);
           const schema = await this.connectorService.getEntitySchema(
             profile,
             entity,
@@ -434,7 +616,8 @@ export class AgentMCPService {
               schema,
             );
           }
-          return formatToolResult(schema);
+          result = formatToolResult(schema);
+          break;
         }
         case MCP_TOOL_NAMES.sqlExecute: {
           const toolCallId = this.reserveSQLToolCallId(context);
@@ -452,12 +635,24 @@ export class AgentMCPService {
             classification: execution.classification,
             result: execution.result,
           };
-          return formatToolResult(payload);
+          result = formatToolResult(payload);
+          break;
         }
         default:
           throw new Error(`unsupported tool '${toolName}'`);
       }
+      logger.info(
+        `[agent:mcp:${context.runId}] tool.completed name=${toolName} elapsedMs=${Date.now() - startedAt}`,
+      );
+      return result;
     } catch (error) {
+      const errorText =
+        error instanceof Error
+          ? error.message
+          : String(error ?? "unknown error");
+      logger.warn(
+        `[agent:mcp:${context.runId}] tool.failed name=${toolName || "unknown"} elapsedMs=${Date.now() - startedAt} error=${clipForMCPLog(errorText)}`,
+      );
       return formatToolError(error);
     }
   }
@@ -565,22 +760,61 @@ export class AgentMCPService {
     return undefined;
   }
 
-  private readEntityArg(
+  private readItemArg(
     context: RunContext,
     args: Record<string, unknown>,
-  ): unknown {
+    required: boolean,
+  ): string | undefined {
     const terminology = resolveMCPConnectionTerminology(
       context.connection?.kind,
     );
     const keys = getItemArgKeys(terminology);
-
-    for (const key of keys) {
-      if (args[key] !== undefined) {
-        return args[key];
-      }
+    const value = this.readOptionalArgByKeys(args, keys);
+    if (value) {
+      return value;
     }
 
-    throw new Error(`${terminology.item.primaryParam} is required`);
+    if (required) {
+      throw new Error(`${terminology.item.primaryParam} is required`);
+    }
+
+    return undefined;
+  }
+
+  private async resolveEntityRefForSchema(
+    context: RunContext,
+    args: Record<string, unknown>,
+  ) {
+    const profile = this.requireActiveConnection(context);
+    const terminology = resolveMCPConnectionTerminology(profile.kind);
+    const scope = this.readScopeArg(context, args, true);
+    const itemName = this.readItemArg(context, args, true);
+    if (!scope || !itemName) {
+      throw new Error("scope and table are required");
+    }
+    const entities = await this.listEntitiesForScope(context, scope, {
+      skipValidation: true,
+    });
+    const matched = entities.find((item) => item.entityRef.name === itemName);
+
+    if (!matched) {
+      const summary = entities.length
+        ? entities
+            .slice(0, 20)
+            .map((item) => item.entityRef.name)
+            .join(", ")
+        : "(none)";
+      throw new Error(
+        `${terminology.item.singular} '${itemName}' not found in ${terminology.scope.singular} '${scope}'; available ${terminology.item.plural}: ${summary}`,
+      );
+    }
+
+    return dataEntityRefSchema.parse({
+      ...matched.entityRef,
+      connectorKind: profile.kind,
+      namespace: scope,
+      name: itemName,
+    });
   }
 
   private getValidCache<T>(entry: CacheEntry<T> | null): T | null {

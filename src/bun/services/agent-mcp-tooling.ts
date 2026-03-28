@@ -204,30 +204,6 @@ function buildStringArgProperties(
   return Object.fromEntries(entries);
 }
 
-function buildObjectArgProperties(
-  keys: string[],
-  primaryKey: string,
-  primaryDescription: string,
-): Record<string, unknown> {
-  const entries = keys.map((key) => {
-    const description =
-      key === primaryKey ? primaryDescription : `Alias of \`${primaryKey}\`.`;
-    return [
-      key,
-      {
-        type: "object",
-        description,
-      },
-    ] as const;
-  });
-
-  return Object.fromEntries(entries);
-}
-
-function buildPrimaryRequired(primaryKey: string): string[] {
-  return [primaryKey];
-}
-
 function renderScopeHint(terminology: MCPConnectionTerminology): string {
   const hint = terminology.scope.hint;
   return hint ? ` ${hint}` : "";
@@ -275,18 +251,30 @@ export function getMCPToolDefinitions(
     {
       name: MCP_TOOL_NAMES.entitySchemaGet,
       title: `Get ${terminology.item.singular} schema`,
-      description: `Get schema and relational traits for one ${terminology.item.singular} reference. Accepts ${itemKeysLabel}.`,
+      description: `Get schema and relational traits for one ${terminology.item.singular}. Requires ${scopeKeysLabel} plus ${itemKeysLabel}.${renderScopeHint(
+        terminology,
+      )}`,
       inputSchema: {
         type: "object",
         additionalProperties: false,
-        properties: buildObjectArgProperties(
-          itemKeys,
+        properties: {
+          ...buildStringArgProperties(
+            scopeKeys,
+            terminology.scope.primaryParam,
+            `${capitalize(
+              terminology.scope.singular,
+            )} selector.${renderScopeHint(terminology)}`,
+          ),
+          ...buildStringArgProperties(
+            itemKeys,
+            terminology.item.primaryParam,
+            `${capitalize(terminology.item.singular)} name.`,
+          ),
+        },
+        required: [
+          terminology.scope.primaryParam,
           terminology.item.primaryParam,
-          `${capitalize(
-            terminology.item.singular,
-          )} reference object with connectorKind/entityType/name and optional namespace/nodeId.`,
-        ),
-        required: buildPrimaryRequired(terminology.item.primaryParam),
+        ],
       },
     },
     {

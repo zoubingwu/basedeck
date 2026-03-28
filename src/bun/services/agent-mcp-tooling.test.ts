@@ -25,7 +25,15 @@ describe("agent MCP tool definitions", () => {
     });
     expect(entitySchemaGet.inputSchema).toMatchObject({
       type: "object",
-      required: ["table"],
+      required: ["database", "table"],
+      properties: {
+        database: {
+          type: "string",
+        },
+        table: {
+          type: "string",
+        },
+      },
     });
 
     expect(catalogBrowse.inputSchema).not.toHaveProperty("anyOf");

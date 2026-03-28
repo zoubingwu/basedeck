@@ -126,6 +126,18 @@ function shouldClearConversation(errorText: string): boolean {
   );
 }
 
+function normalizeMCPToolCallError(
+  errorText: string,
+  fallback?: string,
+): string {
+  const trimmed = errorText.trim();
+  if (/^user cancelled MCP tool call$/i.test(trimmed)) {
+    return fallback?.trim() || "MCP tool call failed.";
+  }
+
+  return trimmed || fallback?.trim() || "MCP tool call failed.";
+}
+
 function upsertManagedCodexConfig(projectDir: string, mcpURL: string): void {
   const codexDir = join(projectDir, ".codex");
   mkdirSync(codexDir, { recursive: true, mode: 0o750 });
@@ -254,11 +266,15 @@ class CodexEventParser implements AgentProviderEventParser {
       const result = asRecord(item.result);
       const output = normalizeCodexToolOutput(result);
       const itemError = asRecord(item.error);
+      const fallbackError =
+        output?.contentText || readResultContentText(result) || "";
       const error =
-        asString(itemError?.message) ||
-        (asString(item.status) === "completed"
+        asString(item.status) === "completed"
           ? ""
-          : output?.contentText || readResultContentText(result));
+          : normalizeMCPToolCallError(
+              asString(itemError?.message),
+              fallbackError,
+            );
 
       return [
         {
