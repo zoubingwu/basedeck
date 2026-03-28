@@ -156,11 +156,13 @@ export function buildAgentPrompt(input: AgentPromptInput): string {
     "Execution rules:",
     `- Start with \`${MCP_TOOL_NAMES.connectionInfo}\` when connection context is unclear.`,
     ...(focusedEntityShortcut ? [focusedEntityShortcut] : []),
+    `- When a chart or explanation diagram would communicate better than plain text, use the \`infographic\` skill and call \`${MCP_TOOL_NAMES.presentInfographic}\` with \`syntax\` and optional \`reason\`.`,
     `- Discover catalog structure with \`${MCP_TOOL_NAMES.catalogBrowse}\`: call it without \`${scopePrimary}\` for the two-level tree, or with \`${scopePrimary}\`${scopeAliasText} to narrow to one ${input.terminology.scope.singular}.`,
     `- If \`${MCP_TOOL_NAMES.catalogBrowse}\` returns \`truncated=true\`, narrow to one ${input.terminology.scope.singular} before continuing.`,
     `- Use \`${MCP_TOOL_NAMES.entitySchemaGet}\` with \`${scopePrimary}\`${scopeAliasText} and \`${itemPrimary}\`${itemAliasText} to inspect one ${input.terminology.item.singular}, then use \`${MCP_TOOL_NAMES.sqlExecute}\` for sample rows and all reads/writes.`,
     ...(scopeHint ? [scopeHint] : []),
     "- Return end-user output as concise Markdown.",
+    "- Do not dump raw infographic syntax into the markdown reply.",
     "- Do not output raw JSON event objects.",
   ];
 

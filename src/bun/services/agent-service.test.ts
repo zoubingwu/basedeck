@@ -106,6 +106,25 @@ describe("agent prompt builder", () => {
     expect(prompt).toContain("User request:\ncount orders");
   });
 
+  it("adds infographic presentation guidance to the agent prompt", () => {
+    const prompt = buildAgentPrompt({
+      userPrompt: "show the rollout as a chart",
+      connectionSummary: "sqlite:///tmp/app.db",
+      activeEntitySummary: "none",
+      dbVersion: "SQLite 3.45",
+      terminology: resolveMCPConnectionTerminology("sqlite"),
+    });
+
+    expect(prompt).toContain(
+      "When a chart or explanation diagram would communicate better than plain text",
+    );
+    expect(prompt).toContain("use the `infographic` skill");
+    expect(prompt).toContain("call `present_infographic`");
+    expect(prompt).toContain(
+      "Do not dump raw infographic syntax into the markdown reply",
+    );
+  });
+
   it("formats tool.started logs with argument values", () => {
     const summary = describeAgentRunEventForLog({
       kind: "tool.started",
