@@ -24,6 +24,8 @@
 - Encrypted schema context cache: `~/.basedeck/schema-context/<connectionId>.json.enc`
 - Log file: `~/.basedeck/basedeck.log`
 - Codex managed MCP config: `~/.basedeck/.codex/config.toml`
+- Bundled project skills install to `~/.basedeck/.agents/skills/`
+- Claude-compatible skill symlinks install to `~/.basedeck/.claude/skills/`
 - Claude MCP config is injected at launch with `--mcp-config`
 - macOS Keychain stores the shared master key under service `com.zoubingwu.basedeck` and account `BaseDeck`
 - Website billing and entitlement state lives in Cloudflare D1 binding `BILLING_DB`
@@ -39,6 +41,7 @@
   - `browse_catalog`
   - `get_entity_schema`
   - `execute_sql`
+  - `present_infographic`
 - `execute_sql` write operations require approval
 - Successful write SQL invalidates the run-scoped MCP discovery cache
 
@@ -58,11 +61,14 @@
 - `src/bun/index.ts`: desktop bootstrap and window lifecycle
 - `src/bun/rpc.ts`: Bun-side RPC entrypoints and service wiring
 - `src/bun/services/`: config, sessions, connectors, metadata, updater, agent orchestration
+- `src/bun/services/bundled-skill-service.ts`: bundled project skill install and Claude symlink sync
 - `src/mainview/components/MainDataView.tsx`: main workspace shell
 - `src/mainview/components/AIPanel.tsx`: AI chat panel and SQL approval UI
+- `src/mainview/components/InfographicToolCallCard.tsx`: infographic tool-call rendering inside the AI panel
 - `src/mainview/bridge/index.ts`: typed renderer bridge
 - `src/mainview/stores/workspace-store.ts`: persisted workspace layout and AI/session state
 - `src/mainview/lib/agent-ui-context.ts`: hidden first-turn explorer context generation
+- `resources/skills/`: bundled project-level agent skills shipped with the app, including the `infographic` skill used by `present_infographic`
 - `src/shared/contracts.ts`: shared contracts and MCP tool names
 - `src/shared/rpc-schema.ts`: RPC source of truth
 - `website/src/pages/api/`: billing, licensing, release sync, and update routes
@@ -88,6 +94,7 @@
 
 - `docs/` is gitignored local working output
 - You may write specs or plans under `docs/`, but do not stage or commit files from `docs/` unless the user explicitly asks for that
+- Do not create git commits unless the user explicitly asks for a commit
 
 ## Quality Gates
 
