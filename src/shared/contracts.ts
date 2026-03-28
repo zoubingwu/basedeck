@@ -92,6 +92,7 @@ export const MCP_TOOL_NAMES = {
   catalogBrowse: "browse_catalog",
   entitySchemaGet: "get_entity_schema",
   sqlExecute: "execute_sql",
+  presentInfographic: "present_infographic",
 } as const;
 
 export type MCPToolName = (typeof MCP_TOOL_NAMES)[keyof typeof MCP_TOOL_NAMES];
@@ -129,6 +130,17 @@ export function normalizeMCPToolName(toolName: string): MCPToolName | "" {
 
 export interface AgentSettings {
   provider: AgentProvider;
+}
+
+export interface InfographicPresentationInput {
+  syntax: string;
+  reason?: string;
+}
+
+export interface InfographicPresentationOutput {
+  ok: true;
+  syntax: string;
+  reason?: string;
 }
 
 export type LicenseTier = "community" | "pro";

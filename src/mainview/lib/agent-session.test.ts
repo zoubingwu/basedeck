@@ -17,6 +17,9 @@ describe("agent session tool normalization", () => {
     expect(normalizeMCPToolName(MCP_TOOL_NAMES.catalogBrowse)).toBe(
       MCP_TOOL_NAMES.catalogBrowse,
     );
+    expect(normalizeMCPToolName(MCP_TOOL_NAMES.presentInfographic)).toBe(
+      MCP_TOOL_NAMES.presentInfographic,
+    );
   });
 
   it("extracts SQL tool updates from canonical tool names", () => {
@@ -124,6 +127,36 @@ describe("agent session tool normalization", () => {
       },
       status: "completed",
       outputText: '{"fields":[{"name":"player_id"},{"name":"name"}]}',
+      error: undefined,
+    });
+  });
+
+  it("extracts infographic MCP tool updates from canonical tool names", () => {
+    const completedEvent: AgentRunEvent = {
+      kind: "tool.completed",
+      itemId: "call_infographic_1",
+      toolName: MCP_TOOL_NAMES.presentInfographic,
+      status: "completed",
+      input: {
+        syntax: "infographic chart-line-plain-text",
+        reason: "A chart makes the change easier to scan.",
+      },
+      output: {
+        contentText:
+          '{"ok":true,"syntax":"infographic chart-line-plain-text","reason":"A chart makes the change easier to scan."}',
+      },
+    };
+
+    expect(extractMCPToolCallUpdate(completedEvent)).toEqual({
+      itemId: "call_infographic_1",
+      toolName: MCP_TOOL_NAMES.presentInfographic,
+      input: {
+        syntax: "infographic chart-line-plain-text",
+        reason: "A chart makes the change easier to scan.",
+      },
+      status: "completed",
+      outputText:
+        '{"ok":true,"syntax":"infographic chart-line-plain-text","reason":"A chart makes the change easier to scan."}',
       error: undefined,
     });
   });

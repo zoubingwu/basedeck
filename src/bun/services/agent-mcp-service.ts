@@ -28,6 +28,7 @@ import {
   type CatalogTreeScopeItem,
   classifySingleSQL,
   type EntityToolItem,
+  formatInfographicResult,
   formatToolError,
   formatToolResult,
   getItemArgKeys,
@@ -636,6 +637,19 @@ export class AgentMCPService {
             result: execution.result,
           };
           result = formatToolResult(payload);
+          break;
+        }
+        case MCP_TOOL_NAMES.presentInfographic: {
+          const syntax = this.readRequiredArg(args, "syntax").trim();
+          const reason = this.readOptionalArgByKeys(args, ["reason"]);
+          if (!syntax) {
+            throw new Error("syntax is required");
+          }
+          result = formatInfographicResult({
+            ok: true,
+            syntax,
+            reason,
+          });
           break;
         }
         default:

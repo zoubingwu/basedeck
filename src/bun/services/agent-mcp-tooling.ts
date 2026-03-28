@@ -1,6 +1,7 @@
 import {
   type AgentSQLClassification,
   type ConnectorKind,
+  type InfographicPresentationOutput,
   MCP_TOOL_NAMES,
 } from "../../shared/contracts";
 import { capitalize } from "../../shared/string-utils";
@@ -278,6 +279,30 @@ export function getMCPToolDefinitions(
       },
     },
     {
+      name: MCP_TOOL_NAMES.presentInfographic,
+      title: "Present infographic",
+      description:
+        "Present an AntV Infographic syntax result in the desktop UI when a chart or explanation diagram communicates better than plain text.",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          syntax: {
+            type: "string",
+            minLength: 1,
+            description: "AntV Infographic syntax to render.",
+          },
+          reason: {
+            type: "string",
+            minLength: 1,
+            description:
+              "Optional plain-language reason for showing the infographic.",
+          },
+        },
+        required: ["syntax"],
+      },
+    },
+    {
       name: MCP_TOOL_NAMES.sqlExecute,
       title: "Execute SQL against active BaseDeck connection",
       description: `Execute one SQL statement. Read queries run immediately. Write queries require explicit user approval. Optional scope selector accepts ${scopeKeysLabel}. Optional description explains why the SQL is being executed.${renderScopeHint(
@@ -414,6 +439,12 @@ export type ToolResultEnvelope = {
   structuredContent?: unknown;
   isError?: boolean;
 };
+
+export function formatInfographicResult(
+  input: InfographicPresentationOutput,
+): ToolResultEnvelope {
+  return formatToolResult(input);
+}
 
 export function asObject(input: unknown): Record<string, unknown> {
   if (!input || typeof input !== "object") {
