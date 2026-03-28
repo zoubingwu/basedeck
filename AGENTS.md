@@ -84,6 +84,11 @@
 - Use static literal kebab-case test ids prefixed by component name; do not build `data-testid` values with dynamic concatenation or interpolation
 - For repeated items, reuse one generic `data-testid` and attach stable `data-*` attributes such as `data-tab-id`, `data-node-id`, `data-message-id`, or `data-connection-id`
 
+## Repo Conventions
+
+- `docs/` is gitignored local working output
+- You may write specs or plans under `docs/`, but do not stage or commit files from `docs/` unless the user explicitly asks for that
+
 ## Quality Gates
 
 - `bun run typecheck` for src/
