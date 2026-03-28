@@ -1,4 +1,3 @@
-import { existsSync, readFileSync } from "node:fs";
 import type {
   ConnectionProfile,
   ConnectorManifest,
@@ -33,7 +32,6 @@ import {
   readStringOption,
 } from "../utils/connector-options";
 import type {
-  BigQueryAuthMode,
   BigQueryConnectionConfig,
   SQLNamespaceRef,
   SQLReadTableInput,
@@ -71,43 +69,19 @@ const BIGQUERY_MANIFEST: ConnectorManifest = {
       required: true,
     },
     {
-      key: "location",
-      label: "Location",
+      key: "defaultDataset",
+      label: "Default Dataset",
       type: "text",
-      defaultValue: "US",
-    },
-    {
-      key: "authType",
-      label: "Auth Type",
-      type: "select",
-      defaultValue: "application_default_credentials",
-      options: [
-        {
-          label: "Application Default Credentials",
-          value: "application_default_credentials",
-        },
-        {
-          label: "Service Account JSON",
-          value: "service_account_json",
-        },
-        {
-          label: "Service Account Key File",
-          value: "service_account_key_file",
-        },
-      ],
+      description: "Optional. Used as the default query dataset.",
     },
     {
       key: "serviceAccountJson",
-      label: "Service Account JSON",
-      type: "textarea",
+      label: "Credential File",
+      type: "file",
       secret: true,
-      description: "Required when authType = service_account_json",
-    },
-    {
-      key: "serviceAccountKeyFile",
-      label: "Service Account Key File",
-      type: "text",
-      description: "Required when authType = service_account_key_file",
+      required: true,
+      description:
+        "Imports a Google service account JSON key and stores it in Keychain.",
     },
   ],
 };
@@ -117,25 +91,25 @@ export class BigQueryConnector implements SQLConnector {
 
   validateOptions(options: Record<string, unknown>): void {
     ensureRequiredString(readStringOption(options, "projectId"), "projectId");
-
-    const authType = this.readAuthType(options);
-    if (authType === "service_account_json") {
-      ensureRequiredString(
-        readStringOption(options, "serviceAccountJson"),
-        "serviceAccountJson",
-      );
-    }
-
-    if (authType === "service_account_key_file") {
-      ensureRequiredString(
-        readStringOption(options, "serviceAccountKeyFile"),
-        "serviceAccountKeyFile",
-      );
-    }
+    ensureRequiredString(
+      readStringOption(options, "serviceAccountJson"),
+      "serviceAccountJson",
+    );
   }
 
   async testConnection(profile: ConnectionProfile): Promise<void> {
-    await this.listNamespaces(this.toDetails(profile));
+    const details = this.toDetails(profile);
+
+    if (details.defaultDataset) {
+      await this.request(
+        details,
+        `https://bigquery.googleapis.com/bigquery/v2/projects/${encodeURIComponent(details.projectId)}/datasets/${encodeURIComponent(details.defaultDataset)}`,
+      );
+    }
+
+    await this.runQuery(details, "SELECT 1 AS ok", {
+      maxResults: 1,
+    });
   }
 
   async getVersion(_profile: ConnectionProfile): Promise<string> {
@@ -222,27 +196,14 @@ export class BigQueryConnector implements SQLConnector {
       fields,
       relationalTraits: {
         namespace: namespaceName,
-        tableType: entity.entityType === "view" ? "view" : "table",
+        tableType:
+          entity.entityType === "view"
+            ? "view"
+            : entity.entityType === "external"
+              ? "external"
+              : "table",
       },
     };
-  }
-
-  private readAuthType(options: Record<string, unknown>): BigQueryAuthMode {
-    const raw = readStringOption(
-      options,
-      "authType",
-      "application_default_credentials",
-    );
-
-    if (
-      raw === "service_account_json" ||
-      raw === "service_account_key_file" ||
-      raw === "application_default_credentials"
-    ) {
-      return raw;
-    }
-
-    return "application_default_credentials";
   }
 
   private toDetails(profile: ConnectionProfile): BigQueryConnectionConfig {
@@ -254,13 +215,10 @@ export class BigQueryConnector implements SQLConnector {
       lastUsed: profile.lastUsed,
       kind: "bigquery",
       projectId: readStringOption(profile.options, "projectId"),
-      location:
-        readStringOption(profile.options, "location", "US") || undefined,
-      authType: this.readAuthType(profile.options),
+      defaultDataset:
+        readStringOption(profile.options, "defaultDataset") || undefined,
       serviceAccountJson:
         readStringOption(profile.options, "serviceAccountJson") || undefined,
-      serviceAccountKeyFile:
-        readStringOption(profile.options, "serviceAccountKeyFile") || undefined,
     };
   }
 
@@ -297,18 +255,29 @@ export class BigQueryConnector implements SQLConnector {
     details: BigQueryConnectionConfig,
   ): Promise<SQLNamespaceRef[]> {
     const response = await this.request<{
-      datasets?: Array<{ datasetReference?: { datasetId?: string } }>;
+      datasets?: Array<{
+        datasetReference?: { datasetId?: string };
+        friendlyName?: string;
+      }>;
     }>(
       details,
-      `https://bigquery.googleapis.com/bigquery/v2/projects/${encodeURIComponent(details.projectId)}/datasets?all=true`,
+      `https://bigquery.googleapis.com/bigquery/v2/projects/${encodeURIComponent(details.projectId)}/datasets`,
     );
 
     return (response.datasets || [])
-      .map((dataset) => dataset.datasetReference?.datasetId || "")
-      .filter((datasetId) => datasetId.length > 0)
-      .sort((a, b) => a.localeCompare(b))
-      .map((namespaceName) => ({
-        namespaceName,
+      .map((dataset) => ({
+        displayName: dataset.friendlyName || undefined,
+        namespaceName: dataset.datasetReference?.datasetId || "",
+      }))
+      .filter(
+        (dataset) =>
+          dataset.namespaceName.length > 0 &&
+          !dataset.namespaceName.startsWith("_"),
+      )
+      .sort((a, b) => a.namespaceName.localeCompare(b.namespaceName))
+      .map((dataset) => ({
+        displayName: dataset.displayName,
+        namespaceName: dataset.namespaceName,
         namespaceKind: "dataset",
       }));
   }
@@ -332,7 +301,9 @@ export class BigQueryConnector implements SQLConnector {
         const rawType = String(table.type || "TABLE").toUpperCase();
         const tableType: SQLTableRef["tableType"] = rawType.includes("VIEW")
           ? "view"
-          : "table";
+          : rawType.includes("EXTERNAL")
+            ? "external"
+            : "table";
         return {
           namespaceName: datasetId,
           tableName,
@@ -457,28 +428,12 @@ export class BigQueryConnector implements SQLConnector {
   private async getAccessToken(
     details: BigQueryConnectionConfig,
   ): Promise<string> {
-    if (details.authType === "service_account_json") {
-      if (!details.serviceAccountJson) {
-        throw new Error(
-          "serviceAccountJson is required for service_account_json auth",
-        );
-      }
-      const serviceAccount = parseServiceAccount(details.serviceAccountJson);
-      return this.exchangeServiceAccountToken(serviceAccount);
+    if (!details.serviceAccountJson) {
+      throw new Error("serviceAccountJson is required for BigQuery auth");
     }
 
-    if (details.authType === "service_account_key_file") {
-      if (!details.serviceAccountKeyFile) {
-        throw new Error(
-          "serviceAccountKeyFile is required for service_account_key_file auth",
-        );
-      }
-      const raw = readFileSync(details.serviceAccountKeyFile, "utf8");
-      const serviceAccount = parseServiceAccount(raw);
-      return this.exchangeServiceAccountToken(serviceAccount);
-    }
-
-    return this.getADCAccessToken();
+    const serviceAccount = parseServiceAccount(details.serviceAccountJson);
+    return this.exchangeServiceAccountToken(serviceAccount);
   }
 
   private async exchangeServiceAccountToken(
@@ -516,41 +471,6 @@ export class BigQueryConnector implements SQLConnector {
     return tokenPayload.access_token;
   }
 
-  private async getADCAccessToken(): Promise<string> {
-    const envToken = process.env.GOOGLE_OAUTH_ACCESS_TOKEN;
-    if (envToken && envToken.trim()) {
-      return envToken.trim();
-    }
-
-    const credentialsPath = process.env.GOOGLE_APPLICATION_CREDENTIALS;
-    if (credentialsPath && existsSync(credentialsPath)) {
-      const raw = readFileSync(credentialsPath, "utf8");
-      const serviceAccount = parseServiceAccount(raw);
-      return this.exchangeServiceAccountToken(serviceAccount);
-    }
-
-    const command = Bun.spawnSync(
-      ["gcloud", "auth", "application-default", "print-access-token"],
-      {
-        stdout: "pipe",
-        stderr: "pipe",
-      },
-    );
-
-    if (command.exitCode === 0) {
-      const token = Buffer.from(command.stdout).toString("utf8").trim();
-      if (token) {
-        return token;
-      }
-    }
-
-    const errorText = Buffer.from(command.stderr).toString("utf8").trim();
-    throw new Error(
-      errorText ||
-        "unable to resolve ADC token; set GOOGLE_OAUTH_ACCESS_TOKEN or GOOGLE_APPLICATION_CREDENTIALS",
-    );
-  }
-
   private async runQuery(
     details: BigQueryConnectionConfig,
     query: string,
@@ -558,13 +478,19 @@ export class BigQueryConnector implements SQLConnector {
       maxResults?: number;
     },
   ): Promise<BigQueryQueryResponse> {
-    const startPayload = {
+    const startPayload: Record<string, unknown> = {
       query,
       useLegacySql: false,
       timeoutMs: 20_000,
       maxResults: options?.maxResults || 1000,
-      location: details.location || undefined,
     };
+
+    if (details.defaultDataset) {
+      startPayload.defaultDataset = {
+        projectId: details.projectId,
+        datasetId: details.defaultDataset,
+      };
+    }
 
     let response = await this.request<BigQueryQueryResponse>(
       details,
@@ -581,8 +507,7 @@ export class BigQueryConnector implements SQLConnector {
 
     const projectId = response.jobReference?.projectId || details.projectId;
     const jobId = response.jobReference?.jobId;
-    const location =
-      response.jobReference?.location || details.location || "US";
+    const location = response.jobReference?.location;
 
     if (!jobId) {
       return response;
@@ -590,9 +515,17 @@ export class BigQueryConnector implements SQLConnector {
 
     for (let i = 0; i < 30; i += 1) {
       await new Promise((resolve) => setTimeout(resolve, 1_000));
+      const params = new URLSearchParams({
+        maxResults: String(options?.maxResults || 1000),
+      });
+
+      if (location) {
+        params.set("location", location);
+      }
+
       response = await this.request<BigQueryQueryResponse>(
         details,
-        `https://bigquery.googleapis.com/bigquery/v2/projects/${encodeURIComponent(projectId)}/queries/${encodeURIComponent(jobId)}?location=${encodeURIComponent(location)}&maxResults=${encodeURIComponent(String(options?.maxResults || 1000))}`,
+        `https://bigquery.googleapis.com/bigquery/v2/projects/${encodeURIComponent(projectId)}/queries/${encodeURIComponent(jobId)}?${params.toString()}`,
       );
 
       if (response.jobComplete) {

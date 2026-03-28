@@ -44,18 +44,11 @@ export interface SQLiteConnectionConfig extends BaseConnectionConfig {
   attachedDatabases?: SQLiteAttachedDatabaseConfig[];
 }
 
-export type BigQueryAuthMode =
-  | "service_account_json"
-  | "service_account_key_file"
-  | "application_default_credentials";
-
 export interface BigQueryConnectionConfig extends BaseConnectionConfig {
   kind: "bigquery";
   projectId: string;
-  location?: string;
-  authType: BigQueryAuthMode;
+  defaultDataset?: string;
   serviceAccountJson?: string;
-  serviceAccountKeyFile?: string;
 }
 
 export interface D1ConnectionConfig extends BaseConnectionConfig {
@@ -74,7 +67,7 @@ export interface SQLNamespaceRef {
 export interface SQLTableRef {
   namespaceName: string;
   tableName: string;
-  tableType: "table" | "view";
+  tableType: "table" | "view" | "external";
 }
 
 export interface SQLTableColumn {

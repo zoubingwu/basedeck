@@ -1,12 +1,14 @@
+import { readFileSync } from "node:fs";
 import { BrowserView, Utils } from "electrobun/bun";
 import {
   APP_ERROR_CODES,
+  type AppError,
+  type AppErrorCode,
   createAppError,
   isAppError,
 } from "../shared/app-errors";
 import {
   APP_EVENTS,
-  type AppRpcError,
   agentSettingsSchema,
   type ConnectionProfile,
   cancelAgentRunSchema,
@@ -17,6 +19,7 @@ import {
   getEntitySchemaSchema,
   getLatestAgentConversationSnapshotSchema,
   listExplorerNodesSchema,
+  pickBigQueryCredentialFileSchema,
   pickPrivateKeyFileSchema,
   pickSQLiteFileSchema,
   readEntitySchema,
@@ -47,6 +50,7 @@ import { SavedQueryService } from "./services/saved-query-service";
 import { SchemaContextCacheService } from "./services/schema-context-cache-service";
 import { SessionService } from "./services/session-service";
 import { UpdaterService } from "./services/updater-service";
+import { normalizeImportedServiceAccountJson } from "./utils/bigquery-support";
 
 export const configService = new ConfigService();
 export const connectorService = new ConnectorGatewayService();
@@ -113,27 +117,28 @@ export type WindowController = {
   readClipboardText: () => string;
   pickSQLiteFile: (currentPath: string) => Promise<string>;
   pickPrivateKeyFile: (currentPath: string) => Promise<string>;
+  pickBigQueryCredentialFile: (currentPath: string) => Promise<
+    | {
+        fileName: string;
+        path: string;
+      }
+    | ""
+  >;
 };
 
 function toRpcError(
   error: unknown,
-  fallbackCode: AppRpcError["code"] = APP_ERROR_CODES.INTERNAL_ERROR,
-): AppRpcError {
+  fallbackCode: AppErrorCode = APP_ERROR_CODES.INTERNAL_ERROR,
+): AppError {
   if (isAppError(error)) {
     return error;
   }
 
   if (error instanceof Error) {
-    return {
-      code: fallbackCode,
-      message: error.message,
-    };
+    return createAppError(fallbackCode, error.message);
   }
 
-  return {
-    code: fallbackCode,
-    message: String(error),
-  };
+  return createAppError(fallbackCode, String(error));
 }
 
 function asRecord(payload: unknown): Record<string, unknown> {
@@ -198,7 +203,7 @@ function requireConnectionId(inputConnectionId?: string): string {
 }
 
 export async function disconnectCurrentSession(): Promise<void> {
-  agentService.cancelAllRuns();
+  agentService.cancelAllRuns("app.shutdown");
   const activeState = sessionService.getActiveState();
   sessionService.clearActiveConnection();
   try {
@@ -777,6 +782,13 @@ export function createBunRPC(windowController: WindowController) {
           try {
             const input =
               getLatestAgentConversationSnapshotSchema.parse(payload);
+            const activeConnectionId = sessionService.getActiveConnectionId();
+            if (
+              !activeConnectionId ||
+              activeConnectionId !== input.connectionId
+            ) {
+              return null;
+            }
             return agentHistoryService.getLatestConversationSnapshot(
               input.provider,
               sessionService.getActiveDisplayConnection(),
@@ -792,7 +804,10 @@ export function createBunRPC(windowController: WindowController) {
         async cancelAgentRun(payload: unknown): Promise<void> {
           try {
             const input = cancelAgentRunSchema.parse(payload);
-            const cancelled = agentService.cancelRun(input.runId);
+            const cancelled = agentService.cancelRun(
+              input.runId,
+              "rpc.cancelRun",
+            );
             if (!cancelled) {
               throw new Error(`agent run '${input.runId}' not found`);
             }
@@ -848,6 +863,39 @@ export function createBunRPC(windowController: WindowController) {
               APP_ERROR_CODES.PICK_PRIVATE_KEY_FILE_FAILED,
             );
           }
+        },
+
+        async pickBigQueryCredentialFile(
+          payload: unknown,
+        ): Promise<{ content: string; fileName: string } | ""> {
+          const input = pickBigQueryCredentialFileSchema.parse(payload || {});
+
+          let selectedFile:
+            | {
+                fileName: string;
+                path: string;
+              }
+            | "" = "";
+          try {
+            selectedFile = await windowController.pickBigQueryCredentialFile(
+              input.currentPath,
+            );
+          } catch (error) {
+            throw toRpcError(
+              error,
+              APP_ERROR_CODES.PICK_BIGQUERY_CREDENTIAL_FILE_FAILED,
+            );
+          }
+
+          if (!selectedFile) {
+            return "";
+          }
+
+          const raw = readFileSync(selectedFile.path, "utf8");
+          return {
+            content: normalizeImportedServiceAccountJson(raw),
+            fileName: selectedFile.fileName,
+          };
         },
 
         async openExternalUrl(payload: unknown): Promise<boolean> {

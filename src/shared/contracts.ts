@@ -244,7 +244,7 @@ export interface Index {
 
 export interface RelationalTraits {
   namespace: string;
-  tableType: "table" | "view";
+  tableType: "table" | "view" | "external";
   primaryKey?: string[];
   foreignKeys?: ForeignKey[];
   indexes?: Index[];
@@ -703,6 +703,10 @@ export const pickPrivateKeyFileSchema = z.object({
   currentPath: z.string().optional().default(""),
 });
 
+export const pickBigQueryCredentialFileSchema = z.object({
+  currentPath: z.string().optional().default(""),
+});
+
 export const dataEntityRefSchema = z.object({
   connectorKind: z.enum(CONNECTOR_KINDS),
   entityType: z.string().min(1),
@@ -764,6 +768,7 @@ export const cancelAgentRunSchema = z.object({
 
 export const getLatestAgentConversationSnapshotSchema = z.object({
   provider: agentProviderSchema,
+  connectionId: z.string().min(1),
 });
 
 export const resolveAgentSQLApprovalSchema = z.object({

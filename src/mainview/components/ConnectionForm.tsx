@@ -1,3 +1,4 @@
+import { DEFAULT_WEBSITE_URL } from "@shared/app-identity";
 import {
   type ConnectionProfile,
   type ConnectorFormField,
@@ -30,6 +31,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { useAppShellStore } from "@/stores/app-shell-store";
+import { getBigQueryCredentialUiState } from "./connection-form-bigquery";
 
 type ConnectionFormDialogProps = {
   isOpen: boolean;
@@ -56,6 +58,7 @@ const falseyTLSValues = new Set([
 ]);
 
 const KEYCHAIN_SECRET_HINT = "Stored in Keychain.";
+const BIGQUERY_JSON_KEY_GUIDE_URL = `${DEFAULT_WEBSITE_URL}/guides/bigquery-json-key`;
 const COMPACT_FIELD_KEYS = new Set([
   "host",
   "port",
@@ -64,7 +67,7 @@ const COMPACT_FIELD_KEYS = new Set([
   "dbName",
   "useTLS",
   "projectId",
-  "location",
+  "defaultDataset",
   "accountId",
   "databaseId",
   "sshHost",
@@ -187,6 +190,14 @@ function shouldRenderField(
   profile: ConnectionProfile,
   field: ConnectorFormField,
 ): boolean {
+  if (profile.kind === "bigquery") {
+    return (
+      field.key === "projectId" ||
+      field.key === "defaultDataset" ||
+      field.key === "serviceAccountJson"
+    );
+  }
+
   const sshEnabled = readBooleanOption(profile.options, "sshEnabled", false);
 
   if (field.key.startsWith("ssh")) {
@@ -203,26 +214,6 @@ function shouldRenderField(
     }
 
     return true;
-  }
-
-  if (field.key === "serviceAccountJson") {
-    return (
-      readStringOption(
-        profile.options,
-        "authType",
-        "application_default_credentials",
-      ) === "service_account_json"
-    );
-  }
-
-  if (field.key === "serviceAccountKeyFile") {
-    return (
-      readStringOption(
-        profile.options,
-        "authType",
-        "application_default_credentials",
-      ) === "service_account_key_file"
-    );
   }
 
   return true;
@@ -307,6 +298,8 @@ export function ConnectionFormDialog({
     defaultValues?.name || "",
   );
   const [connectionString, setConnectionString] = useState("");
+  const [bigQueryCredentialFileName, setBigQueryCredentialFileName] =
+    useState("");
   const [isImportPopoverOpen, setIsImportPopoverOpen] = useState(false);
   const [isTesting, setIsTesting] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -325,6 +318,7 @@ export function ConnectionFormDialog({
     setFormState(next);
     setConnectionName(defaultValues?.name || "");
     setConnectionString("");
+    setBigQueryCredentialFileName("");
     setIsImportPopoverOpen(false);
     setIsTesting(false);
     setIsSaving(false);
@@ -353,6 +347,7 @@ export function ConnectionFormDialog({
       name: prev.name,
       options: createDefaultOptions(manifest),
     }));
+    setBigQueryCredentialFileName("");
   };
 
   const updateOption = (key: string, value: unknown) => {
@@ -437,6 +432,51 @@ export function ConnectionFormDialog({
             : error instanceof Error
               ? error.message
               : "Unable to open private key picker.",
+      });
+    }
+  };
+
+  const handlePickBigQueryCredentialFile = async () => {
+    try {
+      const importedCredential = await api.window.pickBigQueryCredentialFile(
+        {},
+      );
+      if (!importedCredential) {
+        return;
+      }
+
+      updateOption("serviceAccountJson", importedCredential.content);
+      setBigQueryCredentialFileName(importedCredential.fileName);
+      toast.success("Credential Imported", {
+        description:
+          "The BigQuery JSON key will be stored in Keychain when you save.",
+      });
+    } catch (error: unknown) {
+      toast.error("Choose Credential File Failed", {
+        description:
+          typeof error === "string"
+            ? error
+            : error instanceof Error
+              ? error.message
+              : "Unable to import the BigQuery credential file.",
+      });
+    }
+  };
+
+  const handleOpenBigQueryGuide = async () => {
+    try {
+      const opened = await api.window.openExternalUrl({
+        url: BIGQUERY_JSON_KEY_GUIDE_URL,
+      });
+      if (!opened) {
+        toast.error("Could not open BigQuery setup guide", {
+          description: BIGQUERY_JSON_KEY_GUIDE_URL,
+        });
+      }
+    } catch (error: unknown) {
+      toast.error("Could not open BigQuery setup guide", {
+        description:
+          error instanceof Error ? error.message : BIGQUERY_JSON_KEY_GUIDE_URL,
       });
     }
   };
@@ -563,6 +603,88 @@ export function ConnectionFormDialog({
 
     if (!shouldRenderField(formState, field)) {
       return null;
+    }
+
+    if (field.key === "serviceAccountJson" && formState.kind === "bigquery") {
+      const hasImportedValue =
+        readStringOption(formState.options, "serviceAccountJson").trim()
+          .length > 0;
+      const uiState = getBigQueryCredentialUiState({
+        value: readStringOption(formState.options, "serviceAccountJson"),
+        isEditing: Boolean(isEditing),
+        willDeleteOnSave: formState.options.serviceAccountJson === null,
+      });
+      const selectedFileLabel = uiState.willDeleteOnSave
+        ? "No file chosen"
+        : bigQueryCredentialFileName ||
+          (isEditing && !hasImportedValue
+            ? KEYCHAIN_SECRET_HINT
+            : "No file chosen");
+      const selectedFileLabelClassName =
+        bigQueryCredentialFileName || (isEditing && !uiState.willDeleteOnSave)
+          ? "text-foreground"
+          : "text-muted-foreground";
+
+      return (
+        <div
+          key={field.key}
+          data-testid="connection-form-field"
+          data-field-key={field.key}
+          className="space-y-2 sm:col-span-2"
+        >
+          <Label>{field.label}</Label>
+          <div data-testid="connection-form-bigquery-credential-panel">
+            <div className="flex items-center gap-2">
+              <div
+                className={`flex h-9 min-w-0 flex-1 items-center rounded-md border border-input bg-muted/20 px-3 text-sm ${selectedFileLabelClassName}`}
+              >
+                <span className="truncate">{selectedFileLabel}</span>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handlePickBigQueryCredentialFile}
+                data-testid="connection-form-bigquery-import-button"
+              >
+                {uiState.primaryActionLabel}
+              </Button>
+              {uiState.showClear ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="px-3"
+                  onClick={() => {
+                    updateOption(field.key, null);
+                    setBigQueryCredentialFileName("");
+                  }}
+                  data-testid="connection-form-bigquery-clear-button"
+                >
+                  Clear
+                </Button>
+              ) : null}
+            </div>
+            <div className="mt-2 space-y-1">
+              {uiState.statusText ? (
+                <p className="text-xs font-medium text-foreground">
+                  {uiState.statusText}
+                </p>
+              ) : null}
+              <p className="text-xs text-muted-foreground">
+                {uiState.helperText}
+              </p>
+              <Button
+                type="button"
+                variant="link"
+                className="h-auto px-0 py-0 text-xs"
+                onClick={handleOpenBigQueryGuide}
+                data-testid="connection-form-bigquery-guide-link"
+              >
+                How to get a BigQuery JSON key
+              </Button>
+            </div>
+          </div>
+        </div>
+      );
     }
 
     if (field.key === "sshEnabled") {
@@ -809,9 +931,7 @@ export function ConnectionFormDialog({
       >
         <DialogHeader>
           <DialogTitle>
-            {isEditing
-              ? "Edit Connector Connection"
-              : "Add Connector Connection"}
+            {isEditing ? "Edit Connection" : "Add Connection"}
           </DialogTitle>
           <DialogDescription>
             Configure and save your connection profile.
@@ -821,7 +941,7 @@ export function ConnectionFormDialog({
         <form data-testid="connection-form" onSubmit={handleSave}>
           <div
             data-testid="connection-form-fields"
-            className="max-h-[62vh] space-y-4 overflow-y-auto py-4 pr-1"
+            className="max-h-[62vh] space-y-4 overflow-y-auto py-4 px-1"
           >
             <div className="grid items-end gap-4 sm:grid-cols-2">
               <div className="space-y-2">

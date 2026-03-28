@@ -22,7 +22,7 @@ Today it supports MySQL, TiDB, PostgreSQL, SQLite, BigQuery, and Cloudflare D1. 
 | TiDB | SQL | `host`, `port`, `user`, `password`, `dbName`, `useTLS` | Defaults to port `4000` and TLS enabled. Connection URL import supported. |
 | PostgreSQL | SQL | `host`, `port`, `user`, `password`, `dbName`, `useTLS` | Connection URL import supported. |
 | SQLite | File | `filePath` | Uses a native file picker in the desktop shell. |
-| BigQuery | Analytics | `projectId`, `location`, `authType`, optional service account material | Supports ADC, inline service account JSON, or a service account key file path. |
+| BigQuery | Analytics | `projectId`, optional `defaultDataset`, imported JSON key file | Imports a Google service account JSON key and stores it in Keychain; does not store file paths. |
 | Cloudflare D1 | SQL | `apiToken`, optional `accountId`, optional `databaseId` | Can auto-discover accessible accounts and databases when IDs are omitted. |
 
 All current connectors expose SQL execution, schema inspection, pagination, and metadata extraction through the shared connector gateway.
@@ -66,10 +66,6 @@ Current release automation is macOS-first.
 
 - macOS is the first-class target in the current build and release pipeline.
 - Install either Codex CLI or Claude Code if you want to use the AI panel.
-- BigQuery ADC mode expects one of:
-  - `GOOGLE_OAUTH_ACCESS_TOKEN`
-  - `GOOGLE_APPLICATION_CREDENTIALS`
-  - `gcloud auth application-default print-access-token`
 - Cloudflare D1 requires an API token with D1 permissions.
 
 ### Developers
@@ -271,8 +267,6 @@ These are useful when developing locally or debugging packaged builds.
 | `BASEDECK_KEYCHAIN_NODE_PATH` | Override the native macOS keychain addon path |
 | `BASEDECK_AUTH_PROMPT_PATH` | Override the local-auth helper path |
 | `BASEDECK_RELEASE_BASE_URL` | Override Electrobun updater base URL |
-| `GOOGLE_OAUTH_ACCESS_TOKEN` | Supply a BigQuery ADC token directly |
-| `GOOGLE_APPLICATION_CREDENTIALS` | Point BigQuery ADC at a service account JSON file |
 
 ## Quality Gates
 

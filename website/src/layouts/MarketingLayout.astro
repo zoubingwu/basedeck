@@ -5,7 +5,7 @@ import "../styles/marketing.css";
 interface Props {
   title: string;
   description: string;
-  activePage: "home" | "pricing";
+  activePage?: "home" | "pricing";
 }
 
 const { title, description, activePage } = Astro.props;

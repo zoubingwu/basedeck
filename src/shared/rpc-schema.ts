@@ -184,7 +184,10 @@ type BunRequests = {
     response: StartAgentRunOutput;
   };
   getLatestAgentConversationSnapshot: {
-    params: { provider: AgentSettings["provider"] };
+    params: {
+      provider: AgentSettings["provider"];
+      connectionId: string;
+    };
     response: AgentConversationSnapshot | null;
   };
   cancelAgentRun: {
@@ -218,6 +221,10 @@ type BunRequests = {
   pickPrivateKeyFile: {
     params: { currentPath?: string };
     response: string;
+  };
+  pickBigQueryCredentialFile: {
+    params: { currentPath?: string };
+    response: { content: string; fileName: string } | "";
   };
   openExternalUrl: {
     params: { url: string };

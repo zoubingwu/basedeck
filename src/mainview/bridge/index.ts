@@ -112,6 +112,8 @@ function toFriendlyErrorByCode(code: string): string | null {
       return "Could not establish the SSH tunnel.";
     case APP_ERROR_CODES.PICK_PRIVATE_KEY_FILE_FAILED:
       return "Unable to choose the private key file.";
+    case APP_ERROR_CODES.PICK_BIGQUERY_CREDENTIAL_FILE_FAILED:
+      return "Unable to choose the BigQuery credential file.";
     default:
       return null;
   }
@@ -128,6 +130,10 @@ function toFriendlyErrorMessage(rawMessage: string, method?: string): string {
 
     if (method === "pickPrivateKeyFile") {
       return "Private key picker timed out. Please try again.";
+    }
+
+    if (method === "pickBigQueryCredentialFile") {
+      return "Credential file picker timed out. Please try again.";
     }
 
     if (method && CONNECTION_METHODS.has(method)) {
@@ -407,6 +413,10 @@ export const api = {
       callRPC("pickPrivateKeyFile", () =>
         getRPC().request.pickPrivateKeyFile(input),
       ),
+    pickBigQueryCredentialFile: (input: { currentPath?: string }) =>
+      callRPC("pickBigQueryCredentialFile", () =>
+        getRPC().request.pickBigQueryCredentialFile(input),
+      ),
     openExternalUrl: (input: { url: string }) =>
       callRPC("openExternalUrl", () => getRPC().request.openExternalUrl(input)),
   },
@@ -415,6 +425,7 @@ export const api = {
       callRPC("startAgentRun", () => getRPC().request.startAgentRun(input)),
     getLatestConversationSnapshot: (input: {
       provider: AgentSettings["provider"];
+      connectionId: string;
     }): Promise<AgentConversationSnapshot | null> =>
       callRPC("getLatestAgentConversationSnapshot", () =>
         getRPC().request.getLatestAgentConversationSnapshot(input),

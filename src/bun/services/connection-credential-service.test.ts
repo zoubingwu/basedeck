@@ -130,7 +130,15 @@ class MemoryConfigService {
 
 class StubConnectorGatewayService {
   getSecretFieldKeys(kind: string): string[] {
-    return kind === "postgres" ? ["password", "token"] : [];
+    if (kind === "postgres") {
+      return ["password", "token"];
+    }
+
+    if (kind === "bigquery") {
+      return ["serviceAccountJson"];
+    }
+
+    return [];
   }
 }
 
@@ -210,6 +218,76 @@ describe("connection credential service", () => {
     } satisfies ConnectionProfile);
 
     expect(resolved.options.password).toBe("secret-2");
+  });
+
+  it("stores imported BigQuery JSON as an encrypted secret", async () => {
+    const configService = new MemoryConfigService();
+    const connectorService = new StubConnectorGatewayService();
+    const secretStore = new MemorySecretStore();
+    const cryptoService = new AppSecretCryptoService({ secretStore });
+    const service = new ConnectionCredentialService(
+      configService as never,
+      connectorService as never,
+      {
+        cryptoService,
+        platform: "darwin",
+      },
+    );
+
+    const connectionId = await service.saveConnection({
+      name: "bq",
+      kind: "bigquery",
+      options: {
+        projectId: "analytics-prod",
+        serviceAccountJson:
+          '{"type":"service_account","client_email":"svc@example.com","private_key":"key"}',
+      },
+    });
+
+    const stored = configService.getConnection(connectionId);
+    expect(stored?.options.serviceAccountJson).toBeUndefined();
+    expect(stored?.encryptedOptions?.serviceAccountJson).toBeDefined();
+  });
+
+  it("reuses a stored BigQuery credential during test-connection", async () => {
+    const connectionId = "bq-conn";
+    const configService = new MemoryConfigService();
+    const connectorService = new StubConnectorGatewayService();
+    const secretStore = new MemorySecretStore();
+    const cryptoService = new AppSecretCryptoService({ secretStore });
+    const service = new ConnectionCredentialService(
+      configService as never,
+      connectorService as never,
+      {
+        cryptoService,
+        platform: "darwin",
+      },
+    );
+
+    await service.saveConnection({
+      id: connectionId,
+      name: "bq",
+      kind: "bigquery",
+      options: {
+        projectId: "analytics-prod",
+        serviceAccountJson:
+          '{"type":"service_account","client_email":"svc@example.com","private_key":"key"}',
+      },
+    });
+
+    const resolved = await service.resolveProfileForTest({
+      id: connectionId,
+      name: "bq",
+      kind: "bigquery",
+      options: {
+        projectId: "analytics-prod",
+        serviceAccountJson: "",
+      },
+    } satisfies ConnectionProfile);
+
+    expect(String(resolved.options.serviceAccountJson)).toContain(
+      "service_account",
+    );
   });
 
   it("authorizes stored secret reuse only once per app launch", async () => {

@@ -585,6 +585,87 @@ img {
   color: var(--muted);
 }
 
+.guide-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+
+.guide-step,
+.guide-callout,
+.guide-note {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+
+.guide-step {
+  padding: 1.4rem;
+}
+
+.guide-step-number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  margin-bottom: 1rem;
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--accent), var(--accent-strong));
+  color: #fff9f4;
+  font-size: 0.95rem;
+  font-weight: 800;
+}
+
+.guide-step h3,
+.guide-callout h2,
+.guide-note h2 {
+  margin: 0 0 0.75rem;
+  font-size: clamp(1.2rem, 1.5vw, 1.5rem);
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+}
+
+.guide-step p,
+.guide-callout p,
+.guide-note p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.guide-step p + p,
+.guide-callout p + p,
+.guide-note p + p {
+  margin-top: 0.85rem;
+}
+
+.guide-role-list {
+  margin: 0.9rem 0 0;
+  padding-left: 1.1rem;
+  color: var(--muted);
+}
+
+.guide-role-list li + li {
+  margin-top: 0.45rem;
+}
+
+.guide-role-list code,
+.guide-step code {
+  padding: 0.12rem 0.38rem;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--text);
+  font-family:
+    "SF Mono", "SFMono-Regular", ui-monospace, "Cascadia Code", monospace;
+  font-size: 0.92em;
+}
+
+.guide-callout,
+.guide-note {
+  padding: 1.8rem;
+}
+
 .site-footer {
   padding: 2rem 0 3rem;
 }
@@ -602,7 +683,8 @@ img {
 @media (max-width: 900px) {
   .feature-grid,
   .proof-grid,
-  .plan-grid {
+  .plan-grid,
+  .guide-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -741,7 +823,8 @@ img {
   .feature-grid,
   .proof-grid,
   .plan-grid,
-  .faq-grid {
+  .faq-grid,
+  .guide-grid {
     gap: 0.8rem;
   }
 
@@ -749,12 +832,18 @@ img {
   .proof-card,
   .plan-card,
   .cta-panel,
-  .faq-item {
+  .faq-item,
+  .guide-step,
+  .guide-callout,
+  .guide-note {
     border-radius: 1rem;
   }
 
   .feature-card,
-  .proof-card {
+  .proof-card,
+  .guide-step,
+  .guide-callout,
+  .guide-note {
     padding: 1rem;
   }
 

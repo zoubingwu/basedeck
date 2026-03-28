@@ -1,4 +1,4 @@
-import { dirname } from "node:path";
+import { basename, dirname } from "node:path";
 import Electrobun, {
   ApplicationMenu,
   type ApplicationMenuItemConfig,
@@ -448,6 +448,28 @@ async function createMainWindow(): Promise<void> {
         allowsMultipleSelection: false,
       });
       return picked[0] || "";
+    },
+    pickBigQueryCredentialFile: async (currentPath: string) => {
+      const startingFolder = currentPath.trim()
+        ? dirname(currentPath.trim())
+        : "~/";
+      const picked = await Utils.openFileDialog({
+        startingFolder,
+        allowedFileTypes: "json",
+        canChooseFiles: true,
+        canChooseDirectory: false,
+        allowsMultipleSelection: false,
+      });
+      const selectedPath = picked[0] || "";
+
+      if (!selectedPath) {
+        return "";
+      }
+
+      return {
+        fileName: basename(selectedPath),
+        path: selectedPath,
+      };
     },
   });
 

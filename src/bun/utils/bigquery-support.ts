@@ -1,6 +1,7 @@
 import { normalizeRow } from "./sql-utils";
 
 export interface BigQueryServiceAccount {
+  type?: string;
   client_email: string;
   private_key: string;
   token_uri?: string;
@@ -134,6 +135,38 @@ export function parseServiceAccount(raw: string): BigQueryServiceAccount {
     private_key: parsed.private_key,
     token_uri: parsed.token_uri,
   };
+}
+
+export function parseImportedServiceAccountJson(
+  raw: string,
+): BigQueryServiceAccount {
+  let parsed: Partial<BigQueryServiceAccount>;
+  try {
+    parsed = JSON.parse(raw) as Partial<BigQueryServiceAccount>;
+  } catch {
+    throw new Error("invalid BigQuery credential JSON");
+  }
+
+  if (parsed.type !== "service_account") {
+    throw new Error("selected file is not a service account JSON key");
+  }
+  if (!parsed.client_email) {
+    throw new Error("BigQuery credential is missing client_email");
+  }
+  if (!parsed.private_key) {
+    throw new Error("BigQuery credential is missing private_key");
+  }
+
+  return {
+    type: parsed.type,
+    client_email: parsed.client_email,
+    private_key: parsed.private_key,
+    token_uri: parsed.token_uri,
+  };
+}
+
+export function normalizeImportedServiceAccountJson(raw: string): string {
+  return JSON.stringify(parseImportedServiceAccountJson(raw));
 }
 
 function decodeBigQueryValue(
