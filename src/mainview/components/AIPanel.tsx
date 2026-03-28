@@ -19,6 +19,7 @@ import TextareaAutosize from "react-textarea-autosize";
 import remarkGfm from "remark-gfm";
 import { toast } from "sonner";
 import { api, type DataEntityRef } from "@/bridge";
+import { InfographicToolCallCard } from "@/components/InfographicToolCallCard";
 import {
   sqlToolCallStatusBadgeClasses,
   sqlToolCallStatusTextClasses,
@@ -334,6 +335,10 @@ function mcpToolCallSummary(toolCall: AgentMCPToolCall): string {
 }
 
 function MCPToolCallLine({ toolCall }: { toolCall: AgentMCPToolCall }) {
+  if (toolCall.toolName === MCP_TOOL_NAMES.presentInfographic) {
+    return <InfographicToolCallCard toolCall={toolCall} />;
+  }
+
   const summary = mcpToolCallSummary(toolCall);
 
   return (

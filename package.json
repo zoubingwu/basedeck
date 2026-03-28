@@ -27,6 +27,7 @@
     "lint": "biome check src/ --fix"
   },
   "dependencies": {
+    "@antv/infographic": "0.2.16",
     "@astrojs/cloudflare": "^12.6.12",
     "@radix-ui/react-accordion": "1.2.4",
     "@radix-ui/react-alert-dialog": "1.1.7",
