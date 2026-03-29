@@ -134,36 +134,15 @@ export function resolveUpdateManifestAsset(
 export function resolvePublicMacOSArchiveAsset(
   release: StoredRelease,
 ): ResolvedReleaseAsset | null {
-  const archivePattern = /^BaseDeck-.*-macos-(arm64|x64)\.tar\.gz$/u;
-  const legacyDmgPattern = /^stable-macos-(arm64|x64)-BaseDeck\.dmg$/u;
-  const preferredAssets = release.assets
-    .filter(
-      (asset) =>
-        archivePattern.test(asset.name) || legacyDmgPattern.test(asset.name),
-    )
-    .sort((left, right) => scorePublicMacOSAsset(left.name) - scorePublicMacOSAsset(right.name));
-
-  const asset = preferredAssets[0];
+  const archivePrefix = `BaseDeck-${release.version}-macos-`;
+  const asset = release.assets.find(
+    (item) =>
+      item.name.startsWith(archivePrefix) && item.name.endsWith(".tar.gz"),
+  );
   return asset
     ? {
         name: asset.name,
         downloadUrl: asset.downloadUrl,
       }
     : null;
-}
-
-function scorePublicMacOSAsset(name: string): number {
-  if (name.includes("-macos-arm64.tar.gz")) {
-    return 0;
-  }
-  if (name.includes("-macos-x64.tar.gz")) {
-    return 1;
-  }
-  if (name === "stable-macos-arm64-BaseDeck.dmg") {
-    return 2;
-  }
-  if (name === "stable-macos-x64-BaseDeck.dmg") {
-    return 3;
-  }
-  return 10;
 }
