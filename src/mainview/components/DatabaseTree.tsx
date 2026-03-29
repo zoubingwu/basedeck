@@ -3,6 +3,7 @@ import { FileTextIcon, Table2Icon } from "lucide-react";
 import { memo } from "react";
 import { File, Folder, Tree } from "@/components/ui/file-tree";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ExplorerTreeNode } from "@/lib/explorer-tree";
 
@@ -125,6 +126,13 @@ export const DatabaseTree = memo(
     onSelectSavedQuery,
     selectedExplorerNodeId,
   }: DatabaseTreeProps) => {
+    const savedRootNode =
+      rootNodes.find((node) => node.kind === "saved-root") || null;
+    const catalogRootNodes = rootNodes.filter(
+      (node) => node.kind !== "saved-root",
+    );
+    const showSavedDivider =
+      savedRootNode !== null && catalogRootNodes.length > 0;
     const treeKey = `${connectionId ?? "disconnected"}:${rootNodes
       .map((node) => node.nodeId)
       .join("|")}`;
@@ -154,7 +162,24 @@ export const DatabaseTree = memo(
             data-testid="database-tree-container"
             className="p-2"
           >
-            {rootNodes.map((node) =>
+            {savedRootNode
+              ? renderNode(
+                  savedRootNode,
+                  onExpandNode,
+                  onSelectEntity,
+                  onSelectSavedQuery,
+                  selectedExplorerNodeId,
+                )
+              : null}
+            {showSavedDivider ? (
+              <div
+                data-testid="database-tree-saved-divider"
+                className="px-1 py-2"
+              >
+                <Separator />
+              </div>
+            ) : null}
+            {catalogRootNodes.map((node) =>
               renderNode(
                 node,
                 onExpandNode,
