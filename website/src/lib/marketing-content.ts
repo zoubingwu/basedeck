@@ -44,12 +44,12 @@ export const landingProofs = [
     items: ["Codex CLI", "Claude Code"],
   },
   {
-    title: "Local-first",
-    body: "Desktop workspace, local credentials, encrypted macOS storage.",
+    title: "Secure by design",
+    body: "Encrypted credential storage, AI access without credential exposure, and explicit approval before writes.",
     items: [
-      "Desktop workspace",
-      "Local credentials",
-      "Encrypted macOS storage",
+      "AI never receives database credentials",
+      "Encrypted credential storage",
+      "Explicit approval before writes",
     ],
   },
 ] as const;
