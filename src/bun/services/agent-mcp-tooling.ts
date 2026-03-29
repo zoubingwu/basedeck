@@ -1,9 +1,11 @@
 import {
-  type AgentSQLClassification,
   type ConnectorKind,
   type InfographicPresentationOutput,
   MCP_TOOL_NAMES,
 } from "../../shared/contracts";
+
+export { classifySingleSQL } from "../../shared/sql-analysis";
+
 import { capitalize } from "../../shared/string-utils";
 
 export { MCP_TOOL_NAMES } from "../../shared/contracts";
@@ -335,74 +337,6 @@ export function getMCPToolDefinitions(
       },
     },
   ];
-}
-
-const READ_PREFIX_RE = /^(SELECT|SHOW|DESCRIBE|DESC|EXPLAIN)\b/i;
-const WRITE_KEYWORD_RE =
-  /\b(INSERT|UPDATE|DELETE|UPSERT|MERGE|REPLACE|CREATE|ALTER|DROP|TRUNCATE|GRANT|REVOKE|COMMIT|ROLLBACK|BEGIN|START\s+TRANSACTION|LOCK|UNLOCK|SET|USE|ANALYZE|OPTIMIZE|REINDEX|VACUUM|CALL|EXEC|EXECUTE|PREPARE|DEALLOCATE|COPY|ATTACH|DETACH)\b/i;
-
-function stripSQLComments(sql: string): string {
-  return sql
-    .replace(/\/\*[\s\S]*?\*\//g, " ")
-    .replace(/--.*$/gm, " ")
-    .trim();
-}
-
-function splitStatements(sql: string): string[] {
-  return sql
-    .split(";")
-    .map((part) => part.trim())
-    .filter((part) => part.length > 0);
-}
-
-export function classifySingleSQL(sql: string): {
-  normalized: string;
-  classification: AgentSQLClassification;
-} {
-  const normalized = stripSQLComments(sql);
-  if (!normalized) {
-    throw new Error("query cannot be empty");
-  }
-
-  const statements = splitStatements(normalized);
-  if (statements.length !== 1) {
-    throw new Error("only single-statement SQL is supported");
-  }
-
-  const statement = statements[0];
-
-  if (/^SELECT\b[\s\S]*\bINTO\b/i.test(statement)) {
-    return {
-      normalized: statement,
-      classification: "write",
-    };
-  }
-
-  if (READ_PREFIX_RE.test(statement)) {
-    return {
-      normalized: statement,
-      classification: "read",
-    };
-  }
-
-  if (/^WITH\b/i.test(statement)) {
-    return {
-      normalized: statement,
-      classification: WRITE_KEYWORD_RE.test(statement) ? "write" : "read",
-    };
-  }
-
-  if (WRITE_KEYWORD_RE.test(statement)) {
-    return {
-      normalized: statement,
-      classification: "write",
-    };
-  }
-
-  return {
-    normalized: statement,
-    classification: "write",
-  };
 }
 
 export type CacheEntry<T> = {

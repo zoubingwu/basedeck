@@ -2,6 +2,7 @@ import { APP_ERROR_CODES } from "@shared/app-errors";
 import {
   type AgentConversationSnapshot,
   type AgentSettings,
+  type AgentSQLApprovalPreviewInput,
   type AgentSQLApprovalResolveInput,
   APP_EVENTS,
   type AppEventName,
@@ -432,6 +433,10 @@ export const api = {
       ),
     cancelRun: (input: CancelAgentRunInput) =>
       callRPC("cancelAgentRun", () => getRPC().request.cancelAgentRun(input)),
+    previewSqlApproval: (input: AgentSQLApprovalPreviewInput) =>
+      callRPC("previewAgentSQLApproval", () =>
+        getRPC().request.previewAgentSQLApproval(input),
+      ),
     resolveSqlApproval: (input: AgentSQLApprovalResolveInput) =>
       callRPC("resolveAgentSQLApproval", () =>
         getRPC().request.resolveAgentSQLApproval(input),

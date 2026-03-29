@@ -1,6 +1,8 @@
 import type {
   AgentConversationSnapshot,
   AgentSettings,
+  AgentSQLApprovalPreview,
+  AgentSQLApprovalPreviewInput,
   AgentSQLApprovalResolveInput,
   AppEventPayloadMap,
   AppUpdateInfo,
@@ -197,6 +199,10 @@ type BunRequests = {
   resolveAgentSQLApproval: {
     params: AgentSQLApprovalResolveInput;
     response: void;
+  };
+  previewAgentSQLApproval: {
+    params: AgentSQLApprovalPreviewInput;
+    response: AgentSQLApprovalPreview;
   };
   windowIsMaximised: {
     params: EmptyParams;

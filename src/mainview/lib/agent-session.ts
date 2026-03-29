@@ -8,6 +8,7 @@ import type {
   SQLResult,
 } from "@shared/contracts";
 import { MCP_TOOL_NAMES, normalizeMCPToolName } from "@shared/contracts";
+import { analyzeSingleSQL } from "@shared/sql-analysis";
 
 type SQLToolCallUpdate = {
   itemId: string;
@@ -142,21 +143,11 @@ export function extractUserFacingLog(event: AgentRunEvent): string {
 }
 
 export function inferSQLClassification(sql: string): AgentSQLClassification {
-  const normalized = sql.trim().toUpperCase();
-  const readPrefixes = [
-    "SELECT",
-    "WITH",
-    "SHOW",
-    "DESCRIBE",
-    "EXPLAIN",
-    "PRAGMA",
-  ];
-
-  if (readPrefixes.some((prefix) => normalized.startsWith(prefix))) {
-    return "read";
+  try {
+    return analyzeSingleSQL(sql).classification;
+  } catch {
+    return "write";
   }
-
-  return "write";
 }
 
 export function extractSQLToolCallUpdate(

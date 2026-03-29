@@ -397,8 +397,32 @@ export interface CancelAgentRunInput {
 }
 
 export type AgentSQLClassification = "read" | "write";
+export type AgentSQLStatementKind =
+  | "read"
+  | "write_dml"
+  | "write_ddl"
+  | "transaction_or_session"
+  | "unknown";
+export type AgentSQLRiskLevel = "low" | "medium" | "high";
 
 export type AgentSQLApprovalDecision = "approved" | "rejected";
+
+export interface AgentSQLApprovalPreviewInput {
+  runId: string;
+  approvalId: string;
+}
+
+export interface AgentSQLApprovalPreview {
+  connectorKind: ConnectorKind;
+  classification: AgentSQLClassification;
+  statementKind: AgentSQLStatementKind;
+  riskLevel: AgentSQLRiskLevel;
+  summary: string;
+  targets: string[];
+  warnings: string[];
+  estimatedRows?: number;
+  planSummary?: string[];
+}
 
 export interface AgentConversationHandle {
   provider: AgentProvider;
@@ -788,6 +812,11 @@ export const resolveAgentSQLApprovalSchema = z.object({
   approvalId: z.string().min(1),
   decision: z.enum(["approved", "rejected"]),
   reason: z.string().optional(),
+});
+
+export const previewAgentSQLApprovalSchema = z.object({
+  runId: z.string().min(1),
+  approvalId: z.string().min(1),
 });
 
 export const rpcErrorSchema = z.object({

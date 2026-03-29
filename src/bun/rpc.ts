@@ -22,6 +22,7 @@ import {
   pickBigQueryCredentialFileSchema,
   pickPrivateKeyFileSchema,
   pickSQLiteFileSchema,
+  previewAgentSQLApprovalSchema,
   readEntitySchema,
   resolveAgentSQLApprovalSchema,
   savedQueryIdSchema,
@@ -49,6 +50,7 @@ import { PreparedUpdateStateService } from "./services/prepared-update-state-ser
 import { SavedQueryService } from "./services/saved-query-service";
 import { SchemaContextCacheService } from "./services/schema-context-cache-service";
 import { SessionService } from "./services/session-service";
+import { SQLPreflightService } from "./services/sql-preflight-service";
 import { UpdaterService } from "./services/updater-service";
 import { normalizeImportedServiceAccountJson } from "./utils/bigquery-support";
 
@@ -76,11 +78,13 @@ export const schemaContextCacheService = new SchemaContextCacheService({
   cryptoService: secretCryptoService,
 });
 export const sessionService = new SessionService();
+export const sqlPreflightService = new SQLPreflightService(connectorService);
 export const agentMCPService = new AgentMCPService(
   events,
   connectorService,
   metadataService,
   schemaContextCacheService,
+  sqlPreflightService,
 );
 export const agentHistoryService = new AgentHistoryService();
 export const preparedUpdateStateService = new PreparedUpdateStateService();
@@ -820,6 +824,18 @@ export function createBunRPC(windowController: WindowController) {
           try {
             const input = resolveAgentSQLApprovalSchema.parse(payload);
             await agentService.resolveSQLApproval(input);
+          } catch (error) {
+            throw toRpcError(
+              error,
+              APP_ERROR_CODES.RESOLVE_AGENT_SQL_APPROVAL_FAILED,
+            );
+          }
+        },
+
+        async previewAgentSQLApproval(payload: unknown) {
+          try {
+            const input = previewAgentSQLApprovalSchema.parse(payload);
+            return await agentService.previewSQLApproval(input);
           } catch (error) {
             throw toRpcError(
               error,

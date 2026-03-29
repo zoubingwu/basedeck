@@ -12,6 +12,8 @@ import {
   type AgentRunEvent,
   type AgentRunEventSource,
   type AgentRunUIContext,
+  type AgentSQLApprovalPreview,
+  type AgentSQLApprovalPreviewInput,
   type AgentSQLApprovalResolveInput,
   APP_EVENTS,
   CONFIG_DIR_NAME,
@@ -325,6 +327,12 @@ export class AgentService {
 
   async resolveSQLApproval(input: AgentSQLApprovalResolveInput): Promise<void> {
     await this.mcpService.resolveApproval(input);
+  }
+
+  async previewSQLApproval(
+    input: AgentSQLApprovalPreviewInput,
+  ): Promise<AgentSQLApprovalPreview> {
+    return this.mcpService.previewApproval(input);
   }
 
   private async buildPromptWithContext(

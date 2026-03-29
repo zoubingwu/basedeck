@@ -7,6 +7,8 @@ import {
 } from "../../shared/app-identity";
 import {
   type AgentSQLApprovalDecision,
+  type AgentSQLApprovalPreview,
+  type AgentSQLApprovalPreviewInput,
   type AgentSQLApprovalResolveInput,
   type AgentSQLClassification,
   APP_EVENTS,
@@ -43,6 +45,7 @@ import type { ConnectorGatewayService } from "./connector-gateway-service";
 import { logger } from "./logger-service";
 import type { MetadataService } from "./metadata-service";
 import type { SchemaContextCacheService } from "./schema-context-cache-service";
+import type { SQLPreflightService } from "./sql-preflight-service";
 
 const MCP_PATH = "/mcp";
 const MCP_PROTOCOL_VERSION = "2025-06-18";
@@ -92,6 +95,8 @@ type PendingApproval = {
   toolCallId: string;
   query: string;
   description?: string;
+  namespace?: string;
+  preview?: AgentSQLApprovalPreview;
   resolve: (resolution: ApprovalResolution) => void;
 };
 
@@ -161,6 +166,7 @@ export class AgentMCPService {
     private readonly connectorService: ConnectorGatewayService,
     private readonly metadataService: MetadataService,
     private readonly schemaContextCacheService: SchemaContextCacheService,
+    private readonly sqlPreflightService: SQLPreflightService,
   ) {}
 
   getMCPURL(): string {
@@ -246,6 +252,40 @@ export class AgentMCPService {
       decision: input.decision,
       reason,
     });
+  }
+
+  async previewApproval(
+    input: AgentSQLApprovalPreviewInput,
+  ): Promise<AgentSQLApprovalPreview> {
+    const context = this.runs.get(input.runId);
+    if (!context) {
+      throw new Error(`agent run '${input.runId}' not found`);
+    }
+
+    const pending = this.pendingApprovals.get(input.approvalId);
+    if (!pending) {
+      throw new Error(`sql approval '${input.approvalId}' not found`);
+    }
+
+    if (pending.runId !== input.runId) {
+      throw new Error("approval does not belong to the provided run");
+    }
+
+    if (pending.preview) {
+      return pending.preview;
+    }
+
+    const profile = this.requireActiveConnection(context);
+    const preview = await this.sqlPreflightService.previewSQLImpact(
+      profile,
+      pending.query,
+      {
+        namespace: pending.namespace,
+      },
+    );
+
+    pending.preview = preview;
+    return preview;
   }
 
   private ensureServer(): void {
@@ -688,6 +728,7 @@ export class AgentMCPService {
         toolCallId,
         query,
         description,
+        namespace,
       );
       if (decision.decision !== "approved") {
         throw new Error(decision.reason || "write SQL rejected by user");
@@ -1087,6 +1128,7 @@ export class AgentMCPService {
     toolCallId: string,
     query: string,
     description?: string,
+    namespace?: string,
   ): Promise<ApprovalResolution> {
     const approvalId = randomBytes(8).toString("hex");
 
@@ -1097,6 +1139,7 @@ export class AgentMCPService {
         toolCallId,
         query,
         description,
+        namespace,
         resolve,
       });
       context.pendingApprovalIds.add(approvalId);

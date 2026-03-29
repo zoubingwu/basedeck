@@ -77,6 +77,32 @@ describe("agent session tool normalization", () => {
     });
   });
 
+  it("does not misclassify WITH ... UPDATE as read while the tool call is running", () => {
+    const startedEvent: AgentRunEvent = {
+      kind: "tool.started",
+      itemId: "call_sql_cte_update",
+      toolName: MCP_TOOL_NAMES.sqlExecute,
+      input: {
+        query: `
+          WITH changed AS (
+            SELECT id
+            FROM users
+            WHERE disabled = false
+          )
+          UPDATE users
+          SET disabled = true
+          WHERE id IN (SELECT id FROM changed)
+        `,
+      },
+    };
+
+    expect(extractSQLToolCallUpdate(startedEvent)).toMatchObject({
+      itemId: "call_sql_cte_update",
+      classification: "write",
+      status: "running",
+    });
+  });
+
   it("extracts non-SQL MCP tool updates from canonical tool names", () => {
     const startedEvent: AgentRunEvent = {
       kind: "tool.started",
