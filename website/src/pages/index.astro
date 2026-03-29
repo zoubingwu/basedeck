@@ -2,23 +2,37 @@
 import MarketingLayout from "../layouts/MarketingLayout.astro";
 import {
   downloadUrl,
+  guides,
   landingFeatures,
   landingProofs,
+  supportedDatabases,
 } from "../lib/marketing-content";
+import {
+  createSoftwareApplicationSchema,
+  createWebSiteSchema,
+} from "../lib/seo";
+
+const description =
+  "BaseDeck is a secure local-first AI database GUI for PostgreSQL, MySQL, BigQuery, SQLite, TiDB, and Cloudflare D1, with schema-aware Codex and Claude Code workflows.";
 ---
 
 <MarketingLayout
-  title="BaseDeck — The Secure AI Database Workspace."
-  description="BaseDeck is a secure desktop workspace for database management, with schema-aware Codex and Claude agents for MySQL, PostgreSQL, BigQuery, and more."
+  title="BaseDeck: Secure AI Database GUI for Codex and Claude Code"
+  description={description}
   activePage="home"
+  structuredData={[
+    createWebSiteSchema(),
+    createSoftwareApplicationSchema({ description }),
+  ]}
 >
   <section class="section section-tight hero" data-testid="landing-hero">
-    <p class="eyebrow">Schema-aware agents. Zero-compromise security.</p>
-    <h1>Secure AI-native Database Workspace.</h1>
+    <p class="eyebrow">Local-first database GUI. Schema-aware AI.</p>
+    <h1>Secure AI Database GUI for Codex and Claude Code.</h1>
     <p class="hero-lead">
-      A secure desktop workspace for MySQL, PostgreSQL, BigQuery, and more,
-      with schema-aware Codex and Claude agents that understand context and
-      respect boundaries.
+      BaseDeck is a local-first desktop database client and SQL workspace for
+      PostgreSQL, MySQL, BigQuery, SQLite, TiDB, and Cloudflare D1, with
+      schema-aware AI workflows that keep credentials local and pause before
+      write queries run.
     </p>
     <div class="hero-actions" data-testid="landing-hero-actions">
       <a
@@ -31,7 +45,8 @@ import {
     </div>
 
     <p class="hero-support">
-      Other platforms coming soon. Bring your own Codex CLI or Claude Code setup.
+      Bring your own Codex CLI or Claude Code setup. Other platforms are coming
+      later.
     </p>
   </section>
 
@@ -51,8 +66,11 @@ import {
   <section class="section" data-testid="landing-features-section">
     <div class="section-header">
       <p class="kicker">Core features</p>
-      <h2>Security, context, and control.</h2>
-      <p>A workspace built to empower AI without compromising your data boundaries.</p>
+      <h2>Security, context, and database control.</h2>
+      <p>
+        A database client built for AI-assisted SQL work without handing over
+        your credentials or write access.
+      </p>
     </div>
 
     <div data-testid="landing-features" class="bento-grid">
@@ -145,7 +163,10 @@ import {
     <div class="section-header">
       <p class="kicker">Proof points</p>
       <h2>Built for the stack you already use.</h2>
-      <p>Connect your databases. Bring your agent. Stay in control of every AI Agents action.</p>
+      <p>
+        Connect your database, bring your agent, and keep explicit control over
+        every AI-assisted SQL action.
+      </p>
     </div>
 
     <div class="proof-grid">
@@ -166,8 +187,8 @@ import {
       <p class="kicker">Evaluate the workflow</p>
       <h2>Start free.</h2>
       <p>
-        Use the free Community tier to validate the schema-aware workflow. Move
-        to Pro when you want unlimited tabs and saved connections.
+        Use the free Community tier to evaluate the secure AI database workflow,
+        then move to Pro when you want unlimited tabs and saved connections.
       </p>
       <div class="hero-actions">
         <a

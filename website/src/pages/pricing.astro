@@ -1,21 +1,56 @@
 ---
 import MarketingLayout from "../layouts/MarketingLayout.astro";
 import {
+  downloadUrl,
+  pricingComparison,
   pricingFaqs,
   pricingPlans,
 } from "../lib/marketing-content";
+import {
+  createBreadcrumbList,
+  createSoftwareApplicationSchema,
+} from "../lib/seo";
+
+const description =
+  "BaseDeck pricing for the secure AI database GUI built for Codex and Claude Code, with Community and Pro plans for local-first database work.";
 ---
 
 <MarketingLayout
-  title="BaseDeck Pricing"
-  description="BaseDeck pricing for Community and Pro, including FAQ about licensing, updates, local agents, and supported databases."
+  title="BaseDeck Pricing: AI Database GUI for Codex and Claude Code"
+  description={description}
   activePage="pricing"
+  structuredData={[
+    createBreadcrumbList([
+      { name: "Home", path: "/" },
+      { name: "Pricing", path: "/pricing" },
+    ]),
+    createSoftwareApplicationSchema({
+      description,
+      path: "/pricing",
+      offers: [
+        {
+          name: "Community",
+          price: "0",
+          priceCurrency: "USD",
+          category: "Free tier",
+        },
+        {
+          name: "Pro License",
+          price: "39",
+          priceCurrency: "USD",
+          category: "One-time purchase",
+        },
+      ],
+    }),
+  ]}
 >
   <section class="section section-tight hero pricing-hero" data-testid="pricing-hero">
     <p class="eyebrow">Pricing</p>
-    <h1>Simple pricing for serious database work.</h1>
+    <h1>Simple pricing for a secure AI database GUI.</h1>
     <p class="hero-lead">
-      Start with Community. Upgrade to Pro when you want unlimited saved connections, unlimited open tabs, and one year of Pro updates.
+      Start with Community. Upgrade to Pro when you want unlimited saved
+      connections, unlimited open tabs, and one year of Pro updates for your
+      Codex and Claude Code database workflow.
     </p>
   </section>
 
@@ -64,7 +99,7 @@ import {
     </div>
   </section>
 
-  <!-- <section class="section" data-testid="pricing-comparison">
+  <section class="section" data-testid="pricing-comparison">
     <div class="comparison">
       <div class="section-header">
         <p class="kicker">What changes when you upgrade</p>
@@ -110,7 +145,7 @@ import {
         </a>
       </div>
     </div>
-  </section> -->
+  </section>
 
   <section class="section" data-testid="pricing-faq">
     <div class="faq-header">
