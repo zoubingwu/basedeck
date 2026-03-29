@@ -1,4 +1,5 @@
 export const siteName = "BaseDeck";
+export const siteOrigin = "https://basedeck.app";
 export const releasePageUrl =
   "https://github.com/zoubingwu/basedeck-releases/releases";
 export const releaseAssetName = "stable-macos-arm64-BaseDeck.dmg";
@@ -12,6 +13,17 @@ export const supportedDatabases = [
   "SQLite",
   "TiDB",
   "Cloudflare D1",
+] as const;
+
+export const guides = [
+  {
+    href: "/guides/bigquery-json-key",
+    label: "BQ",
+    kicker: "BigQuery Setup",
+    title: "Create a BigQuery JSON key for BaseDeck",
+    description:
+      "Create a service account, grant BigQuery access, download a JSON key, and import it into BaseDeck.",
+  },
 ] as const;
 
 export const landingFeatures = [
