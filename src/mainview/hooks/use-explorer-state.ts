@@ -72,7 +72,7 @@ function buildSavedRootNode(
 ): ExplorerTreeNode {
   const rootNode: ExplorerTreeNode = {
     nodeId: SAVED_ROOT_NODE_ID,
-    label: "Saved",
+    label: "saved",
     kind: "saved-root",
     expandable: true,
     isLoadingChildren: isLoading,
