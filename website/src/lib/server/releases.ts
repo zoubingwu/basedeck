@@ -130,3 +130,24 @@ export function resolveUpdateManifestAsset(
       }
     : null;
 }
+
+export function resolvePublicMacOSArchiveAsset(
+  release: StoredRelease,
+): ResolvedReleaseAsset | null {
+  const archivePattern = /^BaseDeck-.*-macos-(arm64|x64)\.tar\.gz$/u;
+  const preferredAssets = release.assets
+    .filter((asset) => archivePattern.test(asset.name))
+    .sort((left, right) => {
+      const leftRank = left.name.includes("-macos-arm64.tar.gz") ? 0 : 1;
+      const rightRank = right.name.includes("-macos-arm64.tar.gz") ? 0 : 1;
+      return leftRank - rightRank;
+    });
+
+  const asset = preferredAssets[0];
+  return asset
+    ? {
+        name: asset.name,
+        downloadUrl: asset.downloadUrl,
+      }
+    : null;
+}

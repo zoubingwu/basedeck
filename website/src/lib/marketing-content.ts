@@ -2,8 +2,6 @@ export const siteName = "BaseDeck";
 export const siteOrigin = "https://basedeck.app";
 export const releasePageUrl =
   "https://github.com/zoubingwu/basedeck-releases/releases";
-export const releaseAssetName = "stable-macos-arm64-BaseDeck.dmg";
-export const directDownloadUrl = `${releasePageUrl}/latest/download/${releaseAssetName}`;
 export const downloadUrl = "/download";
 
 export const supportedDatabases = [

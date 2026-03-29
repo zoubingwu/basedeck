@@ -72,7 +72,7 @@
 - `src/shared/contracts.ts`: shared contracts and MCP tool names
 - `src/shared/rpc-schema.ts`: RPC source of truth
 - `website/src/pages/api/`: billing, licensing, release sync, and update routes
-- `scripts/macos-finalize-release.sh`: final macOS release artifact processing
+- `scripts/package-macos-release.sh`: public macOS release packaging
 
 ## Release Topology
 
@@ -80,7 +80,7 @@
 - Public artifact repository: `zoubingwu/basedeck-releases`
 - Source release trigger: `.github/workflows/publish.yml`
 - Public release build: companion repo workflow `.github/workflows/release.yml`
-- Stable updater URL should point at the public repo `releases/latest/download` endpoint
+- Public macOS downloads should publish a versioned `BaseDeck-<version>-macos-<arch>.tar.gz` archive plus the stable updater artifacts used by in-app updates
 - Paid-update entitlement metadata is synced into `BILLING_DB.app_releases`; do not rely on GitHub `/releases/latest` ordering for billing decisions
 
 ## Frontend Testing Convention

@@ -588,7 +588,7 @@ async function main(): Promise<void> {
     log("skipping stable build");
   } else {
     log("building latest stable app and artifacts");
-    await run(BUN_BIN, ["run", "build:mac:stable"], { stdout: "ignore" });
+    await run(BUN_BIN, ["run", "build:mac:stable:raw"], { stdout: "ignore" });
   }
 
   requireFile(manifestPath);

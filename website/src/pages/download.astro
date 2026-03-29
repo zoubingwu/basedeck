@@ -1,10 +1,28 @@
 ---
 import MarketingLayout from "../layouts/MarketingLayout.astro";
-import {
-  directDownloadUrl,
-  releaseAssetName,
-  releasePageUrl,
-} from "../lib/marketing-content";
+import { releasePageUrl } from "../lib/marketing-content";
+import { getLatestRelease } from "../lib/server/billing-db";
+import { resolvePublicMacOSArchiveAsset } from "../lib/server/releases";
+
+let directDownloadUrl = `${releasePageUrl}/latest`;
+let releaseAssetName = "latest BaseDeck macOS archive";
+
+try {
+  const db = Astro.locals.runtime?.env?.BILLING_DB;
+  if (db) {
+    const latestRelease = await getLatestRelease(db, "stable");
+    const archiveAsset = latestRelease
+      ? resolvePublicMacOSArchiveAsset(latestRelease)
+      : null;
+
+    if (archiveAsset) {
+      directDownloadUrl = archiveAsset.downloadUrl;
+      releaseAssetName = archiveAsset.name;
+    }
+  }
+} catch (error) {
+  console.error("failed to resolve latest macOS archive", error);
+}
 ---
 
 <MarketingLayout

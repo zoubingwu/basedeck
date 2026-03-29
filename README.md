@@ -165,9 +165,7 @@ bun run build:native:auth-prompt
 bun run build:native:keychain
 bun run build
 bun run build:mac
-bun run build:mac:stable:raw
-bun run finalize:mac:stable
-bun run build:mac:stable
+bun run build:mac:release
 bun run typecheck
 bun run lint
 ```
@@ -186,15 +184,13 @@ bun run build
 bun run build:mac
 ```
 
-### Stable macOS build for auto-update
+### Public macOS release archive
 
 ```bash
-BASEDECK_RELEASE_BASE_URL="https://github.com/zoubingwu/basedeck-releases/releases/latest/download" \
-bun run build:mac:stable
+bun run build:mac:release
 ```
 
-`electrobun.config.ts` reads `BASEDECK_RELEASE_BASE_URL` when present so packaged builds can point at the public release repository for updater metadata.
-`build:mac:stable` runs the raw Electrobun build first, then `scripts/macos-finalize-release.sh` finalizes the release by ad-hoc signing the inner update app bundle and the outer self-extracting wrapper, regenerating the DMG from that finalized wrapper, and rebuilding any delta patch against the finalized tarball.
+`build:mac:release` builds the stable macOS app, extracts the inner `BaseDeck.app` bundle, re-signs it ad-hoc, and packages it as `artifacts/BaseDeck-<version>-macos-<arch>.tar.gz`. The same run also keeps Electrobun's updater artifacts in `artifacts/` for in-app updates.
 
 ### Packaging notes
 
@@ -204,7 +200,18 @@ bun run build:mac:stable
 - Native outputs copied into the app bundle:
   - `native/keychain-macos/build/Release/keychain.node`
   - `native/auth-prompt-macos/build/Release/BaseDeck`
-- Stable macOS releases are finalized from the generated wrapper app in `build/stable-macos-<arch>/` and then republished into `artifacts/`
+- Public macOS downloads ship as a single `BaseDeck.app` inside a versioned `.tar.gz` archive
+- Stable updater artifacts remain in `artifacts/` so installed apps can keep using in-app update checks
+
+### Unsigned install notes
+
+- Move `BaseDeck.app` into `/Applications` before first launch.
+- First launch should use Finder `Open` or `System Settings > Privacy & Security > Open Anyway`.
+- If Gatekeeper still blocks launch, clear quarantine manually:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/BaseDeck.app
+```
 
 ## Repository Map
 
@@ -249,7 +256,7 @@ bun run build:mac:stable
 - Public artifact repository: `zoubingwu/basedeck-releases`
 - Source tags matching `v*` trigger `.github/workflows/publish.yml`
 - The workflow resolves the tagged commit SHA and dispatches the public release workflow by commit
-- Stable updater builds should point `release.baseUrl` at the public repo `releases/latest/download` endpoint
+- Public macOS downloads should publish the versioned `BaseDeck-<version>-macos-<arch>.tar.gz` archive
 
 ### Release automation inputs
 
