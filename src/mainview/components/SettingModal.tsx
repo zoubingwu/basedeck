@@ -1,10 +1,5 @@
 import { DEFAULT_WEBSITE_URL } from "@shared/app-identity";
-import {
-  type AgentProvider,
-  type DesktopLicenseState,
-  hasProAccess,
-} from "@shared/contracts";
-import { useQueryClient } from "@tanstack/react-query";
+import { type DesktopLicenseState, hasProAccess } from "@shared/contracts";
 import { Loader } from "lucide-react";
 import { memo, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -34,11 +29,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { TooltipTrigger } from "@/components/ui/tooltip";
-import { useAgentSettingsQuery } from "@/hooks/queries";
-import { queryKeys } from "@/lib/query-keys";
 import { capitalize } from "@/lib/utils";
 import { useAppShellStore } from "@/stores/app-shell-store";
-import { useWorkspaceStore } from "@/stores/workspace-store";
 
 interface SettingsModalProps {
   children: React.ReactNode;
@@ -122,44 +114,26 @@ function getLicenseStatusCopy(
 
 function SettingsModal({ children }: SettingsModalProps) {
   const { baseTheme, mode, setBaseTheme, setMode } = useTheme();
-  const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
-  const [agentProvider, setAgentProvider] = useState<AgentProvider>("codex");
-  const [isSavingAgent, setIsSavingAgent] = useState(false);
   const [isOpeningLostKey, setIsOpeningLostKey] = useState(false);
   const [licenseKey, setLicenseKey] = useState("");
   const [licenseAction, setLicenseAction] = useState<
     "activate" | "deactivate" | null
   >(null);
-  const clearAgentSession = useWorkspaceStore(
-    (state) => state.clearAgentSession,
-  );
-  const isAgentRunning = useWorkspaceStore(
-    (state) => state.agentSession.isRunning,
-  );
   const licenseState = useAppShellStore((state) => state.licenseState);
   const setLicenseState = useAppShellStore((state) => state.setLicenseState);
   const licenseStatusCopy = getLicenseStatusCopy(licenseState);
   const isSavingLicense = licenseAction !== null;
 
-  const { data: agentSettings } = useAgentSettingsQuery();
-
-  const [activeTab, setActiveTab] = useState<
-    "appearance" | "agent" | "license"
-  >("appearance");
+  const [activeTab, setActiveTab] = useState<"appearance" | "license">(
+    "appearance",
+  );
 
   useEffect(() => {
     return onEvent(APP_EVENTS.appSettingsRequested, () => {
       setOpen(true);
     });
   }, []);
-
-  useEffect(() => {
-    if (!agentSettings) {
-      return;
-    }
-    setAgentProvider(agentSettings.provider);
-  }, [agentSettings]);
 
   useEffect(() => {
     setLicenseKey(licenseState.licenseKey);
@@ -171,33 +145,6 @@ function SettingsModal({ children }: SettingsModalProps) {
 
   const handleModeChange = (newMode: ThemeMode) => {
     setMode(newMode);
-  };
-
-  const handleAgentProviderChange = async (nextValue: AgentProvider) => {
-    if (nextValue === agentProvider) {
-      return;
-    }
-
-    const previousValue = agentProvider;
-    setAgentProvider(nextValue);
-    setIsSavingAgent(true);
-    try {
-      await api.settings.saveAgentSettings({
-        settings: { provider: nextValue },
-      });
-      queryClient.setQueryData(queryKeys.settings.agent(), {
-        provider: nextValue,
-      });
-      clearAgentSession();
-    } catch (error) {
-      setAgentProvider(previousValue);
-      toast.error("Failed to save agent settings", {
-        description:
-          error instanceof Error ? error.message : "Please try again.",
-      });
-    } finally {
-      setIsSavingAgent(false);
-    }
   };
 
   const refreshLocalLicenseState = async () => {
@@ -298,13 +245,6 @@ function SettingsModal({ children }: SettingsModalProps) {
               Appearance
             </Button>
             <Button
-              variant={activeTab === "agent" ? "secondary" : "ghost"}
-              className="w-full justify-start font-normal"
-              onClick={() => setActiveTab("agent")}
-            >
-              Agent
-            </Button>
-            <Button
               variant={activeTab === "license" ? "secondary" : "ghost"}
               className="w-full justify-start font-normal"
               onClick={() => setActiveTab("license")}
@@ -383,48 +323,6 @@ function SettingsModal({ children }: SettingsModalProps) {
                           ))}
                         </SelectContent>
                       </Select>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {activeTab === "agent" && (
-              <div className="space-y-6">
-                <div>
-                  <h3 className="text-lg font-medium mb-4">
-                    AI Agent Settings
-                  </h3>
-                  <div className="space-y-4 max-w-lg">
-                    <div className="space-y-2">
-                      <Label htmlFor="agent-provider" className="text-sm">
-                        Agent Provider
-                      </Label>
-                      <Select
-                        value={agentProvider}
-                        onValueChange={(value) =>
-                          void handleAgentProviderChange(value as AgentProvider)
-                        }
-                        disabled={isSavingAgent || isAgentRunning}
-                      >
-                        <SelectTrigger
-                          data-testid="settings-modal-agent-select"
-                          className="shadow-none font-medium w-full"
-                          id="agent-provider"
-                        >
-                          <SelectValue placeholder="Select an agent provider" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="codex">Codex CLI</SelectItem>
-                          <SelectItem value="claude">Claude Code</SelectItem>
-                        </SelectContent>
-                      </Select>
-                      <p className="text-xs text-muted-foreground mt-2">
-                        Changing the provider starts a fresh AI conversation.
-                        {isAgentRunning
-                          ? " Stop the current run before switching."
-                          : ""}
-                      </p>
                     </div>
                   </div>
                 </div>
