@@ -1,11 +1,49 @@
 ---
 import MarketingLayout from "../../layouts/MarketingLayout.astro";
 import { downloadUrl } from "../../lib/marketing-content";
+import {
+  createBreadcrumbList,
+  createHowToSchema,
+} from "../../lib/seo";
+
+const description =
+  "Create a Google service account, grant BigQuery permissions, download a JSON key, and import it into the BaseDeck database client.";
 ---
 
 <MarketingLayout
   title="How to create a BigQuery JSON key for BaseDeck"
-  description="Create a Google service account, grant BigQuery permissions, download a JSON key, and import it into BaseDeck."
+  description={description}
+  activePage="guides"
+  structuredData={[
+    createBreadcrumbList([
+      { name: "Home", path: "/" },
+      { name: "Guides", path: "/guides" },
+      { name: "BigQuery JSON Key", path: "/guides/bigquery-json-key" },
+    ]),
+    createHowToSchema({
+      name: "Create a BigQuery JSON key for BaseDeck",
+      description,
+      path: "/guides/bigquery-json-key",
+      steps: [
+        {
+          name: "Create a service account",
+          text: "Open Google Cloud Console, switch to the target project, and create a service account for BaseDeck.",
+        },
+        {
+          name: "Grant BigQuery access",
+          text: "Grant the service account BigQuery jobUser, metadataViewer, and dataViewer access or the equivalent permissions your workflow needs.",
+        },
+        {
+          name: "Create a JSON key",
+          text: "Open the service account keys screen and create a new JSON key file.",
+        },
+        {
+          name: "Import the key into BaseDeck",
+          text: "Enter the project ID, optionally set the default dataset, and select the downloaded JSON file in the BaseDeck BigQuery connection form.",
+        },
+      ],
+    }),
+  ]}
 >
   <section class="section section-tight hero guide-hero" data-testid="bigquery-guide-hero">
     <p class="eyebrow">BigQuery Setup</p>
@@ -118,6 +156,26 @@ import { downloadUrl } from "../../lib/marketing-content";
         not keep the original file path. If this JSON key is only for BaseDeck,
         you can remove the downloaded file from your machine.
       </p>
+    </div>
+  </section>
+
+  <section class="section" data-testid="bigquery-guide-cta">
+    <div class="cta-panel">
+      <p class="kicker">Next step</p>
+      <h2>Import the key and test the connection in BaseDeck.</h2>
+      <p>
+        Once the JSON key is ready, open BaseDeck, create the BigQuery
+        connection, and verify that the schema explorer loads with the expected
+        datasets.
+      </p>
+      <div class="hero-actions">
+        <a href={downloadUrl} class="btn btn-primary" data-testid="bigquery-guide-cta-download-button">
+          Download BaseDeck
+        </a>
+        <a href="/guides" class="btn btn-secondary" data-testid="bigquery-guide-cta-guides-button">
+          Browse all guides
+        </a>
+      </div>
     </div>
   </section>
 </MarketingLayout>

@@ -1,0 +1,59 @@
+---
+import MarketingLayout from "../../layouts/MarketingLayout.astro";
+import { guides } from "../../lib/marketing-content";
+import {
+  createBreadcrumbList,
+  createGuidesCollectionSchema,
+} from "../../lib/seo";
+
+const description =
+  "BaseDeck guides for database setup, credentials, and secure AI workflows with Codex and Claude Code.";
+---
+
+<MarketingLayout
+  title="BaseDeck Guides for Codex, Claude Code, and Database Setup"
+  description={description}
+  activePage="guides"
+  structuredData={[
+    createBreadcrumbList([
+      { name: "Home", path: "/" },
+      { name: "Guides", path: "/guides" },
+    ]),
+    createGuidesCollectionSchema(),
+  ]}
+>
+  <section class="section section-tight hero" data-testid="guides-hero">
+    <p class="eyebrow">Guides</p>
+    <h1>Setup guides for secure AI database work.</h1>
+    <p class="hero-lead">
+      Step-by-step instructions for BaseDeck setup, database credentials, and
+      local agent workflows with Codex and Claude Code.
+    </p>
+  </section>
+
+  <section class="section" data-testid="guides-list">
+    <div class="section-header">
+      <p class="kicker">Library</p>
+      <h2>Practical setup docs, not filler pages.</h2>
+      <p>
+        Each guide covers one concrete task so you can connect faster and avoid
+        trial-and-error security mistakes.
+      </p>
+    </div>
+
+    <div class="guide-grid">
+      {guides.map((guide) => (
+        <article class="guide-step" data-testid="guides-card">
+          <span class="guide-step-number">{guide.label}</span>
+          <h3>{guide.title}</h3>
+          <p>{guide.description}</p>
+          <div class="hero-actions">
+            <a href={guide.href} class="btn btn-secondary" data-testid="guides-card-link">
+              Read guide
+            </a>
+          </div>
+        </article>
+      ))}
+    </div>
+  </section>
+</MarketingLayout>
