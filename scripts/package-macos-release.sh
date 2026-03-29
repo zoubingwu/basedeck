@@ -28,6 +28,17 @@ require_file() {
   [[ -e "${path}" ]] || fail "missing required path: ${path}"
 }
 
+find_first_existing_path() {
+  for candidate in "$@"; do
+    if [[ -n "${candidate}" && -e "${candidate}" ]]; then
+      printf '%s' "${candidate}"
+      return 0
+    fi
+  done
+
+  return 1
+}
+
 map_arch() {
   local raw_arch
   raw_arch="$(uname -m)"
@@ -49,9 +60,6 @@ map_arch() {
 ARCH="$(map_arch)"
 PLATFORM_PREFIX="stable-macos-${ARCH}"
 BUILD_DIR="${PROJECT_ROOT}/build/${PLATFORM_PREFIX}"
-ZSTD_BIN="${PROJECT_ROOT}/node_modules/electrobun/dist-macos-${ARCH}/zig-zstd"
-
-require_file "${ZSTD_BIN}"
 mkdir -p "${ARTIFACTS_DIR}"
 
 APP_VERSION="$(
@@ -77,6 +85,17 @@ electrobun build --mac --env=stable
 
 RAW_TARBALL_PATH="$(find "${ARTIFACTS_DIR}" -maxdepth 1 -type f -name "${PLATFORM_PREFIX}-*.app.tar.zst" | head -n 1)"
 [[ -n "${RAW_TARBALL_PATH}" ]] || fail "stable macOS tarball not found in ${ARTIFACTS_DIR}"
+
+BUILT_APP_PATH="$(find "${BUILD_DIR}" -maxdepth 1 -type d -name '*.app' | head -n 1)"
+[[ -n "${BUILT_APP_PATH}" ]] || fail "stable macOS app bundle not found in ${BUILD_DIR}"
+
+ZSTD_BIN="$(
+  find_first_existing_path \
+    "${PROJECT_ROOT}/node_modules/electrobun/dist-macos-${ARCH}/zig-zstd" \
+    "${BUILT_APP_PATH}/Contents/MacOS/zig-zstd" \
+    "$(command -v zig-zstd 2>/dev/null || true)"
+)"
+[[ -n "${ZSTD_BIN}" ]] || fail "could not locate zig-zstd after build"
 
 WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/basedeck-release.XXXXXX")"
 cleanup() {
