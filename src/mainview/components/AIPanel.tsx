@@ -1,15 +1,21 @@
 import { asRecord, asString } from "@shared/coercion";
 import {
   type AgentProvider,
+  type AgentSQLApprovalPreview,
+  type AgentSQLRiskLevel,
+  type AgentSQLStatementKind,
   hasProAccess,
   MCP_TOOL_NAMES,
 } from "@shared/contracts";
+import { analyzeSingleSQL } from "@shared/sql-analysis";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  CheckIcon,
   EraserIcon,
   ExternalLinkIcon,
+  LoaderCircleIcon,
   SendHorizonal,
+  ShieldAlertIcon,
+  ShieldCheckIcon,
   StopCircleIcon,
   XIcon,
 } from "lucide-react";
@@ -27,6 +33,7 @@ import {
 import {
   AlertDialog,
   AlertDialogAction,
+  AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogFooter,
@@ -72,6 +79,79 @@ function statusBadgeClasses(status: AgentSQLToolCall["status"]): string {
   return sqlToolCallStatusBadgeClasses(status);
 }
 
+function statementKindLabel(kind: AgentSQLStatementKind): string {
+  switch (kind) {
+    case "read":
+      return "Read only";
+    case "write_dml":
+      return "Data change";
+    case "write_ddl":
+      return "Schema change";
+    case "transaction_or_session":
+      return "Session or transaction";
+    case "unknown":
+    default:
+      return "Unknown";
+  }
+}
+
+function riskToneClasses(riskLevel: AgentSQLRiskLevel): string {
+  switch (riskLevel) {
+    case "low":
+      return "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300";
+    case "medium":
+      return "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300";
+    case "high":
+    default:
+      return "border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300";
+  }
+}
+
+function buildApprovalFallback(
+  toolCall: AgentSQLToolCall,
+  warning?: string,
+): {
+  summary: string;
+  statementKind: AgentSQLStatementKind;
+  riskLevel: AgentSQLRiskLevel;
+  targets: string[];
+  warnings: string[];
+} {
+  try {
+    const analysis = analyzeSingleSQL(toolCall.sql);
+    const warnings = warning ? [warning] : [];
+    const summary =
+      analysis.statementKind === "write_dml"
+        ? "This statement modifies existing data."
+        : analysis.statementKind === "write_ddl"
+          ? "This statement changes database structure or permissions."
+          : analysis.statementKind === "transaction_or_session"
+            ? "This statement changes transaction or session state."
+            : "BaseDeck could not fully inspect the impact before execution.";
+
+    return {
+      summary,
+      statementKind: analysis.statementKind,
+      riskLevel: analysis.statementKind === "write_dml" ? "medium" : "high",
+      targets: analysis.targets,
+      warnings,
+    };
+  } catch (error) {
+    return {
+      summary: "BaseDeck could not inspect the impact before execution.",
+      statementKind: "unknown",
+      riskLevel: "high",
+      targets: [],
+      warnings: [
+        warning ||
+          (error instanceof Error
+            ? error.message
+            : "preview data is unavailable"),
+      ],
+    };
+  }
+}
+
 function resultSummary(toolCall: AgentSQLToolCall): string {
   if (toolCall.error) {
     return toolCall.error;
@@ -108,17 +188,20 @@ function resultSummary(toolCall: AgentSQLToolCall): string {
 function SQLToolCallCard({
   toolCall,
   resolvingApprovalId,
-  onApprove,
+  reviewingApprovalId,
+  onReview,
   onReject,
   onOpenSnapshot,
 }: {
   toolCall: AgentSQLToolCall;
   resolvingApprovalId: string | null;
-  onApprove: (toolCall: AgentSQLToolCall) => void;
+  reviewingApprovalId: string | null;
+  onReview: (toolCall: AgentSQLToolCall) => void;
   onReject: (toolCall: AgentSQLToolCall) => void;
   onOpenSnapshot: (toolCallId: string) => void;
 }) {
   const isResolving = resolvingApprovalId === toolCall.approvalId;
+  const isReviewing = reviewingApprovalId === toolCall.approvalId;
   const summary = resultSummary(toolCall);
 
   return (
@@ -174,19 +257,23 @@ function SQLToolCallCard({
           <Button
             size="sm"
             variant="default"
-            disabled={isResolving}
-            onClick={() => onApprove(toolCall)}
+            disabled={isResolving || isReviewing}
+            onClick={() => onReview(toolCall)}
             className="h-7 px-2.5 text-xs"
-            data-testid="ai-panel-sql-tool-call-approve-button"
+            data-testid="ai-panel-sql-tool-call-review-button"
             data-tool-call-id={toolCall.id}
           >
-            <CheckIcon className="size-3.5" />
-            Approve
+            {isReviewing ? (
+              <LoaderCircleIcon className="size-3.5 animate-spin" />
+            ) : (
+              <ShieldCheckIcon className="size-3.5" />
+            )}
+            Review impact
           </Button>
           <Button
             size="sm"
             variant="outline"
-            disabled={isResolving}
+            disabled={isResolving || isReviewing}
             onClick={() => onReject(toolCall)}
             className="h-7 px-2.5 text-xs"
             data-testid="ai-panel-sql-tool-call-reject-button"
@@ -439,12 +526,25 @@ export const AIPanel = ({
   const [blockedProvider, setBlockedProvider] = useState<AgentProvider | null>(
     null,
   );
+  const [reviewingApprovalId, setReviewingApprovalId] = useState<string | null>(
+    null,
+  );
   const [resolvingApprovalId, setResolvingApprovalId] = useState<string | null>(
     null,
   );
+  const [approvalReviewTarget, setApprovalReviewTarget] =
+    useState<AgentSQLToolCall | null>(null);
+  const [approvalPreview, setApprovalPreview] =
+    useState<AgentSQLApprovalPreview | null>(null);
+  const [approvalPreviewError, setApprovalPreviewError] = useState<
+    string | null
+  >(null);
   const isComposingRef = useRef(false);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const connectionId = useAppShellStore((state) => state.connectionProfile?.id);
+  const connectionKind = useAppShellStore(
+    (state) => state.connectionProfile?.kind,
+  );
   const licenseState = useAppShellStore((state) => state.licenseState);
   const openUpgradePrompt = useAppShellStore(
     (state) => state.openUpgradePrompt,
@@ -562,31 +662,45 @@ export const AIPanel = ({
             <SQLToolCallCard
               toolCall={toolCall}
               resolvingApprovalId={resolvingApprovalId}
-              onApprove={(entry) => {
+              reviewingApprovalId={reviewingApprovalId}
+              onReview={(entry) => {
                 void (async () => {
                   if (!entry.approvalId) {
                     return;
                   }
 
-                  setResolvingApprovalId(entry.approvalId);
+                  setApprovalReviewTarget(entry);
+                  setApprovalPreview(null);
+                  setApprovalPreviewError(null);
+                  setReviewingApprovalId(entry.approvalId);
+
                   try {
-                    await api.agent.resolveSqlApproval({
+                    const preview = await api.agent.previewSqlApproval({
                       runId: entry.runId,
                       approvalId: entry.approvalId,
-                      decision: "approved",
-                      reason: "approved by user",
                     });
+                    setApprovalPreview(preview);
                   } catch (error) {
-                    appendChatMessage({
-                      id: `approval-error:${Date.now()}`,
-                      kind: "error",
-                      content:
-                        error instanceof Error
-                          ? error.message
-                          : String(error ?? "failed to resolve approval"),
-                    });
+                    const message =
+                      error instanceof Error
+                        ? error.message
+                        : String(error ?? "failed to review SQL impact");
+
+                    setApprovalPreviewError(message);
+                    if (connectionKind) {
+                      const fallback = buildApprovalFallback(entry, message);
+                      setApprovalPreview({
+                        connectorKind: connectionKind,
+                        classification: "write",
+                        statementKind: fallback.statementKind,
+                        riskLevel: fallback.riskLevel,
+                        summary: fallback.summary,
+                        targets: fallback.targets,
+                        warnings: fallback.warnings,
+                      });
+                    }
                   } finally {
-                    setResolvingApprovalId(null);
+                    setReviewingApprovalId(null);
                   }
                 })();
               }}
@@ -604,6 +718,11 @@ export const AIPanel = ({
                       decision: "rejected",
                       reason: "rejected by user",
                     });
+                    if (approvalReviewTarget?.approvalId === entry.approvalId) {
+                      setApprovalReviewTarget(null);
+                      setApprovalPreview(null);
+                      setApprovalPreviewError(null);
+                    }
                   } catch (error) {
                     appendChatMessage({
                       id: `approval-error:${Date.now()}`,
@@ -629,9 +748,12 @@ export const AIPanel = ({
       mcpToolCallsById,
       messages,
       proAccess,
+      reviewingApprovalId,
       resolvingApprovalId,
       tabs,
       toolCallsById,
+      connectionKind,
+      approvalReviewTarget?.approvalId,
     ],
   );
   const showRunningSkeleton = useMemo(() => {
@@ -684,6 +806,53 @@ export const AIPanel = ({
     restoreAgentSessionSnapshot,
     restoreScopeKey,
   ]);
+
+  const closeApprovalReview = () => {
+    setApprovalReviewTarget(null);
+    setApprovalPreview(null);
+    setApprovalPreviewError(null);
+  };
+
+  useEffect(() => {
+    if (!approvalReviewTarget) {
+      return;
+    }
+
+    const latest = toolCallsById[approvalReviewTarget.id];
+    if (!latest || latest.status !== "awaiting_approval") {
+      setApprovalReviewTarget(null);
+      setApprovalPreview(null);
+      setApprovalPreviewError(null);
+    }
+  }, [approvalReviewTarget, toolCallsById]);
+
+  const handleExecuteReviewedSQL = async () => {
+    if (!approvalReviewTarget?.approvalId) {
+      return;
+    }
+
+    setResolvingApprovalId(approvalReviewTarget.approvalId);
+    try {
+      await api.agent.resolveSqlApproval({
+        runId: approvalReviewTarget.runId,
+        approvalId: approvalReviewTarget.approvalId,
+        decision: "approved",
+        reason: "approved by user after impact review",
+      });
+      closeApprovalReview();
+    } catch (error) {
+      appendChatMessage({
+        id: `approval-error:${Date.now()}`,
+        kind: "error",
+        content:
+          error instanceof Error
+            ? error.message
+            : String(error ?? "failed to resolve approval"),
+      });
+    } finally {
+      setResolvingApprovalId(null);
+    }
+  };
 
   const handleAgentProviderChange = async (nextProvider: AgentProvider) => {
     if (nextProvider === agentProvider || isSavingAgentProvider) {
@@ -799,6 +968,16 @@ export const AIPanel = ({
     event.preventDefault();
     void handleSubmit();
   };
+
+  const approvalDialogOpen = approvalReviewTarget !== null;
+  const approvalDialogBusy =
+    Boolean(approvalReviewTarget?.approvalId) &&
+    reviewingApprovalId === approvalReviewTarget?.approvalId &&
+    approvalPreview === null &&
+    !approvalPreviewError;
+  const approvalDialogExecuting =
+    Boolean(approvalReviewTarget?.approvalId) &&
+    resolvingApprovalId === approvalReviewTarget?.approvalId;
 
   return (
     <>
@@ -928,6 +1107,148 @@ export const AIPanel = ({
           </div>
         </div>
       </div>
+
+      <AlertDialog
+        open={approvalDialogOpen}
+        onOpenChange={(open) => {
+          if (!open && !approvalDialogExecuting) {
+            closeApprovalReview();
+          }
+        }}
+      >
+        <AlertDialogContent data-testid="ai-panel-sql-approval-review-dialog">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Review SQL impact</AlertDialogTitle>
+            <AlertDialogDescription>
+              {approvalPreview?.summary ||
+                "Collecting impact details before execution."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+
+          <div
+            data-testid="ai-panel-sql-approval-review-content"
+            className="space-y-3 text-sm"
+          >
+            {approvalDialogBusy ? (
+              <div className="space-y-2">
+                <Skeleton className="h-10 w-full rounded-md" />
+                <Skeleton className="h-16 w-full rounded-md" />
+                <Skeleton className="h-12 w-full rounded-md" />
+              </div>
+            ) : approvalPreview ? (
+              <>
+                <div
+                  data-testid="ai-panel-sql-approval-review-risk"
+                  className="flex flex-wrap items-center gap-2"
+                >
+                  <div className="rounded-md border border-border/70 bg-muted/30 px-2 py-1 text-xs text-muted-foreground">
+                    {statementKindLabel(approvalPreview.statementKind)}
+                  </div>
+                  <div
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium",
+                      riskToneClasses(approvalPreview.riskLevel),
+                    )}
+                  >
+                    <ShieldAlertIcon className="size-3.5" />
+                    {approvalPreview.riskLevel.toUpperCase()} risk
+                  </div>
+                  {typeof approvalPreview.estimatedRows === "number" ? (
+                    <div className="rounded-md border border-border/70 bg-muted/30 px-2 py-1 text-xs text-muted-foreground">
+                      ~{approvalPreview.estimatedRows} rows
+                    </div>
+                  ) : null}
+                </div>
+
+                <div
+                  data-testid="ai-panel-sql-approval-review-summary"
+                  className="rounded-md border border-border/70 bg-muted/20 px-3 py-2.5 text-sm text-foreground"
+                >
+                  {approvalPreview.summary}
+                </div>
+
+                {approvalPreview.targets.length > 0 ? (
+                  <div
+                    data-testid="ai-panel-sql-approval-review-targets"
+                    className="rounded-md border border-border/70 bg-background px-3 py-2.5"
+                  >
+                    <div className="mb-1 text-xs font-medium text-foreground">
+                      Target objects
+                    </div>
+                    <div className="text-xs text-muted-foreground">
+                      {approvalPreview.targets.join(", ")}
+                    </div>
+                  </div>
+                ) : null}
+
+                {approvalPreview.planSummary?.length ? (
+                  <div
+                    data-testid="ai-panel-sql-approval-review-plan-summary"
+                    className="rounded-md border border-border/70 bg-background px-3 py-2.5"
+                  >
+                    <div className="mb-1 text-xs font-medium text-foreground">
+                      Plan summary
+                    </div>
+                    <div className="space-y-1 text-xs text-muted-foreground">
+                      {approvalPreview.planSummary.map((line) => (
+                        <div key={line}>{line}</div>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+
+                {approvalPreview.warnings.length > 0 ? (
+                  <div
+                    data-testid="ai-panel-sql-approval-review-warnings"
+                    className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2.5"
+                  >
+                    <div className="mb-1 text-xs font-medium text-amber-800 dark:text-amber-300">
+                      Warnings
+                    </div>
+                    <div className="space-y-1 text-xs text-amber-900/80 dark:text-amber-200/90">
+                      {approvalPreview.warnings.map((warning) => (
+                        <div key={warning}>{warning}</div>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+              </>
+            ) : (
+              <div
+                data-testid="ai-panel-sql-approval-review-error"
+                className="rounded-md border border-rose-500/30 bg-rose-500/10 px-3 py-2.5 text-xs text-rose-900/80 dark:text-rose-200/90"
+              >
+                {approvalPreviewError ||
+                  "Impact details are unavailable. Exact impact is unknown."}
+              </div>
+            )}
+          </div>
+
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              disabled={approvalDialogExecuting}
+              onClick={() => {
+                closeApprovalReview();
+              }}
+            >
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={approvalDialogBusy || approvalDialogExecuting}
+              onClick={(event) => {
+                event.preventDefault();
+                void handleExecuteReviewedSQL();
+              }}
+              data-testid="ai-panel-sql-approval-review-execute-button"
+            >
+              {approvalDialogExecuting ? (
+                <LoaderCircleIcon className="mr-2 size-3.5 animate-spin" />
+              ) : null}
+              Approve
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog
         open={blockedProvider !== null}
