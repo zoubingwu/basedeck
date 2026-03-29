@@ -48,13 +48,7 @@ describe("BundledSkillService", () => {
 
     expect(
       readFileSync(
-        join(
-          appConfigDir,
-          ".agents",
-          "skills",
-          "infographic",
-          "SKILL.md",
-        ),
+        join(appConfigDir, ".agents", "skills", "infographic", "SKILL.md"),
         "utf8",
       ),
     ).toContain("Infographic Creator");
