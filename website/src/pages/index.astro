@@ -48,22 +48,96 @@ import {
     </div>
   </section>
 
-  <section class="section" data-testid="landing-features">
+  <section class="section" data-testid="landing-features-section">
     <div class="section-header">
-      <p class="kicker">Why BaseDeck feels different</p>
-      <h2>AI inside the database workflow.</h2>
-      <p>Not a chat box next to your database.</p>
+      <p class="kicker">Core features</p>
+      <h2>Security, context, and control.</h2>
+      <p>A workspace built to empower AI without compromising your data boundaries.</p>
     </div>
 
-    <div class="feature-grid">
-      {landingFeatures.map((feature) => (
-        <article class="feature-card" data-testid="landing-feature-card">
-          <h3>{feature.title}</h3>
-          <p>{feature.body}</p>
-        </article>
-      ))}
+    <div data-testid="landing-features" class="bento-grid">
+      {landingFeatures.map((feature, index) => (
+        <article class={`bento-card ${index === 0 ? "bento-large" : ""}`} data-testid="landing-feature-card">
+        <div>
+          <span class="kicker bento-kicker">{feature.kicker}</span>
+        </div>
+        <div class="bento-content">
+          <h3 class="bento-title">{feature.title}</h3>
+          <p class="bento-description">{feature.body}</p>
+        </div>
+      </article>
+    ))}
     </div>
   </section>
+
+  <style>
+    .bento-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 1.5rem;
+      margin-top: 1rem;
+    }
+    .bento-card {
+      background: color-mix(in srgb, var(--surface) 80%, transparent);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: clamp(2rem, 4vw, 3.5rem);
+      box-shadow: var(--shadow-md);
+      display: flex;
+      flex-direction: column;
+      transition: transform 0.3s ease, box-shadow 0.3s ease;
+    }
+    .bento-card:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-lg);
+    }
+    .bento-large {
+      grid-column: 1 / -1;
+    }
+    .bento-kicker {
+      margin-bottom: 1.5rem;
+    }
+    .bento-content {
+      display: flex;
+      flex-direction: column;
+      flex-grow: 1;
+    }
+    .bento-large .bento-content {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: clamp(2rem, 5vw, 5rem);
+      align-items: start;
+    }
+    .bento-title {
+      font-family: inherit;
+      font-size: clamp(1.6rem, 2.5vw, 2.2rem);
+      margin: 0 0 1rem;
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+    .bento-large .bento-title {
+      font-family: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
+      font-size: clamp(2rem, 3.5vw, 2.8rem);
+      letter-spacing: -0.03em;
+    }
+    .bento-description {
+      font-size: 1.1rem;
+      line-height: 1.6;
+      color: var(--muted);
+      margin: 0;
+    }
+    @media (max-width: 860px) {
+      .bento-grid {
+        grid-template-columns: 1fr;
+      }
+      .bento-large .bento-content {
+        grid-template-columns: 1fr;
+        gap: 1rem;
+      }
+    }
+  </style>
 
   <section class="section" data-testid="landing-proof">
     <div class="section-header">
