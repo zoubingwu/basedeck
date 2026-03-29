@@ -11,6 +11,7 @@ import DataTable from "@/components/DataTable";
 import { sqlToolCallStatusTextClasses } from "@/components/sql-tool-call-status";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { renderDataTableCellValue } from "@/lib/data-table-cell";
+import { formatSQLToolCallError } from "@/lib/sql-tool-call-error";
 import { cn } from "@/lib/utils";
 
 type ResultRow = Record<string, unknown>;
@@ -92,6 +93,7 @@ export function SQLResultView({
     () => formatDisplaySQL(sql, connectionKind),
     [connectionKind, sql],
   );
+  const formattedError = useMemo(() => formatSQLToolCallError(error), [error]);
   const rows = useMemo<ResultRow[]>(() => result?.rows ?? [], [result?.rows]);
   const table = useReactTable({
     data: rows,
@@ -140,7 +142,7 @@ export function SQLResultView({
         data-testid="sql-result-view-result"
         className="flex-1 min-h-0 overflow-hidden"
       >
-        {error ? (
+        {formattedError ? (
           <div
             data-testid="sql-result-view-error"
             className="rounded-md border border-rose-500/25 bg-rose-500/[0.05] px-4 py-3"
@@ -153,9 +155,9 @@ export function SQLResultView({
             >
               Execution Error
             </div>
-            <pre className="force-select-text font-mono text-[12px] leading-5 whitespace-pre-wrap break-words text-foreground">
-              {error}
-            </pre>
+            <div className="force-select-text text-sm text-foreground">
+              {formattedError}
+            </div>
           </div>
         ) : columns.length > 0 && rows.length > 0 ? (
           <DataTable table={table} />

@@ -59,6 +59,7 @@ import {
   requiresNewSessionForProviderChange,
 } from "@/lib/agent-provider";
 import { queryKeys } from "@/lib/query-keys";
+import { formatSQLToolCallError } from "@/lib/sql-tool-call-error";
 import { cn } from "@/lib/utils";
 import { useAppShellStore } from "@/stores/app-shell-store";
 import {
@@ -154,7 +155,7 @@ function buildApprovalFallback(
 
 function resultSummary(toolCall: AgentSQLToolCall): string {
   if (toolCall.error) {
-    return toolCall.error;
+    return formatSQLToolCallError(toolCall.error) || toolCall.error;
   }
 
   const result = toolCall.result;
