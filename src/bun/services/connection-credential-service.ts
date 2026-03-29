@@ -18,8 +18,6 @@ type ConnectionCredentialServiceOptions = {
   isProLimitsUnlocked?: () => boolean;
 };
 
-const SAVED_SECRET_AUTH_REASON =
-  "Authenticate to access saved database credentials";
 const COMMUNITY_CONNECTION_LIMIT = 2;
 
 function isNonEmptyString(value: unknown): value is string {
@@ -107,14 +105,6 @@ export class ConnectionCredentialService {
     };
   }
 
-  private async authorizeSensitiveAccess(reason: string): Promise<void> {
-    try {
-      await this.cryptoService.authorize(reason);
-    } catch (error) {
-      this.throwSecretStoreError(error);
-    }
-  }
-
   private async encryptSecretValue(value: string): Promise<EncryptedPayload> {
     try {
       return await this.cryptoService.encryptText(value);
@@ -138,22 +128,6 @@ export class ConnectionCredentialService {
     secretKey: string,
   ): boolean {
     return Boolean(stored.encryptedOptions?.[secretKey]);
-  }
-
-  private async maybeAuthorizeStoredSecrets(
-    stored: StoredConnectionProfile,
-    secretKeys: string[],
-    reason: string,
-  ): Promise<void> {
-    if (
-      !secretKeys.some((secretKey) =>
-        this.hasStoredSecretValue(stored, secretKey),
-      )
-    ) {
-      return;
-    }
-
-    await this.authorizeSensitiveAccess(reason);
   }
 
   private async readStoredSecretValue(
@@ -294,11 +268,6 @@ export class ConnectionCredentialService {
     }
 
     this.ensureCryptoAvailable();
-    await this.maybeAuthorizeStoredSecrets(
-      stored,
-      secretKeys,
-      SAVED_SECRET_AUTH_REASON,
-    );
 
     for (const secretKey of secretKeys) {
       const resolved = await this.readStoredSecretValue(stored, secretKey);
@@ -370,12 +339,6 @@ export class ConnectionCredentialService {
       const incoming = options[secretKey];
       return incoming !== null && !isNonEmptyString(incoming);
     });
-
-    await this.maybeAuthorizeStoredSecrets(
-      stored,
-      missingStoredSecretKeys,
-      SAVED_SECRET_AUTH_REASON,
-    );
 
     for (const secretKey of missingStoredSecretKeys) {
       const resolved = await this.readStoredSecretValue(stored, secretKey);

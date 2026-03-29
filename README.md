@@ -117,7 +117,7 @@ Changing the agent provider clears the current AI conversation by design.
 
 - On macOS, BaseDeck stores one master AES-256-GCM key in the macOS Keychain and encrypts all persisted sensitive data before writing it to disk.
 - Saved connection secrets are encrypted into `config.json`; schema-context snapshots are encrypted on disk with the same master key.
-- The first time a saved connection needs stored secrets after app launch, BaseDeck asks macOS to verify the user with Touch ID or device password, then reuses the in-memory master key for later reconnects in that app session.
+- Saved connection secrets remain stored in macOS Keychain-backed storage on macOS without an extra BaseDeck-managed pre-auth prompt before reconnect.
 - Write SQL initiated by the AI panel requires explicit approval.
 
 For non-macOS development environments, secret storage falls back to inline plaintext because the native keychain path is macOS-specific.

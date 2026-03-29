@@ -290,7 +290,7 @@ describe("connection credential service", () => {
     );
   });
 
-  it("authorizes stored secret reuse only once per app launch", async () => {
+  it("reuses stored secrets without a proactive auth prompt", async () => {
     const connectionId = "conn-3";
     const configService = new MemoryConfigService();
     const connectorService = new StubConnectorGatewayService();
@@ -329,7 +329,7 @@ describe("connection credential service", () => {
     } satisfies ConnectionProfile);
 
     expect(resolved.options.password).toBe("secret-3");
-    expect(secretStore.readAuthorizeCalls()).toBe(1);
+    expect(secretStore.readAuthorizeCalls()).toBe(0);
   });
 
   it("blocks a third saved connection for community users", async () => {
