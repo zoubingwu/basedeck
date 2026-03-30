@@ -115,7 +115,9 @@ const MainDataView = () => {
   );
   const {
     applyDownloadedUpdate,
+    canRetryUpdate,
     hasUpdatePriority,
+    retryUpdateCheck,
     showUpdateInstalling,
     showUpdateReady,
     statusBarMessage,
@@ -364,6 +366,7 @@ const MainDataView = () => {
       </div>
 
       <MainDataStatusBar
+        canRetryUpdate={canRetryUpdate}
         showUpdateInstalling={showUpdateInstalling}
         hasUpdatePriority={hasUpdatePriority}
         showUpdateReady={showUpdateReady}
@@ -377,6 +380,9 @@ const MainDataView = () => {
         }
         onApplyUpdate={() => {
           void applyDownloadedUpdate();
+        }}
+        onRetryUpdate={() => {
+          void retryUpdateCheck();
         }}
         onRefreshCurrentPage={() => {
           void refetchCurrentPage();

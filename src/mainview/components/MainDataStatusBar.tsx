@@ -15,6 +15,7 @@ import SettingsModal from "./SettingModal";
 type TableRowData = Record<string, any>;
 
 type MainDataStatusBarProps = {
+  canRetryUpdate: boolean;
   showUpdateInstalling: boolean;
   hasUpdatePriority: boolean;
   showUpdateReady: boolean;
@@ -25,6 +26,7 @@ type MainDataStatusBarProps = {
   showPagination?: boolean;
   isRefreshingCurrentPage?: boolean;
   onApplyUpdate: () => void;
+  onRetryUpdate: () => void;
   onRefreshCurrentPage?: () => void;
   onToggleAIPanel: () => void;
   onDisconnect: () => void;
@@ -33,6 +35,7 @@ type MainDataStatusBarProps = {
 export const STATUS_BAR_HEIGHT = 28;
 
 function MainDataStatusBar({
+  canRetryUpdate,
   showUpdateInstalling,
   hasUpdatePriority,
   showUpdateReady,
@@ -43,10 +46,13 @@ function MainDataStatusBar({
   showPagination,
   isRefreshingCurrentPage,
   onApplyUpdate,
+  onRetryUpdate,
   onRefreshCurrentPage,
   onToggleAIPanel,
   onDisconnect,
 }: MainDataStatusBarProps) {
+  const canClickStatusBarMessage = showUpdateReady || canRetryUpdate;
+
   return (
     <TooltipProvider delayDuration={0}>
       <div
@@ -64,12 +70,17 @@ function MainDataStatusBar({
               data-testid="main-data-status-bar-message"
               className={cn(
                 "relative top-[1px] truncate block text-left",
-                showUpdateReady && "cursor-pointer",
+                canClickStatusBarMessage && "cursor-pointer",
               )}
               style={{ maxWidth: "100%" }}
               onClick={() => {
                 if (showUpdateReady) {
                   onApplyUpdate();
+                  return;
+                }
+
+                if (canRetryUpdate) {
+                  onRetryUpdate();
                 }
               }}
             >

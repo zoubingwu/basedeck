@@ -1,6 +1,7 @@
 import { useMemoizedFn } from "ahooks";
 import { useEffect, useRef, useState } from "react";
 import { api, onEvent } from "@/bridge";
+import { getUpdateRetryDelayMs } from "@/lib/update-retry-policy";
 import type { UpdateStatusState } from "@/stores/workspace-store";
 
 const UPDATE_CHECK_INTERVAL_MS = 8 * 60 * 60 * 1000;
@@ -44,12 +45,68 @@ export function useUpdaterState({
   const updateFlowRunningRef = useRef(false);
   const applyUpdateRunningRef = useRef(false);
   const updateCheckTimerRef = useRef<number | null>(null);
+  const retryTimerRef = useRef<number | null>(null);
+  const nextRetryAttemptRef = useRef(1);
   const [updateMessage, setUpdateMessage] = useState("");
+  const [canRetryUpdate, setCanRetryUpdate] = useState(false);
+
+  const clearRetryTimer = useMemoizedFn(() => {
+    if (retryTimerRef.current !== null) {
+      window.clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+  });
+
+  const resetRetryState = useMemoizedFn(() => {
+    clearRetryTimer();
+    nextRetryAttemptRef.current = 1;
+    setCanRetryUpdate(false);
+  });
+
+  const setIdleMessage = useMemoizedFn(
+    (message: string, options?: { retryable?: boolean }) => {
+      setUpdateStatus("idle");
+      setUpdateMessage(message);
+      setCanRetryUpdate(options?.retryable === true);
+    },
+  );
 
   const setReadyState = useMemoizedFn(() => {
+    resetRetryState();
     setUpdateMessage("");
     setUpdateStatus("ready");
   });
+
+  const handleUpdateFailure = useMemoizedFn(
+    (message: string, options?: { showImmediately?: boolean }) => {
+      setUpdateStatus("idle");
+
+      if (options?.showImmediately === true) {
+        resetRetryState();
+        setIdleMessage(message, { retryable: true });
+        return;
+      }
+
+      if (retryTimerRef.current !== null) {
+        return;
+      }
+
+      const retryAttempt = nextRetryAttemptRef.current;
+      const retryDelayMs = getUpdateRetryDelayMs(retryAttempt);
+      if (retryDelayMs !== null) {
+        nextRetryAttemptRef.current += 1;
+        setUpdateMessage("");
+        setCanRetryUpdate(false);
+        retryTimerRef.current = window.setTimeout(() => {
+          retryTimerRef.current = null;
+          void runAutoUpdateCheck(true);
+        }, retryDelayMs);
+        return;
+      }
+
+      setIdleMessage(message, { retryable: true });
+    },
+  );
 
   const runAutoUpdateCheck = useMemoizedFn(async (silent = false) => {
     if (updateFlowRunningRef.current || updateStatus === "ready") {
@@ -57,10 +114,13 @@ export function useUpdaterState({
     }
 
     updateFlowRunningRef.current = true;
+    let failureMessage = UPDATE_CHECK_FAILED_MESSAGE;
 
     try {
       const localInfo = await api.updater.getLocalInfo();
       if (localInfo.channel === "dev") {
+        resetRetryState();
+        setUpdateMessage("");
         return;
       }
 
@@ -71,45 +131,41 @@ export function useUpdaterState({
       }
 
       if (checkResult.error) {
-        setUpdateStatus("idle");
-        if (!silent) {
-          setUpdateMessage(UPDATE_CHECK_FAILED_MESSAGE);
-        }
+        handleUpdateFailure(UPDATE_CHECK_FAILED_MESSAGE);
         return;
       }
 
+      resetRetryState();
+
       if (!checkResult.updateAvailable) {
-        setUpdateStatus("idle");
         if (
           !silent &&
           checkResult.entitlementLimited &&
           checkResult.latestPublicVersion
         ) {
-          setUpdateMessage(UPDATE_LIMITED_MESSAGE);
-        } else if (!silent) {
-          setUpdateMessage("");
+          setIdleMessage(UPDATE_LIMITED_MESSAGE);
+        } else {
+          setIdleMessage("");
         }
         return;
       }
 
       setUpdateMessage("");
+      setCanRetryUpdate(false);
       setUpdateStatus("installing");
+      failureMessage = UPDATE_DOWNLOAD_FAILED_MESSAGE;
       const downloadResult = await api.updater.downloadUpdate();
 
       if (downloadResult.error) {
-        setUpdateStatus("idle");
-        setUpdateMessage(UPDATE_DOWNLOAD_FAILED_MESSAGE);
+        handleUpdateFailure(UPDATE_DOWNLOAD_FAILED_MESSAGE);
         return;
       }
 
       if (downloadResult.updateReady) {
         setReadyState();
       }
-    } catch (error) {
-      setUpdateStatus("idle");
-      if (!silent) {
-        setUpdateMessage(UPDATE_CHECK_FAILED_MESSAGE);
-      }
+    } catch {
+      handleUpdateFailure(failureMessage);
     } finally {
       updateFlowRunningRef.current = false;
     }
@@ -126,11 +182,18 @@ export function useUpdaterState({
       setUpdateStatus("installing");
       await api.updater.applyUpdate();
     } catch {
-      setUpdateStatus("idle");
-      setUpdateMessage(UPDATE_APPLY_FAILED_MESSAGE);
+      handleUpdateFailure(UPDATE_APPLY_FAILED_MESSAGE, {
+        showImmediately: true,
+      });
     } finally {
       applyUpdateRunningRef.current = false;
     }
+  });
+
+  const retryUpdateCheck = useMemoizedFn(async () => {
+    resetRetryState();
+    setUpdateMessage("");
+    await runAutoUpdateCheck();
   });
 
   useEffect(() => {
@@ -146,24 +209,33 @@ export function useUpdaterState({
       }
 
       if (INSTALLING_UPDATE_STATUSES.has(payload.status)) {
+        resetRetryState();
+        setUpdateMessage("");
         setUpdateStatus("installing");
         return;
       }
 
       if (payload.status === "error") {
-        setUpdateStatus("idle");
-        setUpdateMessage(UPDATE_FAILED_MESSAGE);
+        handleUpdateFailure(UPDATE_FAILED_MESSAGE);
       }
     });
 
     return () => {
       cleanupUpdateStatus();
+      clearRetryTimer();
       if (updateCheckTimerRef.current !== null) {
         window.clearInterval(updateCheckTimerRef.current);
         updateCheckTimerRef.current = null;
       }
     };
-  }, [runAutoUpdateCheck, setReadyState, setUpdateStatus]);
+  }, [
+    clearRetryTimer,
+    handleUpdateFailure,
+    resetRetryState,
+    runAutoUpdateCheck,
+    setReadyState,
+    setUpdateStatus,
+  ]);
 
   const hasUpdatePriority = updateStatus !== "idle";
   const showUpdateInstalling = updateStatus === "installing";
@@ -176,7 +248,9 @@ export function useUpdaterState({
 
   return {
     applyDownloadedUpdate,
+    canRetryUpdate,
     hasUpdatePriority,
+    retryUpdateCheck,
     showUpdateInstalling,
     showUpdateReady,
     statusBarMessage,
