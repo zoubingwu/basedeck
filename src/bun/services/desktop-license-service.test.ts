@@ -196,4 +196,51 @@ describe("desktop license service", () => {
       "https://example.com/releases/download/v1.2.0/stable-macos-arm64-update.json",
     );
   });
+
+  it("stores founder metadata and clears stale update windows", async () => {
+    const configService = new MemoryConfigService({
+      licenseKey: "old-license-key",
+      instanceId: "old-instance",
+      status: "active",
+      updatesUntil: "2027-03-17T00:00:00.000Z",
+      currentVersionAllowed: true,
+      licenseSource: "lemon",
+      isLifetime: false,
+    });
+    const service = new DesktopLicenseService(configService as never, {
+      platform: "darwin",
+      arch: "arm64",
+      hostnameProvider: () => "work-mac",
+      deviceIdService: {
+        getDeviceId: async () => "device-id-1",
+      },
+      fetchImpl: async () =>
+        createJsonResponse({
+          activated: true,
+          currentVersionAllowed: true,
+          instance: {
+            id: "founder-instance-1",
+          },
+          license: {
+            source: "founder",
+            isLifetime: true,
+            updatesUntil: null,
+          },
+        }),
+    });
+
+    const state = await service.activateLicense({
+      licenseKey: "founder-key",
+      currentVersion: "1.0.0",
+    });
+
+    expect(state).toMatchObject({
+      tier: "pro",
+      licenseKey: "founder-key",
+      instanceId: "founder-instance-1",
+      updatesUntil: null,
+      licenseSource: "founder",
+      isLifetime: true,
+    });
+  });
 });

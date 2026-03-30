@@ -50,6 +50,8 @@ describe("desktop license state helpers", () => {
       updatesUntil: null,
       lastValidatedAt: null,
       currentVersionAllowed: null,
+      licenseSource: null,
+      isLifetime: false,
       devUnlockedPro: false,
     });
   });
@@ -93,6 +95,23 @@ describe("desktop license state helpers", () => {
       tier: "community",
       status: "active",
       currentVersionAllowed: false,
+    });
+  });
+
+  it("preserves founder metadata in desktop license state", () => {
+    expect(
+      toDesktopLicenseState({
+        licenseKey: "founder-key",
+        instanceId: "founder-instance-1",
+        status: "active",
+        currentVersionAllowed: true,
+        licenseSource: "founder",
+        isLifetime: true,
+      }),
+    ).toMatchObject({
+      tier: "pro",
+      licenseSource: "founder",
+      isLifetime: true,
     });
   });
 });

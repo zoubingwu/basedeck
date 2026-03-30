@@ -35,20 +35,22 @@ type LicenseActivateResponse = {
   instance?: {
     id?: string | number | null;
   } | null;
-  license?: {
-    updatesUntil?: string | null;
-  } | null;
+  license?: LicenseSummaryResponse | null;
 };
 
 type LicenseValidateResponse = {
   currentVersionAllowed?: boolean | null;
-  license?: {
-    updatesUntil?: string | null;
-  } | null;
+  license?: LicenseSummaryResponse | null;
 };
 
 type LicenseDeactivateResponse = {
   deactivated?: boolean | null;
+};
+
+type LicenseSummaryResponse = {
+  updatesUntil?: string | null;
+  source?: "lemon" | "founder" | null;
+  isLifetime?: boolean | null;
 };
 
 type UpdateCheckResponse = {
@@ -57,6 +59,7 @@ type UpdateCheckResponse = {
   latestVersion?: string | null;
   latestManifestUrl?: string | null;
   latestPublicVersion?: string | null;
+  license?: LicenseSummaryResponse | null;
 };
 
 function normalizePlatform(
@@ -150,6 +153,38 @@ async function parseResponseJson(response: Response): Promise<unknown> {
   }
 }
 
+function readOptionalLicenseSummary(
+  payload: { license?: LicenseSummaryResponse | null },
+  current: LicenseSettings,
+): Pick<LicenseSettings, "updatesUntil" | "licenseSource" | "isLifetime"> {
+  const next: Pick<
+    LicenseSettings,
+    "updatesUntil" | "licenseSource" | "isLifetime"
+  > = {
+    updatesUntil: current.updatesUntil,
+    licenseSource: current.licenseSource,
+    isLifetime: current.isLifetime,
+  };
+
+  if (!payload.license) {
+    return next;
+  }
+
+  if (Object.hasOwn(payload.license, "updatesUntil")) {
+    next.updatesUntil = payload.license.updatesUntil ?? undefined;
+  }
+
+  if (payload.license.source) {
+    next.licenseSource = payload.license.source;
+  }
+
+  if (typeof payload.license.isLifetime === "boolean") {
+    next.isLifetime = payload.license.isLifetime;
+  }
+
+  return next;
+}
+
 export class DesktopLicenseService {
   private readonly fetchImpl: FetchImpl;
   private readonly platform: "macos" | "windows" | "linux";
@@ -187,6 +222,7 @@ export class DesktopLicenseService {
     licenseKey: string;
     currentVersion?: string | null;
   }): Promise<DesktopLicenseState> {
+    const current = this.configService.getLicenseSettings();
     const licenseKey = input.licenseKey.trim();
     const deviceId = await this.deviceIdService.getDeviceId();
 
@@ -197,15 +233,17 @@ export class DesktopLicenseService {
       platform: this.platform,
       currentVersion: normalizeVersion(input.currentVersion),
     })) as LicenseActivateResponse;
+    const licenseDetails = readOptionalLicenseSummary(payload, current);
 
     const next: LicenseSettings = {
+      ...current,
       licenseKey,
       instanceId:
         payload.instance?.id !== null && payload.instance?.id !== undefined
           ? String(payload.instance.id)
           : "",
       status: "active",
-      updatesUntil: payload.license?.updatesUntil ?? undefined,
+      ...licenseDetails,
       lastValidatedAt: new Date().toISOString(),
       currentVersionAllowed:
         typeof payload.currentVersionAllowed === "boolean"
@@ -229,12 +267,13 @@ export class DesktopLicenseService {
         instanceId: current.instanceId?.trim() || null,
         currentVersion: normalizeVersion(input.currentVersion),
       })) as LicenseValidateResponse;
+      const licenseDetails = readOptionalLicenseSummary(payload, current);
 
       this.configService.saveLicenseSettings({
         ...current,
         licenseKey: saved.licenseKey,
         status: "active",
-        updatesUntil: payload.license?.updatesUntil ?? current.updatesUntil,
+        ...licenseDetails,
         lastValidatedAt: new Date().toISOString(),
         currentVersionAllowed:
           typeof payload.currentVersionAllowed === "boolean"
@@ -307,12 +346,20 @@ export class DesktopLicenseService {
         arch: this.arch,
         channel: input.channel.trim() || "stable",
       })) as UpdateCheckResponse;
+      const licenseDetails = readOptionalLicenseSummary(
+        {
+          license: payload.license ?? {
+            updatesUntil: payload.updatesUntil,
+          },
+        },
+        current,
+      );
 
       this.configService.saveLicenseSettings({
         ...current,
         licenseKey: saved.licenseKey,
         status: "active",
-        updatesUntil: payload.updatesUntil ?? current.updatesUntil,
+        ...licenseDetails,
         lastValidatedAt: new Date().toISOString(),
         currentVersionAllowed:
           typeof payload.currentVersionAllowed === "boolean"

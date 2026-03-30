@@ -68,6 +68,8 @@ function createLicenseState(
     updatesUntil: null,
     lastValidatedAt: null,
     currentVersionAllowed: tier === "pro" ? true : null,
+    licenseSource: null,
+    isLifetime: false,
     devUnlockedPro: false,
   };
 }

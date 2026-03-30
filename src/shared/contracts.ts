@@ -144,6 +144,7 @@ export interface InfographicPresentationOutput {
 }
 
 export type LicenseTier = "community" | "pro";
+export type LicenseSource = "lemon" | "founder";
 export type LicenseStatus =
   | "none"
   | "active"
@@ -158,6 +159,8 @@ export interface LicenseSettings {
   updatesUntil?: string;
   lastValidatedAt?: string;
   currentVersionAllowed?: boolean;
+  licenseSource?: LicenseSource;
+  isLifetime?: boolean;
 }
 
 export interface DesktopLicenseState {
@@ -168,6 +171,8 @@ export interface DesktopLicenseState {
   updatesUntil: string | null;
   lastValidatedAt: string | null;
   currentVersionAllowed: boolean | null;
+  licenseSource: LicenseSource | null;
+  isLifetime: boolean;
   devUnlockedPro: boolean;
 }
 
@@ -653,6 +658,8 @@ export const licenseSettingsSchema = z.object({
   updatesUntil: z.string().datetime().optional(),
   lastValidatedAt: z.string().datetime().optional(),
   currentVersionAllowed: z.boolean().optional(),
+  licenseSource: z.enum(["lemon", "founder"]).optional(),
+  isLifetime: z.boolean().optional(),
 });
 
 const baseConnectionSchema = z.object({
@@ -685,6 +692,8 @@ export function createEmptyDesktopLicenseState(): DesktopLicenseState {
     updatesUntil: null,
     lastValidatedAt: null,
     currentVersionAllowed: null,
+    licenseSource: null,
+    isLifetime: false,
     devUnlockedPro: false,
   };
 }
@@ -722,6 +731,8 @@ export function toDesktopLicenseState(
     updatesUntil: settings.updatesUntil ?? null,
     lastValidatedAt: settings.lastValidatedAt ?? null,
     currentVersionAllowed,
+    licenseSource: settings.licenseSource ?? null,
+    isLifetime: settings.isLifetime ?? false,
     devUnlockedPro: false,
   };
 }
