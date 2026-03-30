@@ -10,7 +10,6 @@ import React, {
 } from "react";
 
 import { Button } from "@/components/ui/button";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 
 type TreeViewElement = {
@@ -150,9 +149,9 @@ const Tree = forwardRef<HTMLDivElement, TreeViewProps>(
         }}
       >
         <div className={cn("size-full", className)}>
-          <ScrollArea
+          <div
             ref={ref}
-            className="relative h-full px-2"
+            className="relative h-full min-h-0 overflow-y-auto overflow-x-hidden px-2"
             dir={dir as Direction}
           >
             <AccordionPrimitive.Root
@@ -163,7 +162,7 @@ const Tree = forwardRef<HTMLDivElement, TreeViewProps>(
             >
               {children}
             </AccordionPrimitive.Root>
-          </ScrollArea>
+          </div>
         </div>
       </TreeContext.Provider>
     );

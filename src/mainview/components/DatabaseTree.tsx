@@ -2,7 +2,6 @@ import type { DataEntityRef, SavedQuerySummary } from "@shared/contracts";
 import { FileTextIcon, Table2Icon } from "lucide-react";
 import { memo } from "react";
 import { File, Folder, Tree } from "@/components/ui/file-tree";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ExplorerTreeNode } from "@/lib/explorer-tree";
@@ -138,9 +137,9 @@ export const DatabaseTree = memo(
       .join("|")}`;
 
     return (
-      <ScrollArea
+      <div
         data-testid="database-tree"
-        className="h-full border-r border-border/70 bg-[color-mix(in_srgb,var(--sidebar)_92%,var(--background))]"
+        className="h-full min-h-0 border-r border-border/70 bg-[color-mix(in_srgb,var(--sidebar)_92%,var(--background))]"
       >
         {isLoading ? (
           <div data-testid="database-tree-loading" className="space-y-2 p-3">
@@ -190,7 +189,7 @@ export const DatabaseTree = memo(
             )}
           </Tree>
         )}
-      </ScrollArea>
+      </div>
     );
   },
 );
