@@ -109,6 +109,10 @@ const MainDataView = () => {
       }),
     [isLoadingRootNodes, loadError, rootTreeNodes],
   );
+  const hasCatalogRootNodes = useMemo(
+    () => rootTreeNodes.some((node) => node.kind !== "saved-root"),
+    [rootTreeNodes],
+  );
   const {
     applyDownloadedUpdate,
     hasUpdatePriority,
@@ -253,7 +257,7 @@ const MainDataView = () => {
             <DatabaseTree
               connectionId={connectionProfile?.id}
               rootNodes={rootTreeNodes}
-              isLoading={isLoadingRootNodes && rootTreeNodes.length === 0}
+              isLoading={isLoadingRootNodes && !hasCatalogRootNodes}
               loadError={loadError}
               onExpandNode={expandNode}
               onSelectEntity={handleSelectEntity}
