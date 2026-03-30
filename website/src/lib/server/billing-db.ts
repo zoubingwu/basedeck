@@ -60,6 +60,30 @@ export interface LicenseInstanceRecord {
   raw_json: string;
 }
 
+export interface FounderKeyRecord {
+  id: string;
+  license_key: string;
+  status: string;
+  activation_limit: number;
+  granted_to: string | null;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+  revoked_at: string | null;
+}
+
+export interface FounderKeyActivationRecord {
+  id: string;
+  founder_key_id: string;
+  instance_id: string;
+  device_fingerprint: string;
+  device_name: string | null;
+  platform: string;
+  activated_at: string;
+  last_validated_at: string | null;
+  deactivated_at: string | null;
+}
+
 export interface ReleaseAssetRecord {
   name: string;
   downloadUrl: string;
@@ -501,6 +525,175 @@ export async function markLicenseInstanceDeactivated(
       WHERE lemon_instance_id = ?`,
     )
     .bind(deactivatedAt, rawJson, lemonInstanceId)
+    .run();
+}
+
+export async function getFounderKeyByLicenseKey(
+  db: D1Database,
+  licenseKey: string,
+): Promise<FounderKeyRecord | null> {
+  return (
+    (await db
+      .prepare(
+        `SELECT
+          id,
+          license_key,
+          status,
+          activation_limit,
+          granted_to,
+          notes,
+          created_at,
+          updated_at,
+          revoked_at
+        FROM founder_keys
+        WHERE license_key = ?`,
+      )
+      .bind(licenseKey)
+      .first<FounderKeyRecord>()) ?? null
+  );
+}
+
+export async function findLatestActiveFounderKeyActivationByFingerprint(
+  db: D1Database,
+  input: {
+    founderKeyId: string;
+    deviceFingerprint: string;
+    platform: string;
+  },
+): Promise<FounderKeyActivationRecord | null> {
+  return (
+    (await db
+      .prepare(
+        `SELECT
+          id,
+          founder_key_id,
+          instance_id,
+          device_fingerprint,
+          device_name,
+          platform,
+          activated_at,
+          last_validated_at,
+          deactivated_at
+        FROM founder_key_activations
+        WHERE founder_key_id = ?
+          AND device_fingerprint = ?
+          AND platform = ?
+          AND deactivated_at IS NULL
+        ORDER BY COALESCE(last_validated_at, activated_at) DESC
+        LIMIT 1`,
+      )
+      .bind(
+        input.founderKeyId,
+        input.deviceFingerprint,
+        input.platform,
+      )
+      .first<FounderKeyActivationRecord>()) ?? null
+  );
+}
+
+export async function countActiveFounderKeyActivations(
+  db: D1Database,
+  founderKeyId: string,
+): Promise<number> {
+  const row =
+    (await db
+      .prepare(
+        `SELECT COUNT(*) AS count
+        FROM founder_key_activations
+        WHERE founder_key_id = ?
+          AND deactivated_at IS NULL`,
+      )
+      .bind(founderKeyId)
+      .first<{ count: number | string }>()) ?? null;
+
+  return Number(row?.count ?? 0);
+}
+
+export async function insertFounderKeyActivation(
+  db: D1Database,
+  activation: FounderKeyActivationRecord,
+): Promise<void> {
+  await db
+    .prepare(
+      `INSERT INTO founder_key_activations (
+        id,
+        founder_key_id,
+        instance_id,
+        device_fingerprint,
+        device_name,
+        platform,
+        activated_at,
+        last_validated_at,
+        deactivated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .bind(
+      activation.id,
+      activation.founder_key_id,
+      activation.instance_id,
+      activation.device_fingerprint,
+      activation.device_name,
+      activation.platform,
+      activation.activated_at,
+      activation.last_validated_at,
+      activation.deactivated_at,
+    )
+    .run();
+}
+
+export async function getActiveFounderKeyActivationByInstanceId(
+  db: D1Database,
+  instanceId: string,
+): Promise<FounderKeyActivationRecord | null> {
+  return (
+    (await db
+      .prepare(
+        `SELECT
+          id,
+          founder_key_id,
+          instance_id,
+          device_fingerprint,
+          device_name,
+          platform,
+          activated_at,
+          last_validated_at,
+          deactivated_at
+        FROM founder_key_activations
+        WHERE instance_id = ?
+          AND deactivated_at IS NULL`,
+      )
+      .bind(instanceId)
+      .first<FounderKeyActivationRecord>()) ?? null
+  );
+}
+
+export async function touchFounderKeyActivationValidation(
+  db: D1Database,
+  instanceId: string,
+  lastValidatedAt: string,
+): Promise<void> {
+  await db
+    .prepare(
+      `UPDATE founder_key_activations
+      SET last_validated_at = ?
+      WHERE instance_id = ?`,
+    )
+    .bind(lastValidatedAt, instanceId)
+    .run();
+}
+
+export async function markFounderKeyActivationDeactivated(
+  db: D1Database,
+  instanceId: string,
+  deactivatedAt: string,
+): Promise<void> {
+  await db
+    .prepare(
+      `UPDATE founder_key_activations
+      SET deactivated_at = ?
+      WHERE instance_id = ?`,
+    )
+    .bind(deactivatedAt, instanceId)
     .run();
 }
 

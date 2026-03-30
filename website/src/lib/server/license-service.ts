@@ -1,18 +1,27 @@
 import type { APIContext } from "astro";
 
 import {
+  countActiveFounderKeyActivations,
+  findLatestActiveFounderKeyActivationByFingerprint,
+  getActiveFounderKeyActivationByInstanceId,
+  getFounderKeyByLicenseKey,
+  getLatestRelease,
   findLatestActiveLicenseInstanceByFingerprint,
   getLicenseByKey,
   getOrderRecord,
   getWebhookEvent,
   insertWebhookEvent,
+  insertFounderKeyActivation,
+  markFounderKeyActivationDeactivated,
   markLicenseInstanceDeactivated,
   markLicensesRefundedByOrder,
   markWebhookEventProcessed,
+  touchFounderKeyActivationValidation,
   touchLicenseInstanceValidation,
   upsertLicenseInstance,
   upsertLicenseRecord,
   upsertOrderRecord,
+  type FounderKeyRecord,
   type LicenseRecord,
   type LicenseInstanceRecord,
   type StoredRelease,
@@ -84,6 +93,7 @@ function assertMatchingProduct(
 
 function summarizeLicense(license: LicenseRecord) {
   return {
+    source: "lemon" as const,
     lemonLicenseId: license.lemon_license_id,
     lemonOrderId: license.lemon_order_id,
     customerEmail: license.customer_email,
@@ -92,6 +102,7 @@ function summarizeLicense(license: LicenseRecord) {
     status: license.local_status,
     updatesUntil: license.updates_until,
     purchasedAt: license.purchased_at,
+    isLifetime: false,
   };
 }
 
@@ -101,6 +112,29 @@ function isReleaseAllowed(release: StoredRelease | null, updatesUntil: string): 
   }
 
   return new Date(release.publishedAt).getTime() <= new Date(updatesUntil).getTime();
+}
+
+function summarizeFounderKey(founderKey: FounderKeyRecord) {
+  return {
+    source: "founder" as const,
+    status: founderKey.status,
+    activationLimit: founderKey.activation_limit,
+    updatesUntil: null,
+    isLifetime: true,
+  };
+}
+
+async function getFounderKey(
+  context: APIContext,
+  licenseKey: string,
+): Promise<FounderKeyRecord | null> {
+  return getFounderKeyByLicenseKey(getBillingDb(context), licenseKey);
+}
+
+function assertFounderKeyActive(founderKey: FounderKeyRecord): void {
+  if (founderKey.status !== "active") {
+    throw new HttpError(403, "license_blocked", "License is revoked.");
+  }
 }
 
 async function ensureLocalLicenseFromRemote(
@@ -317,6 +351,178 @@ async function resolveCurrentVersionEligibility(
   };
 }
 
+async function activateFounderKey(
+  context: APIContext,
+  founderKey: FounderKeyRecord,
+  input: {
+    deviceFingerprint: string;
+    deviceName: string | null;
+    platform: string;
+  },
+): Promise<unknown> {
+  assertFounderKeyActive(founderKey);
+  const db = getBillingDb(context);
+  const now = new Date().toISOString();
+  const reusableActivation =
+    await findLatestActiveFounderKeyActivationByFingerprint(db, {
+      founderKeyId: founderKey.id,
+      deviceFingerprint: input.deviceFingerprint,
+      platform: input.platform,
+    });
+
+  if (reusableActivation) {
+    await touchFounderKeyActivationValidation(
+      db,
+      reusableActivation.instance_id,
+      now,
+    );
+
+    return {
+      activated: true,
+      canRun: true,
+      currentVersionAllowed: true,
+      instance: {
+        id: reusableActivation.instance_id,
+      },
+      license: summarizeFounderKey(founderKey),
+    };
+  }
+
+  const activeCount = await countActiveFounderKeyActivations(db, founderKey.id);
+  if (activeCount >= founderKey.activation_limit) {
+    throw new HttpError(
+      403,
+      "activation_failed",
+      "This key is already active on another device. Deactivate the previous device first.",
+    );
+  }
+
+  const instanceId = crypto.randomUUID();
+  await insertFounderKeyActivation(db, {
+    id: crypto.randomUUID(),
+    founder_key_id: founderKey.id,
+    instance_id: instanceId,
+    device_fingerprint: input.deviceFingerprint,
+    device_name: input.deviceName,
+    platform: input.platform,
+    activated_at: now,
+    last_validated_at: now,
+    deactivated_at: null,
+  });
+
+  return {
+    activated: true,
+    canRun: true,
+    currentVersionAllowed: true,
+    instance: {
+      id: instanceId,
+    },
+    license: summarizeFounderKey(founderKey),
+  };
+}
+
+async function validateFounderKey(
+  context: APIContext,
+  founderKey: FounderKeyRecord,
+  instanceId: string | null,
+): Promise<unknown> {
+  assertFounderKeyActive(founderKey);
+  const db = getBillingDb(context);
+
+  if (instanceId) {
+    const activation = await getActiveFounderKeyActivationByInstanceId(
+      db,
+      instanceId,
+    );
+    if (!activation || activation.founder_key_id !== founderKey.id) {
+      throw new HttpError(
+        403,
+        "license_invalid",
+        "Device activation is not valid for this key.",
+      );
+    }
+
+    await touchFounderKeyActivationValidation(
+      db,
+      instanceId,
+      new Date().toISOString(),
+    );
+  }
+
+  return {
+    valid: true,
+    canRun: true,
+    currentVersionAllowed: true,
+    currentReleaseDate: null,
+    license: summarizeFounderKey(founderKey),
+  };
+}
+
+async function deactivateFounderKey(
+  context: APIContext,
+  founderKey: FounderKeyRecord,
+  instanceId: string,
+): Promise<unknown> {
+  assertFounderKeyActive(founderKey);
+  const db = getBillingDb(context);
+  const activation = await getActiveFounderKeyActivationByInstanceId(
+    db,
+    instanceId,
+  );
+
+  if (!activation || activation.founder_key_id !== founderKey.id) {
+    throw new HttpError(
+      403,
+      "license_invalid",
+      "Device activation is not valid for this key.",
+    );
+  }
+
+  await markFounderKeyActivationDeactivated(
+    db,
+    instanceId,
+    new Date().toISOString(),
+  );
+
+  return {
+    deactivated: true,
+    license: summarizeFounderKey(founderKey),
+  };
+}
+
+async function checkFounderKeyForUpdates(
+  context: APIContext,
+  founderKey: FounderKeyRecord,
+  input: {
+    instanceId: string | null;
+    currentVersion: string;
+    platform: string;
+    arch: string;
+    channel: string;
+  },
+): Promise<unknown> {
+  await validateFounderKey(context, founderKey, input.instanceId);
+
+  const db = getBillingDb(context);
+  const latestOverall = await getLatestRelease(db, input.channel);
+  const latestManifest = latestOverall
+    ? resolveUpdateManifestAsset(latestOverall, {
+        channel: input.channel,
+        platform: input.platform,
+        arch: input.arch,
+      })
+    : null;
+
+  return {
+    currentVersionAllowed: true,
+    updatesUntil: null,
+    latestVersion: latestOverall?.version ?? null,
+    latestManifestUrl: latestManifest?.downloadUrl ?? null,
+    latestPublicVersion: latestOverall?.version ?? null,
+    license: summarizeFounderKey(founderKey),
+  };
+}
+
 async function persistRemoteInstance(
   context: APIContext,
   license: LicenseRecord,
@@ -529,6 +735,15 @@ export async function activateLicense(
     currentVersion: string | null;
   },
 ): Promise<unknown> {
+  const founderKey = await getFounderKey(context, input.licenseKey);
+  if (founderKey) {
+    return activateFounderKey(context, founderKey, {
+      deviceFingerprint: input.deviceFingerprint,
+      deviceName: input.deviceName,
+      platform: input.platform,
+    });
+  }
+
   const config = getBillingConfig(context);
   const license = await getCachedOrValidatedLicense(context, {
     licenseKey: input.licenseKey,
@@ -613,6 +828,11 @@ export async function validateLicense(
     currentVersion: string | null;
   },
 ): Promise<unknown> {
+  const founderKey = await getFounderKey(context, input.licenseKey);
+  if (founderKey) {
+    return validateFounderKey(context, founderKey, input.instanceId);
+  }
+
   const db = getBillingDb(context);
   const licenseLookup = await getValidatedLicense(context, {
     licenseKey: input.licenseKey,
@@ -658,6 +878,11 @@ export async function deactivateLicense(
     instanceId: string;
   },
 ): Promise<unknown> {
+  const founderKey = await getFounderKey(context, input.licenseKey);
+  if (founderKey) {
+    return deactivateFounderKey(context, founderKey, input.instanceId);
+  }
+
   const db = getBillingDb(context);
   const config = getBillingConfig(context);
   const license = await getCachedOrValidatedLicense(context, {
@@ -724,6 +949,11 @@ export async function checkForUpdates(
     channel: string;
   },
 ): Promise<unknown> {
+  const founderKey = await getFounderKey(context, input.licenseKey);
+  if (founderKey) {
+    return checkFounderKeyForUpdates(context, founderKey, input);
+  }
+
   const db = getBillingDb(context);
   const license = await getCachedOrValidatedLicense(context, {
     licenseKey: input.licenseKey,
@@ -762,5 +992,6 @@ export async function checkForUpdates(
     latestVersion: latestAllowed?.version ?? null,
     latestManifestUrl: latestAllowedManifest?.downloadUrl ?? null,
     latestPublicVersion: latestOverall?.version ?? null,
+    license: summarizeLicense(license),
   };
 }
