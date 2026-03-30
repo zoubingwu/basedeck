@@ -78,6 +78,7 @@ let mockReusableInstance: MockLicenseInstanceRecord | null;
 let mockFounderKey: MockFounderKeyRecord | null;
 let mockFounderReusableActivation: MockFounderKeyActivationRecord | null;
 let founderActivations: MockFounderKeyActivationRecord[];
+let mockFounderInsertSucceeds: boolean;
 let mockValidateResult: MockLicenseApiResult;
 let mockActivateResult: MockLicenseApiResult;
 let mockDeactivateResult: MockLicenseApiResult;
@@ -146,6 +147,17 @@ mock.module("./billing-db", () => ({
     activation: MockFounderKeyActivationRecord,
   ) => {
     founderActivations.push(activation);
+  },
+  insertFounderKeyActivationIfAvailable: async (
+    _db: unknown,
+    activation: MockFounderKeyActivationRecord,
+  ) => {
+    if (!mockFounderInsertSucceeds) {
+      return false;
+    }
+
+    founderActivations.push(activation);
+    return true;
   },
   insertWebhookEvent: async () => {},
   markFounderKeyActivationDeactivated: async (
@@ -370,6 +382,7 @@ describe("website license activation", () => {
     mockFounderKey = null;
     mockFounderReusableActivation = null;
     founderActivations = [];
+    mockFounderInsertSucceeds = true;
     mockValidateResult = createApiResult();
     mockActivateResult = createApiResult({
       instance: {
@@ -523,6 +536,7 @@ describe("website license activation", () => {
         instance_id: "founder-instance-other",
       }),
     ];
+    mockFounderInsertSucceeds = false;
 
     await expect(
       activateLicense({} as never, {
@@ -551,6 +565,20 @@ describe("website license activation", () => {
       }),
     ).rejects.toMatchObject({
       code: "license_blocked",
+    });
+  });
+
+  it("rejects founder validation when no instance is provided", async () => {
+    mockFounderKey = createMockFounderKey();
+
+    await expect(
+      validateLicense({} as never, {
+        licenseKey: "founder-key",
+        instanceId: null,
+        currentVersion: "1.0.0",
+      }),
+    ).rejects.toMatchObject({
+      code: "license_invalid",
     });
   });
 
@@ -615,5 +643,39 @@ describe("website license activation", () => {
     expect((result as { latestVersion: string | null }).latestVersion).toBe(
       "1.2.0",
     );
+  });
+
+  it("rejects founder update checks when no instance is provided", async () => {
+    mockFounderKey = createMockFounderKey();
+
+    await expect(
+      checkForUpdates({} as never, {
+        licenseKey: "founder-key",
+        instanceId: null,
+        currentVersion: "1.0.0",
+        platform: "macos",
+        arch: "arm64",
+        channel: "stable",
+      }),
+    ).rejects.toMatchObject({
+      code: "license_invalid",
+    });
+  });
+
+  it("fails founder activation when an atomic insert cannot claim a slot", async () => {
+    mockFounderKey = createMockFounderKey();
+    mockFounderInsertSucceeds = false;
+
+    await expect(
+      activateLicense({} as never, {
+        licenseKey: "founder-key",
+        deviceFingerprint: "device-1",
+        deviceName: "work-mac",
+        platform: "macos",
+        currentVersion: "1.0.0",
+      }),
+    ).rejects.toMatchObject({
+      code: "activation_failed",
+    });
   });
 });

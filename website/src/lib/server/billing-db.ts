@@ -641,6 +641,61 @@ export async function insertFounderKeyActivation(
     .run();
 }
 
+export async function insertFounderKeyActivationIfAvailable(
+  db: D1Database,
+  activation: FounderKeyActivationRecord,
+): Promise<boolean> {
+  const result = await db
+    .prepare(
+      `INSERT INTO founder_key_activations (
+        id,
+        founder_key_id,
+        instance_id,
+        device_fingerprint,
+        device_name,
+        platform,
+        activated_at,
+        last_validated_at,
+        deactivated_at
+      )
+      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
+      FROM founder_keys
+      WHERE id = ?
+        AND status = 'active'
+        AND (
+          SELECT COUNT(*)
+          FROM founder_key_activations
+          WHERE founder_key_id = founder_keys.id
+            AND deactivated_at IS NULL
+        ) < founder_keys.activation_limit
+        AND NOT EXISTS (
+          SELECT 1
+          FROM founder_key_activations
+          WHERE founder_key_id = founder_keys.id
+            AND device_fingerprint = ?
+            AND platform = ?
+            AND deactivated_at IS NULL
+        )`,
+    )
+    .bind(
+      activation.id,
+      activation.founder_key_id,
+      activation.instance_id,
+      activation.device_fingerprint,
+      activation.device_name,
+      activation.platform,
+      activation.activated_at,
+      activation.last_validated_at,
+      activation.deactivated_at,
+      activation.founder_key_id,
+      activation.device_fingerprint,
+      activation.platform,
+    )
+    .run();
+
+  return Number(result.meta.changes ?? 0) > 0;
+}
+
 export async function getActiveFounderKeyActivationByInstanceId(
   db: D1Database,
   instanceId: string,

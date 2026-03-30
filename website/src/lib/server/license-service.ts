@@ -1,7 +1,6 @@
 import type { APIContext } from "astro";
 
 import {
-  countActiveFounderKeyActivations,
   findLatestActiveFounderKeyActivationByFingerprint,
   getActiveFounderKeyActivationByInstanceId,
   getFounderKeyByLicenseKey,
@@ -11,7 +10,7 @@ import {
   getOrderRecord,
   getWebhookEvent,
   insertWebhookEvent,
-  insertFounderKeyActivation,
+  insertFounderKeyActivationIfAvailable,
   markFounderKeyActivationDeactivated,
   markLicenseInstanceDeactivated,
   markLicensesRefundedByOrder,
@@ -388,17 +387,8 @@ async function activateFounderKey(
     };
   }
 
-  const activeCount = await countActiveFounderKeyActivations(db, founderKey.id);
-  if (activeCount >= founderKey.activation_limit) {
-    throw new HttpError(
-      403,
-      "activation_failed",
-      "This key is already active on another device. Deactivate the previous device first.",
-    );
-  }
-
   const instanceId = crypto.randomUUID();
-  await insertFounderKeyActivation(db, {
+  const inserted = await insertFounderKeyActivationIfAvailable(db, {
     id: crypto.randomUUID(),
     founder_key_id: founderKey.id,
     instance_id: instanceId,
@@ -409,6 +399,39 @@ async function activateFounderKey(
     last_validated_at: now,
     deactivated_at: null,
   });
+
+  if (!inserted) {
+    const concurrentReusableActivation =
+      await findLatestActiveFounderKeyActivationByFingerprint(db, {
+        founderKeyId: founderKey.id,
+        deviceFingerprint: input.deviceFingerprint,
+        platform: input.platform,
+      });
+
+    if (concurrentReusableActivation) {
+      await touchFounderKeyActivationValidation(
+        db,
+        concurrentReusableActivation.instance_id,
+        now,
+      );
+
+      return {
+        activated: true,
+        canRun: true,
+        currentVersionAllowed: true,
+        instance: {
+          id: concurrentReusableActivation.instance_id,
+        },
+        license: summarizeFounderKey(founderKey),
+      };
+    }
+
+    throw new HttpError(
+      403,
+      "activation_failed",
+      "This key is already active on another device. Deactivate the previous device first.",
+    );
+  }
 
   return {
     activated: true,
@@ -429,25 +452,31 @@ async function validateFounderKey(
   assertFounderKeyActive(founderKey);
   const db = getBillingDb(context);
 
-  if (instanceId) {
-    const activation = await getActiveFounderKeyActivationByInstanceId(
-      db,
-      instanceId,
-    );
-    if (!activation || activation.founder_key_id !== founderKey.id) {
-      throw new HttpError(
-        403,
-        "license_invalid",
-        "Device activation is not valid for this key.",
-      );
-    }
-
-    await touchFounderKeyActivationValidation(
-      db,
-      instanceId,
-      new Date().toISOString(),
+  if (!instanceId) {
+    throw new HttpError(
+      403,
+      "license_invalid",
+      "Activate this device before validating the founder key.",
     );
   }
+
+  const activation = await getActiveFounderKeyActivationByInstanceId(
+    db,
+    instanceId,
+  );
+  if (!activation || activation.founder_key_id !== founderKey.id) {
+    throw new HttpError(
+      403,
+      "license_invalid",
+      "Device activation is not valid for this key.",
+    );
+  }
+
+  await touchFounderKeyActivationValidation(
+    db,
+    instanceId,
+    new Date().toISOString(),
+  );
 
   return {
     valid: true,
