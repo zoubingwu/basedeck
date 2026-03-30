@@ -304,7 +304,24 @@ export function ConnectionFormDialog({
   const [isTesting, setIsTesting] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const testInFlightRef = useRef(false);
+  const testRequestIdRef = useRef(0);
   const proAccess = hasProAccess(licenseState);
+
+  const resetTestState = () => {
+    testRequestIdRef.current += 1;
+    testInFlightRef.current = false;
+    setIsTesting(false);
+  };
+
+  const handleDialogOpenChange = (open: boolean) => {
+    if (!open) {
+      setIsImportPopoverOpen(false);
+      resetTestState();
+      setIsSaving(false);
+    }
+
+    onOpenChange(open);
+  };
 
   useEffect(() => {
     if (!isOpen) {
@@ -320,7 +337,7 @@ export function ConnectionFormDialog({
     setConnectionString("");
     setBigQueryCredentialFileName("");
     setIsImportPopoverOpen(false);
-    setIsTesting(false);
+    resetTestState();
     setIsSaving(false);
   }, [connectorManifests, defaultValues, isOpen]);
 
@@ -486,12 +503,18 @@ export function ConnectionFormDialog({
       return;
     }
 
+    const requestId = testRequestIdRef.current + 1;
+    testRequestIdRef.current = requestId;
     testInFlightRef.current = true;
     setIsTesting(true);
     try {
       const success = await api.connection.testConnection({
         profile: formState,
       });
+      if (requestId !== testRequestIdRef.current) {
+        return;
+      }
+
       if (success) {
         toast.success("Connection Successful", {
           description: "Successfully connected to the connector.",
@@ -511,6 +534,10 @@ export function ConnectionFormDialog({
               : "An unknown error occurred.",
       });
     } finally {
+      if (requestId !== testRequestIdRef.current) {
+        return;
+      }
+
       testInFlightRef.current = false;
       setIsTesting(false);
     }
@@ -924,7 +951,7 @@ export function ConnectionFormDialog({
   const sshEnabled = readBooleanOption(formState.options, "sshEnabled", false);
 
   return (
-    <Dialog open={isOpen} onOpenChange={onOpenChange}>
+    <Dialog open={isOpen} onOpenChange={handleDialogOpenChange}>
       <DialogContent
         data-testid="connection-form-dialog"
         className="max-h-[90vh] overflow-hidden sm:max-w-[760px]"
