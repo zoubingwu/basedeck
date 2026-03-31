@@ -11,6 +11,10 @@ import DataTable from "@/components/DataTable";
 import { sqlToolCallStatusTextClasses } from "@/components/sql-tool-call-status";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { renderDataTableCellValue } from "@/lib/data-table-cell";
+import {
+  DEFAULT_DATA_TABLE_COLUMN_WIDTH,
+  getDataTableColumnSizing,
+} from "@/lib/data-table-column-width";
 import { formatSQLToolCallError } from "@/lib/sql-tool-call-error";
 import { cn } from "@/lib/utils";
 
@@ -44,10 +48,11 @@ function formatDisplaySQL(
 }
 
 function buildResultColumns(result?: SQLResult): ColumnDef<ResultRow>[] {
+  const rows = result?.rows ?? [];
   const columns = result?.columns?.length
     ? result.columns
-    : result?.rows?.length
-      ? Object.keys(result.rows[0] || {})
+    : rows.length
+      ? Object.keys(rows[0] || {})
       : [];
 
   return columns.map(
@@ -55,6 +60,10 @@ function buildResultColumns(result?: SQLResult): ColumnDef<ResultRow>[] {
       accessorKey: column,
       header: column,
       cell: (info) => renderDataTableCellValue(info.getValue()),
+      ...getDataTableColumnSizing({
+        header: column,
+        sampleValue: getSampleColumnValue(rows, column),
+      }),
     }),
   );
 }
@@ -100,9 +109,9 @@ export function SQLResultView({
     columns,
     getCoreRowModel: getCoreRowModel(),
     defaultColumn: {
-      minSize: 0,
-      size: Number.MAX_SAFE_INTEGER,
-      maxSize: Number.MAX_SAFE_INTEGER,
+      minSize: DEFAULT_DATA_TABLE_COLUMN_WIDTH,
+      size: DEFAULT_DATA_TABLE_COLUMN_WIDTH,
+      maxSize: DEFAULT_DATA_TABLE_COLUMN_WIDTH,
     },
   });
 
@@ -172,4 +181,16 @@ export function SQLResultView({
       </div>
     </div>
   );
+}
+
+function getSampleColumnValue(rows: ResultRow[], column: string): unknown {
+  for (const row of rows) {
+    const value = row[column];
+
+    if (value !== null && value !== undefined) {
+      return value;
+    }
+  }
+
+  return undefined;
 }

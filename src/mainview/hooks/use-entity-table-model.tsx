@@ -16,6 +16,10 @@ import {
   type DataTableCellMeta,
   renderDataTableCellValue,
 } from "@/lib/data-table-cell";
+import {
+  DEFAULT_DATA_TABLE_COLUMN_WIDTH,
+  getDataTableColumnSizing,
+} from "@/lib/data-table-column-width";
 
 type TableRowData = Record<string, any>;
 
@@ -47,6 +51,10 @@ export function useEntityTableModel({
         accessorKey: field.name,
         header: field.name,
         cell: renderCell,
+        ...getDataTableColumnSizing({
+          header: field.name,
+          schemaType: field.type,
+        }),
         meta: {
           displayName: field.name,
           icon: getColumnIcon(field.type),
@@ -97,9 +105,9 @@ export function useEntityTableModel({
     getCoreRowModel: getCoreRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
     defaultColumn: {
-      minSize: 0,
-      size: Number.MAX_SAFE_INTEGER,
-      maxSize: Number.MAX_SAFE_INTEGER,
+      minSize: DEFAULT_DATA_TABLE_COLUMN_WIDTH,
+      size: DEFAULT_DATA_TABLE_COLUMN_WIDTH,
+      maxSize: DEFAULT_DATA_TABLE_COLUMN_WIDTH,
     },
   });
 }

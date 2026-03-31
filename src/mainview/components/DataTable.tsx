@@ -1,10 +1,11 @@
 import {
   type Cell,
   flexRender,
+  type Header,
   type Table as ReactTable,
 } from "@tanstack/react-table";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Popover,
   PopoverContent,
@@ -24,6 +25,7 @@ import {
   getDataTableCellValueText,
   isDataTableCellExpandable,
 } from "@/lib/data-table-cell";
+import { DEFAULT_DATA_TABLE_COLUMN_WIDTH } from "@/lib/data-table-column-width";
 
 interface DataTableProps<TData> {
   table: ReactTable<TData>;
@@ -31,7 +33,10 @@ interface DataTableProps<TData> {
 
 function DataTable<TData>({ table }: DataTableProps<TData>) {
   const parentRef = useRef<HTMLDivElement>(null);
+  const tableRef = useRef<HTMLTableElement>(null);
   const { rows } = table.getRowModel();
+  const visibleColumns = table.getVisibleLeafColumns();
+  const leafHeaders = table.getLeafHeaders();
 
   const [openCellId, setOpenCellId] = useState<string | null>(null);
   const [thumbTop, setThumbTop] = useState(0);
@@ -83,12 +88,66 @@ function DataTable<TData>({ table }: DataTableProps<TData>) {
     syncThumb();
   }, [syncThumb]);
 
-  const virtualizer = useVirtualizer({
+  const rowVirtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => parentRef.current,
     estimateSize: () => 36,
     overscan: 2,
   });
+  const columnVirtualizer = useVirtualizer({
+    count: visibleColumns.length,
+    getScrollElement: () => parentRef.current,
+    estimateSize: (index) =>
+      visibleColumns[index]?.getSize() ?? DEFAULT_DATA_TABLE_COLUMN_WIDTH,
+    horizontal: true,
+    overscan: 3,
+  });
+  const virtualRows = rowVirtualizer.getVirtualItems();
+  const virtualColumns = columnVirtualizer.getVirtualItems();
+  const virtualPaddingLeft = virtualColumns[0]?.start ?? 0;
+  const virtualPaddingRight =
+    virtualColumns.length > 0
+      ? columnVirtualizer.getTotalSize() -
+        virtualColumns[virtualColumns.length - 1].end
+      : 0;
+  const virtualColumnSpan =
+    virtualColumns.length +
+    (virtualPaddingLeft > 0 ? 1 : 0) +
+    (virtualPaddingRight > 0 ? 1 : 0);
+  const columnLayoutSignature = useMemo(
+    () =>
+      visibleColumns
+        .map((column) => `${column.id}:${column.getSize()}`)
+        .join("|"),
+    [visibleColumns],
+  );
+
+  useEffect(() => {
+    const observer = new ResizeObserver(() => {
+      syncThumb();
+    });
+    const scrollElement = parentRef.current;
+    const tableElement = tableRef.current;
+
+    if (scrollElement) {
+      observer.observe(scrollElement);
+    }
+
+    if (tableElement) {
+      observer.observe(tableElement);
+    }
+
+    syncThumb();
+
+    return () => {
+      observer.disconnect();
+    };
+  }, [syncThumb]);
+
+  useEffect(() => {
+    columnVirtualizer.measure();
+    syncThumb();
+  }, [columnLayoutSignature, columnVirtualizer, syncThumb]);
 
   return (
     <div
@@ -106,55 +165,66 @@ function DataTable<TData>({ table }: DataTableProps<TData>) {
         onScroll={handleScroll}
         className="data-table-scroll h-full min-h-0 overflow-auto bg-background tabular-nums"
       >
-        <table data-testid="data-table-table" className="min-w-full text-sm">
+        <table
+          ref={tableRef}
+          data-testid="data-table-table"
+          className="min-w-full table-fixed text-sm"
+          style={{
+            width: columnVirtualizer.getTotalSize(),
+          }}
+        >
           <TableHeader
             data-testid="data-table-header"
             className="sticky top-0 z-10 bg-[color-mix(in_srgb,var(--background)_94%,var(--muted))]"
           >
-            {table.getHeaderGroups().map((headerGroup) => (
-              <TableRow key={headerGroup.id}>
-                {headerGroup.headers.map((header) => (
-                  <TableHead
-                    key={header.id}
-                    data-testid="data-table-column-header"
-                    data-column-id={header.id}
-                    style={{
-                      width:
-                        header.getSize() === Number.MAX_SAFE_INTEGER
-                          ? "auto"
-                          : header.getSize(),
-                    }}
-                    className="border-r border-border/40 px-4 py-2 text-[12px] font-medium tracking-[0.01em] text-muted-foreground last:border-r-0 select-text!"
-                  >
-                    {flexRender(
-                      header.column.columnDef.header,
-                      header.getContext(),
-                    )}
-                  </TableHead>
-                ))}
-              </TableRow>
-            ))}
+            <TableRow>
+              {virtualPaddingLeft > 0 ? (
+                <TableHead
+                  aria-hidden="true"
+                  style={getVirtualPaddingCellStyle(virtualPaddingLeft)}
+                  className="p-0"
+                />
+              ) : null}
+              {virtualColumns.map((virtualColumn) => {
+                const header = leafHeaders[virtualColumn.index];
+
+                if (!header) {
+                  return null;
+                }
+
+                return <DataTableHeaderCell key={header.id} header={header} />;
+              })}
+              {virtualPaddingRight > 0 ? (
+                <TableHead
+                  aria-hidden="true"
+                  style={getVirtualPaddingCellStyle(virtualPaddingRight)}
+                  className="p-0"
+                />
+              ) : null}
+            </TableRow>
           </TableHeader>
           <TableBody data-testid="data-table-virtual-list">
             {rows.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={table.getAllColumns().length} />
+                <TableCell colSpan={Math.max(visibleColumns.length, 1)} />
               </TableRow>
             ) : (
               <>
-                {virtualizer.getVirtualItems().length > 0 && (
+                {virtualRows.length > 0 && (
                   <tr>
                     <td
+                      colSpan={Math.max(virtualColumnSpan, 1)}
                       style={{
-                        height: virtualizer.getVirtualItems()[0].start,
+                        height: virtualRows[0].start,
                         padding: 0,
                         border: "none",
                       }}
                     />
                   </tr>
                 )}
-                {virtualizer.getVirtualItems().map((virtualRow) => {
+                {virtualRows.map((virtualRow) => {
                   const row = rows[virtualRow.index];
+                  const visibleCells = row.getVisibleCells();
                   return (
                     <TableRow
                       key={row.id}
@@ -164,28 +234,51 @@ function DataTable<TData>({ table }: DataTableProps<TData>) {
                       className={`${virtualRow.index % 2 === 0 ? "bg-background" : "bg-muted/[0.18]"} hover:bg-muted/60`}
                       style={{ height: virtualRow.size }}
                     >
-                      {row.getVisibleCells().map((cell) => (
-                        <DataTableValueCell
-                          key={cell.id}
-                          cell={cell}
-                          isOpen={openCellId === cell.id}
-                          onOpenChange={(nextOpen) =>
-                            setOpenCellId(nextOpen ? cell.id : null)
-                          }
+                      {virtualPaddingLeft > 0 ? (
+                        <TableCell
+                          aria-hidden="true"
+                          style={getVirtualPaddingCellStyle(virtualPaddingLeft)}
+                          className="p-0"
                         />
-                      ))}
+                      ) : null}
+                      {virtualColumns.map((virtualColumn) => {
+                        const cell = visibleCells[virtualColumn.index];
+
+                        if (!cell) {
+                          return null;
+                        }
+
+                        return (
+                          <DataTableValueCell
+                            key={cell.id}
+                            cell={cell}
+                            isOpen={openCellId === cell.id}
+                            onOpenChange={(nextOpen) =>
+                              setOpenCellId(nextOpen ? cell.id : null)
+                            }
+                          />
+                        );
+                      })}
+                      {virtualPaddingRight > 0 ? (
+                        <TableCell
+                          aria-hidden="true"
+                          style={getVirtualPaddingCellStyle(
+                            virtualPaddingRight,
+                          )}
+                          className="p-0"
+                        />
+                      ) : null}
                     </TableRow>
                   );
                 })}
-                {virtualizer.getVirtualItems().length > 0 && (
+                {virtualRows.length > 0 && (
                   <tr>
                     <td
+                      colSpan={Math.max(virtualColumnSpan, 1)}
                       style={{
                         height:
-                          virtualizer.getTotalSize() -
-                          virtualizer.getVirtualItems()[
-                            virtualizer.getVirtualItems().length - 1
-                          ].end,
+                          rowVirtualizer.getTotalSize() -
+                          virtualRows[virtualRows.length - 1].end,
                         padding: 0,
                         border: "none",
                       }}
@@ -234,6 +327,25 @@ function DataTable<TData>({ table }: DataTableProps<TData>) {
   );
 }
 
+type DataTableHeaderCellProps<TData> = {
+  header: Header<TData, unknown>;
+};
+
+function DataTableHeaderCell<TData>({
+  header,
+}: DataTableHeaderCellProps<TData>) {
+  return (
+    <TableHead
+      data-testid="data-table-column-header"
+      data-column-id={header.id}
+      style={getSizedColumnStyle(header.getSize())}
+      className="border-r border-border/40 px-4 py-2 text-[12px] font-medium tracking-[0.01em] text-muted-foreground last:border-r-0 select-text!"
+    >
+      {flexRender(header.column.columnDef.header, header.getContext())}
+    </TableHead>
+  );
+}
+
 type DataTableValueCellProps<TData> = {
   cell: Cell<TData, unknown>;
   isOpen: boolean;
@@ -264,8 +376,8 @@ function DataTableValueCell<TData>({
       data-cell-id={cell.id}
       data-column-id={cell.column.id}
       data-row-id={cell.row.id}
-      style={{ width: cell.column.getSize() }}
-      className="max-w-[250px] overflow-hidden px-4"
+      style={getSizedColumnStyle(cell.column.getSize())}
+      className="overflow-hidden px-4"
     >
       {isExpandable ? (
         <Popover open={isOpen} onOpenChange={onOpenChange}>
@@ -290,7 +402,7 @@ function DataTableValueCell<TData>({
             data-cell-id={cell.id}
             data-column-id={cell.column.id}
             data-row-id={cell.row.id}
-            className="w-fit min-w-[16rem] max-w-[min(80vw,56rem)] p-0"
+            className="w-fit min-w-[16rem] max-w-[40rem] p-0"
           >
             <div className="border-b border-border/60 px-4 py-3">
               <div className="flex items-center gap-3">
@@ -347,6 +459,30 @@ function getColumnLabel(header: unknown, columnId: string): string {
   }
 
   return columnId;
+}
+
+function getSizedColumnStyle(size: number): {
+  maxWidth: number;
+  minWidth: number;
+  width: number;
+} {
+  return {
+    width: size,
+    minWidth: size,
+    maxWidth: size,
+  };
+}
+
+function getVirtualPaddingCellStyle(width: number): {
+  maxWidth: number;
+  minWidth: number;
+  padding: number;
+  width: number;
+} {
+  return {
+    ...getSizedColumnStyle(width),
+    padding: 0,
+  };
 }
 
 export default DataTable;
