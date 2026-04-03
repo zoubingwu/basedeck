@@ -25,6 +25,8 @@ export interface BillingConfig {
   successUrl: string;
 }
 
+const NO_INDEX_HEADER_VALUE = "noindex, nofollow";
+
 export class HttpError extends Error {
   constructor(
     public readonly status: number,
@@ -127,6 +129,7 @@ export function getBillingDb(context: APIContext): D1Database {
 export function jsonResponse(body: unknown, init: ResponseInit = {}): Response {
   const headers = new Headers(init.headers);
   headers.set("content-type", "application/json; charset=utf-8");
+  headers.set("x-robots-tag", NO_INDEX_HEADER_VALUE);
 
   return new Response(JSON.stringify(body), {
     ...init,
@@ -135,11 +138,13 @@ export function jsonResponse(body: unknown, init: ResponseInit = {}): Response {
 }
 
 export function redirectResponse(location: string, status = 302): Response {
+  const headers = new Headers();
+  headers.set("location", location);
+  headers.set("x-robots-tag", NO_INDEX_HEADER_VALUE);
+
   return new Response(null, {
     status,
-    headers: {
-      location,
-    },
+    headers,
   });
 }
 

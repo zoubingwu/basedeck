@@ -23,6 +23,9 @@ const {
 const currentYear = new Date().getFullYear();
 const canonicalUrl = new URL(Astro.url.pathname, siteOrigin).toString();
 const socialImageUrl = toAbsoluteUrl(socialImagePath);
+if (robots.startsWith("noindex")) {
+  Astro.response.headers.set("x-robots-tag", robots);
+}
 const structuredDataEntries = (
   Array.isArray(structuredData)
     ? structuredData
@@ -40,6 +43,7 @@ const structuredDataEntries = (
     <title>{title}</title>
     <meta name="description" content={description} />
     <meta name="robots" content={robots} />
+    <meta name="googlebot" content={robots} />
     <link rel="canonical" href={canonicalUrl} />
     <meta property="og:site_name" content={siteName} />
     <meta property="og:type" content="website" />
