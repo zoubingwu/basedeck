@@ -109,6 +109,32 @@ describe("sql-analysis", () => {
     });
   });
 
+  it("classifies representative DDL statements as write_ddl", () => {
+    expect(
+      classifySingleSQL("CREATE TABLE users (id integer primary key)"),
+    ).toMatchObject({
+      classification: "write",
+      statementKind: "write_ddl",
+    });
+
+    expect(
+      classifySingleSQL("ALTER TABLE users ADD COLUMN email text"),
+    ).toMatchObject({
+      classification: "write",
+      statementKind: "write_ddl",
+    });
+
+    expect(classifySingleSQL("DROP TABLE users")).toMatchObject({
+      classification: "write",
+      statementKind: "write_ddl",
+    });
+
+    expect(classifySingleSQL("RENAME TABLE users TO app_users")).toMatchObject({
+      classification: "write",
+      statementKind: "write_ddl",
+    });
+  });
+
   it("rejects multi-statement SQL", () => {
     expect(() => analyzeSingleSQL("SELECT 1; SELECT 2")).toThrow(
       "only single-statement SQL is supported",
