@@ -92,9 +92,7 @@
 
 ## Repo Conventions
 
-- `docs/` is gitignored local working output
-- You may write specs or plans under `docs/`, but do not stage or commit files from `docs/` unless the user explicitly asks for that
-- Do not create git commits unless the user explicitly asks for a commit
+- `docs/` is for writing plans and specs, it is gitignored and SHOULD NOT be committed
 
 ## Quality Gates
 
