@@ -35,7 +35,6 @@ import type { AppRPCSchema } from "../shared/rpc-schema";
 import { events } from "./events";
 import { AgentHistoryService } from "./services/agent-history-service";
 import { AgentMCPService } from "./services/agent-mcp-service";
-import { classifySingleSQL } from "./services/agent-mcp-tooling";
 import { AgentService } from "./services/agent-service";
 import { AppSecretCryptoService } from "./services/app-secret-crypto-service";
 import { ConfigService } from "./services/config-service";
@@ -49,8 +48,10 @@ import { MetadataService } from "./services/metadata-service";
 import { PreparedUpdateStateService } from "./services/prepared-update-state-service";
 import { SavedQueryService } from "./services/saved-query-service";
 import { SchemaContextCacheService } from "./services/schema-context-cache-service";
+import { SchemaRefreshService } from "./services/schema-refresh-service";
 import { SessionService } from "./services/session-service";
 import { SQLPreflightService } from "./services/sql-preflight-service";
+import { applyExecutedSQLWriteEffects } from "./services/sql-write-effects";
 import { UpdaterService } from "./services/updater-service";
 import { normalizeImportedServiceAccountJson } from "./utils/bigquery-support";
 
@@ -79,11 +80,16 @@ export const schemaContextCacheService = new SchemaContextCacheService({
 });
 export const sessionService = new SessionService();
 export const sqlPreflightService = new SQLPreflightService(connectorService);
+export const schemaRefreshService = new SchemaRefreshService(
+  metadataService,
+  schemaContextCacheService,
+);
 export const agentMCPService = new AgentMCPService(
   events,
   connectorService,
   metadataService,
   schemaContextCacheService,
+  schemaRefreshService,
   sqlPreflightService,
 );
 export const agentHistoryService = new AgentHistoryService();
@@ -389,22 +395,14 @@ export function createBunRPC(windowController: WindowController) {
               },
             );
 
-            try {
-              const { classification } = classifySingleSQL(input.query);
-              if (classification === "write") {
-                await schemaContextCacheService.invalidateForExecutedSQL(
-                  connectionId,
-                  input.query,
-                );
-                metadataService.markDirty(connectionId, "write_invalidated");
-              }
-            } catch {
-              await schemaContextCacheService.invalidateForExecutedSQL(
-                connectionId,
-                input.query,
-              );
-              metadataService.markDirty(connectionId, "write_invalidated");
-            }
+            await applyExecutedSQLWriteEffects({
+              connectionId,
+              profileOverride: profile,
+              query: input.query,
+              metadataService,
+              schemaContextCacheService,
+              schemaRefreshService,
+            });
 
             return result;
           } catch (error) {

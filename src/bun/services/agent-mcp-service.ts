@@ -45,7 +45,9 @@ import type { ConnectorGatewayService } from "./connector-gateway-service";
 import { logger } from "./logger-service";
 import type { MetadataService } from "./metadata-service";
 import type { SchemaContextCacheService } from "./schema-context-cache-service";
+import type { SchemaRefreshService } from "./schema-refresh-service";
 import type { SQLPreflightService } from "./sql-preflight-service";
+import { applyExecutedSQLWriteEffects } from "./sql-write-effects";
 
 const MCP_PATH = "/mcp";
 const MCP_PROTOCOL_VERSION = "2025-06-18";
@@ -166,6 +168,7 @@ export class AgentMCPService {
     private readonly connectorService: ConnectorGatewayService,
     private readonly metadataService: MetadataService,
     private readonly schemaContextCacheService: SchemaContextCacheService,
+    private readonly schemaRefreshService: SchemaRefreshService,
     private readonly sqlPreflightService: SQLPreflightService,
   ) {}
 
@@ -720,7 +723,8 @@ export class AgentMCPService {
   ): Promise<{ classification: AgentSQLClassification; result: SQLResult }> {
     const profile = this.requireActiveConnection(context);
 
-    const { classification } = classifySingleSQL(query);
+    const analysis = classifySingleSQL(query);
+    const { classification } = analysis;
 
     if (classification === "write") {
       const decision = await this.waitForWriteApproval(
@@ -739,19 +743,18 @@ export class AgentMCPService {
       namespace,
     });
 
-    if (classification === "write") {
-      this.invalidateRunDiscoveryCache(context);
-      if (context.connectionId) {
-        await this.schemaContextCacheService.invalidateForExecutedSQL(
-          context.connectionId,
-          query,
-        );
-        this.metadataService.markDirty(
-          context.connectionId,
-          "write_invalidated",
-        );
-      }
-    }
+    await applyExecutedSQLWriteEffects({
+      connectionId: context.connectionId,
+      profileOverride: profile,
+      query,
+      metadataService: this.metadataService,
+      schemaContextCacheService: this.schemaContextCacheService,
+      schemaRefreshService: this.schemaRefreshService,
+      onWrite: () => {
+        this.invalidateRunDiscoveryCache(context);
+      },
+      analysis,
+    });
 
     return {
       classification,
