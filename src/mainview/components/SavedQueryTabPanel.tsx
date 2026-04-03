@@ -26,6 +26,7 @@ type SavedQueryTabPanelProps = {
   connectionKind?: ConnectorKind | null;
   savedQueryId: string;
   tabId: string;
+  onExecutedSQL?: (sql: string) => Promise<void> | void;
 };
 
 export function SavedQueryTabPanel({
@@ -33,6 +34,7 @@ export function SavedQueryTabPanel({
   connectionKind,
   savedQueryId,
   tabId,
+  onExecutedSQL,
 }: SavedQueryTabPanelProps) {
   const queryClient = useQueryClient();
   const [confirmWriteOpen, setConfirmWriteOpen] = useState(false);
@@ -71,6 +73,9 @@ export function SavedQueryTabPanel({
         result,
         status: "completed",
       });
+      void Promise.resolve()
+        .then(() => onExecutedSQL?.(data.sql))
+        .catch(() => null);
     } catch (runError) {
       setSavedQueryExecutionCompleted({
         savedQueryId,

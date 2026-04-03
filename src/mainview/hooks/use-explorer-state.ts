@@ -168,6 +168,7 @@ export function useExplorerState({
   const [loadingParents, setLoadingParents] = useImmer<Record<string, boolean>>(
     {},
   );
+  const [isRefreshingExplorer, setIsRefreshingExplorer] = useState(false);
   const [treeLoadError, setTreeLoadError] = useState<Error | null>(null);
   const loadedParentRef = useRef(new Set<string>());
   const treeGenerationRef = useRef(0);
@@ -209,10 +210,14 @@ export function useExplorerState({
   );
 
   const loadChildren = useMemoizedFn(
-    async (parentNodeId: string, generation = treeGenerationRef.current) => {
+    async (
+      parentNodeId: string,
+      generation = treeGenerationRef.current,
+      options: { force?: boolean } = {},
+    ) => {
       if (
         generation !== treeGenerationRef.current ||
-        loadedParentRef.current.has(parentNodeId)
+        (!options.force && loadedParentRef.current.has(parentNodeId))
       ) {
         return;
       }
@@ -253,6 +258,41 @@ export function useExplorerState({
       }
     },
   );
+
+  const refreshExplorer = useMemoizedFn(async () => {
+    if (!connectionId) {
+      return;
+    }
+
+    const parentsToReload = Array.from(loadedParentRef.current).filter(
+      (nodeId) => nodeId !== ROOT_PARENT_KEY,
+    );
+
+    treeGenerationRef.current += 1;
+    const generation = treeGenerationRef.current;
+
+    setIsRefreshingExplorer(true);
+    try {
+      const freshRootNodes = normalizeExplorerNodes(
+        await api.query.listExplorerNodes({ parentNodeId: null }),
+      );
+
+      setChildrenByParent({
+        [ROOT_PARENT_KEY]: freshRootNodes,
+      });
+      setLoadingParents({});
+      setTreeLoadError(null);
+
+      loadedParentRef.current.clear();
+      loadedParentRef.current.add(ROOT_PARENT_KEY);
+
+      for (const parentNodeId of parentsToReload) {
+        await loadChildren(parentNodeId, generation, { force: true });
+      }
+    } finally {
+      setIsRefreshingExplorer(false);
+    }
+  });
 
   useEffect(() => {
     treeGenerationRef.current += 1;
@@ -310,7 +350,9 @@ export function useExplorerState({
   return {
     expandNode,
     isLoadingRootNodes: isLoadingRootNodes || isLoadingSavedQueries,
+    isRefreshingExplorer,
     loadError: rootNodesError ?? savedQueriesError ?? treeLoadError,
+    refreshExplorer,
     rootTreeNodes,
   };
 }

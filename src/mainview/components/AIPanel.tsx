@@ -60,6 +60,7 @@ import {
   requiresNewSessionForProviderChange,
 } from "@/lib/agent-provider";
 import { queryKeys } from "@/lib/query-keys";
+import { shouldHandleCompletedSQLToolCall } from "@/lib/schema-auto-refresh";
 import { formatSQLToolCallError } from "@/lib/sql-tool-call-error";
 import { cn } from "@/lib/utils";
 import { useAppShellStore } from "@/stores/app-shell-store";
@@ -74,6 +75,7 @@ import {
 type AIPanelProps = {
   explorerMarkdown?: string;
   opened?: boolean;
+  onCompletedSQLToolCall?: (toolCall: AgentSQLToolCall) => Promise<void> | void;
   selectedEntity?: DataEntityRef | null;
 };
 
@@ -581,6 +583,7 @@ function RunningMessageSkeleton() {
 export const AIPanel = ({
   explorerMarkdown,
   opened,
+  onCompletedSQLToolCall,
   selectedEntity,
 }: AIPanelProps) => {
   const queryClient = useQueryClient();
@@ -604,6 +607,7 @@ export const AIPanel = ({
   const [approvalPreviewError, setApprovalPreviewError] = useState<
     string | null
   >(null);
+  const handledCompletedDDLToolCallIdsRef = useRef(new Set<string>());
   const isComposingRef = useRef(false);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const connectionId = useAppShellStore((state) => state.connectionProfile?.id);
@@ -889,6 +893,29 @@ export const AIPanel = ({
       setApprovalPreviewError(null);
     }
   }, [approvalReviewTarget, toolCallsById]);
+
+  useEffect(() => {
+    if (!onCompletedSQLToolCall) {
+      return;
+    }
+
+    for (const toolCall of Object.values(toolCallsById)) {
+      if (!currentRunId || toolCall.runId !== currentRunId) {
+        continue;
+      }
+
+      if (
+        shouldHandleCompletedSQLToolCall(
+          handledCompletedDDLToolCallIdsRef.current,
+          toolCall,
+        )
+      ) {
+        void Promise.resolve(onCompletedSQLToolCall(toolCall)).catch(
+          () => null,
+        );
+      }
+    }
+  }, [currentRunId, onCompletedSQLToolCall, toolCallsById]);
 
   const handleExecuteReviewedSQL = async () => {
     if (!approvalReviewTarget) {

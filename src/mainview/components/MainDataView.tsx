@@ -21,6 +21,10 @@ import { useEntityTableState } from "@/hooks/use-entity-table-state";
 import { useExplorerState } from "@/hooks/use-explorer-state";
 import { useUpdaterState } from "@/hooks/use-updater-state";
 import { buildExplorerMarkdownContext } from "@/lib/agent-ui-context";
+import {
+  refreshVisibleSchema,
+  shouldAutoRefreshSchema,
+} from "@/lib/schema-auto-refresh";
 import "allotment/dist/style.css";
 import {
   memo,
@@ -93,11 +97,17 @@ const MainDataView = () => {
   const setTitleBarBusy = useWorkspaceStore((state) => state.setTitleBarBusy);
   const setUpdateStatus = useWorkspaceStore((state) => state.setUpdateStatus);
 
-  const { expandNode, isLoadingRootNodes, loadError, rootTreeNodes } =
-    useExplorerState({
-      connectionId: connectionProfile?.id,
-      connectionKind: connectionProfile?.kind,
-    });
+  const {
+    expandNode,
+    isLoadingRootNodes,
+    isRefreshingExplorer,
+    loadError,
+    refreshExplorer,
+    rootTreeNodes,
+  } = useExplorerState({
+    connectionId: connectionProfile?.id,
+    connectionKind: connectionProfile?.kind,
+  });
   const explorerMarkdown = useMemo(
     () =>
       buildExplorerMarkdownContext({
@@ -173,6 +183,18 @@ const MainDataView = () => {
     void api.connection.disconnect();
   });
 
+  const handleExecutedSQL = useMemoizedFn(async (sql: string) => {
+    if (!shouldAutoRefreshSchema(sql)) {
+      return;
+    }
+
+    await refreshVisibleSchema({
+      refreshExplorer,
+      refetchCurrentPage,
+      hasActiveEntity: activeTab?.kind === "entity",
+    });
+  });
+
   const activeSQLToolCall =
     activeTab?.kind === "sql-snapshot"
       ? toolCallsById[activeTab.toolCallId] || null
@@ -211,6 +233,7 @@ const MainDataView = () => {
   useEffect(() => {
     setTitleBarBusy(
       isLoadingRootNodes ||
+        isRefreshingExplorer ||
         tableViewState === "loading" ||
         isRefreshingCurrentPage ||
         activeSavedQueryExecution?.status === "running",
@@ -222,6 +245,7 @@ const MainDataView = () => {
   }, [
     isLoadingRootNodes,
     isRefreshingCurrentPage,
+    isRefreshingExplorer,
     activeSavedQueryExecution?.status,
     setTitleBarBusy,
     tableViewState,
@@ -340,6 +364,7 @@ const MainDataView = () => {
                         connectionKind={connectionProfile?.kind}
                         savedQueryId={activeTab.savedQueryId}
                         tabId={activeTab.id}
+                        onExecutedSQL={handleExecutedSQL}
                       />
                     ) : (
                       <WorkspaceEmptyState />
@@ -357,6 +382,9 @@ const MainDataView = () => {
                 <AIPanel
                   explorerMarkdown={explorerMarkdown}
                   opened={showAIPanel}
+                  onCompletedSQLToolCall={(toolCall) => {
+                    void handleExecutedSQL(toolCall.sql);
+                  }}
                   selectedEntity={lastSelectedEntity}
                 />
               </ReactSplitView.Pane>
