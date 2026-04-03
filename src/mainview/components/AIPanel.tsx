@@ -10,6 +10,7 @@ import {
 import { analyzeSingleSQL } from "@shared/sql-analysis";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  CheckIcon,
   EraserIcon,
   ExternalLinkIcon,
   LoaderCircleIcon,
@@ -186,10 +187,60 @@ function resultSummary(toolCall: AgentSQLToolCall): string {
   return result.message || "Completed";
 }
 
+async function resolveSQLApprovalDecision({
+  toolCall,
+  decision,
+  reason,
+  appendChatMessage,
+  onResolved,
+  setResolvingApprovalId,
+}: {
+  toolCall: AgentSQLToolCall;
+  decision: "approved" | "rejected";
+  reason: string;
+  appendChatMessage: (message: {
+    id: string;
+    kind: "error";
+    content: string;
+    runId?: string;
+    createdAt?: number;
+  }) => void;
+  onResolved?: () => void;
+  setResolvingApprovalId: (approvalId: string | null) => void;
+}) {
+  if (!toolCall.approvalId) {
+    return;
+  }
+
+  setResolvingApprovalId(toolCall.approvalId);
+
+  try {
+    await api.agent.resolveSqlApproval({
+      runId: toolCall.runId,
+      approvalId: toolCall.approvalId,
+      decision,
+      reason,
+    });
+    onResolved?.();
+  } catch (error) {
+    appendChatMessage({
+      id: `approval-error:${Date.now()}`,
+      kind: "error",
+      content:
+        error instanceof Error
+          ? error.message
+          : String(error ?? "failed to resolve approval"),
+    });
+  } finally {
+    setResolvingApprovalId(null);
+  }
+}
+
 function SQLToolCallCard({
   toolCall,
   resolvingApprovalId,
   reviewingApprovalId,
+  onApprove,
   onReview,
   onReject,
   onOpenSnapshot,
@@ -197,6 +248,7 @@ function SQLToolCallCard({
   toolCall: AgentSQLToolCall;
   resolvingApprovalId: string | null;
   reviewingApprovalId: string | null;
+  onApprove: (toolCall: AgentSQLToolCall) => void;
   onReview: (toolCall: AgentSQLToolCall) => void;
   onReject: (toolCall: AgentSQLToolCall) => void;
   onOpenSnapshot: (toolCallId: string) => void;
@@ -257,7 +309,7 @@ function SQLToolCallCard({
         >
           <Button
             size="sm"
-            variant="default"
+            variant="outline"
             disabled={isResolving || isReviewing}
             onClick={() => onReview(toolCall)}
             className="h-7 px-2.5 text-xs"
@@ -270,6 +322,18 @@ function SQLToolCallCard({
               <ShieldCheckIcon className="size-3.5" />
             )}
             Review impact
+          </Button>
+          <Button
+            size="sm"
+            variant="default"
+            disabled={isResolving || isReviewing}
+            onClick={() => onApprove(toolCall)}
+            className="h-7 px-2.5 text-xs"
+            data-testid="ai-panel-sql-tool-call-approve-button"
+            data-tool-call-id={toolCall.id}
+          >
+            <CheckIcon className="size-3.5" />
+            Approve
           </Button>
           <Button
             size="sm"
@@ -664,6 +728,22 @@ export const AIPanel = ({
               toolCall={toolCall}
               resolvingApprovalId={resolvingApprovalId}
               reviewingApprovalId={reviewingApprovalId}
+              onApprove={(entry) => {
+                void resolveSQLApprovalDecision({
+                  toolCall: entry,
+                  decision: "approved",
+                  reason: "approved by user",
+                  appendChatMessage,
+                  onResolved: () => {
+                    if (approvalReviewTarget?.approvalId === entry.approvalId) {
+                      setApprovalReviewTarget(null);
+                      setApprovalPreview(null);
+                      setApprovalPreviewError(null);
+                    }
+                  },
+                  setResolvingApprovalId,
+                });
+              }}
               onReview={(entry) => {
                 void (async () => {
                   if (!entry.approvalId) {
@@ -706,37 +786,20 @@ export const AIPanel = ({
                 })();
               }}
               onReject={(entry) => {
-                void (async () => {
-                  if (!entry.approvalId) {
-                    return;
-                  }
-
-                  setResolvingApprovalId(entry.approvalId);
-                  try {
-                    await api.agent.resolveSqlApproval({
-                      runId: entry.runId,
-                      approvalId: entry.approvalId,
-                      decision: "rejected",
-                      reason: "rejected by user",
-                    });
+                void resolveSQLApprovalDecision({
+                  toolCall: entry,
+                  decision: "rejected",
+                  reason: "rejected by user",
+                  appendChatMessage,
+                  onResolved: () => {
                     if (approvalReviewTarget?.approvalId === entry.approvalId) {
                       setApprovalReviewTarget(null);
                       setApprovalPreview(null);
                       setApprovalPreviewError(null);
                     }
-                  } catch (error) {
-                    appendChatMessage({
-                      id: `approval-error:${Date.now()}`,
-                      kind: "error",
-                      content:
-                        error instanceof Error
-                          ? error.message
-                          : String(error ?? "failed to resolve approval"),
-                    });
-                  } finally {
-                    setResolvingApprovalId(null);
-                  }
-                })();
+                  },
+                  setResolvingApprovalId,
+                });
               }}
               onOpenSnapshot={handleOpenSQLSnapshot}
             />
@@ -828,31 +891,18 @@ export const AIPanel = ({
   }, [approvalReviewTarget, toolCallsById]);
 
   const handleExecuteReviewedSQL = async () => {
-    if (!approvalReviewTarget?.approvalId) {
+    if (!approvalReviewTarget) {
       return;
     }
 
-    setResolvingApprovalId(approvalReviewTarget.approvalId);
-    try {
-      await api.agent.resolveSqlApproval({
-        runId: approvalReviewTarget.runId,
-        approvalId: approvalReviewTarget.approvalId,
-        decision: "approved",
-        reason: "approved by user after impact review",
-      });
-      closeApprovalReview();
-    } catch (error) {
-      appendChatMessage({
-        id: `approval-error:${Date.now()}`,
-        kind: "error",
-        content:
-          error instanceof Error
-            ? error.message
-            : String(error ?? "failed to resolve approval"),
-      });
-    } finally {
-      setResolvingApprovalId(null);
-    }
+    await resolveSQLApprovalDecision({
+      toolCall: approvalReviewTarget,
+      decision: "approved",
+      reason: "approved by user after impact review",
+      appendChatMessage,
+      onResolved: closeApprovalReview,
+      setResolvingApprovalId,
+    });
   };
 
   const handleAgentProviderChange = async (nextProvider: AgentProvider) => {
