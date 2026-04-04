@@ -67,11 +67,13 @@ const BIGQUERY_MANIFEST: ConnectorManifest = {
       label: "Project ID",
       type: "text",
       required: true,
+      placeholder: "analytics-prod",
     },
     {
       key: "defaultDataset",
       label: "Default Dataset",
       type: "text",
+      placeholder: "warehouse",
       description: "Optional. Used as the default query dataset.",
     },
     {

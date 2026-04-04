@@ -80,12 +80,14 @@ const D1_MANIFEST: ConnectorManifest = {
       type: "password",
       required: true,
       secret: true,
+      placeholder: "Paste a Cloudflare API token",
       description: "Cloudflare API token with D1 permissions.",
     },
     {
       key: "accountId",
       label: "Account ID (Optional)",
       type: "text",
+      placeholder: "Optional account ID",
       description:
         "Pin to one account. If empty, BaseDeck discovers all accessible accounts.",
     },
@@ -93,6 +95,7 @@ const D1_MANIFEST: ConnectorManifest = {
       key: "databaseId",
       label: "Database ID (Optional)",
       type: "text",
+      placeholder: "Optional database UUID",
       description:
         "Pin to one D1 database UUID. If empty, BaseDeck discovers all databases.",
     },

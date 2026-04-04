@@ -57,8 +57,9 @@ const falseyTLSValues = new Set([
   "none",
 ]);
 
-const KEYCHAIN_SECRET_HINT = "Stored in Keychain.";
 const BIGQUERY_JSON_KEY_GUIDE_URL = `${DEFAULT_WEBSITE_URL}/guides/bigquery-json-key`;
+const D1_API_TOKEN_GUIDE_URL = `${DEFAULT_WEBSITE_URL}/guides/cloudflare-d1-api-token`;
+const EXISTING_BIGQUERY_KEY_LABEL = "Current JSON key stored in Keychain";
 const COMPACT_FIELD_KEYS = new Set([
   "host",
   "port",
@@ -221,6 +222,69 @@ function shouldRenderField(
 
 function isSecretField(field: ConnectorFormField): boolean {
   return field.type === "password" || field.secret === true;
+}
+
+function mergeFieldDescription(
+  description: string | undefined,
+  detail: string,
+): string {
+  return description ? `${description} ${detail}` : detail;
+}
+
+function getSecretFieldUiState(
+  field: ConnectorFormField,
+  input: {
+    value: string;
+    isEditing: boolean;
+    willDeleteOnSave: boolean;
+  },
+): {
+  helperText: string;
+  placeholder: string | undefined;
+} {
+  if (input.willDeleteOnSave) {
+    return {
+      helperText: mergeFieldDescription(
+        field.description,
+        "Save to remove the stored value from Keychain.",
+      ),
+      placeholder: "Will delete on save",
+    };
+  }
+
+  const hasDraftValue = input.value.trim().length > 0;
+
+  if (hasDraftValue) {
+    return {
+      helperText: mergeFieldDescription(
+        field.description,
+        input.isEditing
+          ? "New value will replace the stored value in Keychain when you save."
+          : "Will be saved in Keychain when you save.",
+      ),
+      placeholder: field.placeholder,
+    };
+  }
+
+  if (input.isEditing) {
+    return {
+      helperText: mergeFieldDescription(
+        field.description,
+        "Current value is stored in Keychain and is not shown. Leave blank to keep it, enter a new value to replace it, or clear and save to remove it.",
+      ),
+      placeholder: "Leave blank to keep stored value",
+    };
+  }
+
+  return {
+    helperText: mergeFieldDescription(
+      field.description,
+      field.required
+        ? "Saved in Keychain when you save."
+        : "If provided, saved in Keychain when you save.",
+    ),
+    placeholder: field.placeholder,
+  };
 }
 
 function isSSHField(field: ConnectorFormField): boolean {
@@ -480,23 +544,26 @@ export function ConnectionFormDialog({
     }
   };
 
-  const handleOpenBigQueryGuide = async () => {
+  const handleOpenGuide = async (label: string, url: string) => {
     try {
-      const opened = await api.window.openExternalUrl({
-        url: BIGQUERY_JSON_KEY_GUIDE_URL,
-      });
+      const opened = await api.window.openExternalUrl({ url });
       if (!opened) {
-        toast.error("Could not open BigQuery setup guide", {
-          description: BIGQUERY_JSON_KEY_GUIDE_URL,
+        toast.error(`Could not open ${label}`, {
+          description: url,
         });
       }
     } catch (error: unknown) {
-      toast.error("Could not open BigQuery setup guide", {
-        description:
-          error instanceof Error ? error.message : BIGQUERY_JSON_KEY_GUIDE_URL,
+      toast.error(`Could not open ${label}`, {
+        description: error instanceof Error ? error.message : url,
       });
     }
   };
+
+  const handleOpenBigQueryGuide = async () =>
+    handleOpenGuide("BigQuery setup guide", BIGQUERY_JSON_KEY_GUIDE_URL);
+
+  const handleOpenD1Guide = async () =>
+    handleOpenGuide("Cloudflare D1 setup guide", D1_API_TOKEN_GUIDE_URL);
 
   const handleTestConnection = async () => {
     if (testInFlightRef.current) {
@@ -625,8 +692,17 @@ export function ConnectionFormDialog({
     expandSingleField = false,
   ) => {
     const sensitive = isSecretField(field);
-    const helperText = sensitive ? KEYCHAIN_SECRET_HINT : field.description;
+    const fieldValue = readStringOption(formState.options, field.key);
     const willDeleteOnSave = formState.options[field.key] === null;
+    const secretFieldUiState = sensitive
+      ? getSecretFieldUiState(field, {
+          value: fieldValue,
+          isEditing: Boolean(isEditing),
+          willDeleteOnSave,
+        })
+      : null;
+    const helperText = secretFieldUiState?.helperText ?? field.description;
+    const showD1GuideLink = field.key === "apiToken" && formState.kind === "d1";
 
     if (!shouldRenderField(formState, field)) {
       return null;
@@ -645,7 +721,7 @@ export function ConnectionFormDialog({
         ? "No file chosen"
         : bigQueryCredentialFileName ||
           (isEditing && !hasImportedValue
-            ? KEYCHAIN_SECRET_HINT
+            ? EXISTING_BIGQUERY_KEY_LABEL
             : "No file chosen");
       const selectedFileLabelClassName =
         bigQueryCredentialFileName || (isEditing && !uiState.willDeleteOnSave)
@@ -817,10 +893,10 @@ export function ConnectionFormDialog({
               id={field.key}
               data-testid="connection-form-field-textarea"
               data-field-key={field.key}
-              value={readStringOption(formState.options, field.key)}
+              value={fieldValue}
               onChange={(event) => updateOption(field.key, event.target.value)}
               className="min-h-28 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-              placeholder={field.placeholder}
+              placeholder={secretFieldUiState?.placeholder ?? field.placeholder}
             />
             {helperText && (
               <p className="text-xs text-muted-foreground">{helperText}</p>
@@ -865,14 +941,16 @@ export function ConnectionFormDialog({
                 id={field.key}
                 data-testid="connection-form-field-input"
                 data-field-key={field.key}
-                value={readStringOption(formState.options, field.key)}
+                value={fieldValue}
                 readOnly={isSQLiteFileField}
                 onChange={(event) =>
                   updateOption(field.key, event.target.value)
                 }
                 className="flex-1"
                 autoComplete="off"
-                placeholder={field.placeholder}
+                placeholder={
+                  secretFieldUiState?.placeholder ?? field.placeholder
+                }
               />
               {handlePickFile ? (
                 <Button
@@ -908,10 +986,10 @@ export function ConnectionFormDialog({
             data-testid="connection-form-field-input"
             data-field-key={field.key}
             type={field.type === "password" ? "password" : "text"}
-            value={readStringOption(formState.options, field.key)}
+            value={fieldValue}
             onChange={(event) => updateOption(field.key, event.target.value)}
             autoComplete="off"
-            placeholder={field.placeholder}
+            placeholder={secretFieldUiState?.placeholder ?? field.placeholder}
           />
           {helperText && (
             <p className="text-xs text-muted-foreground">{helperText}</p>
@@ -928,6 +1006,17 @@ export function ConnectionFormDialog({
               {willDeleteOnSave ? "Will delete on save" : "Clear saved value"}
             </Button>
           )}
+          {showD1GuideLink ? (
+            <Button
+              type="button"
+              variant="link"
+              className="h-auto px-0 py-0 text-xs"
+              onClick={handleOpenD1Guide}
+              data-testid="connection-form-d1-guide-link"
+            >
+              How to get a Cloudflare API token for D1
+            </Button>
+          ) : null}
         </div>
       </div>
     );

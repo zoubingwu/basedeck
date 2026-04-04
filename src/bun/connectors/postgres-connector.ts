@@ -77,17 +77,20 @@ const POSTGRES_MANIFEST: ConnectorManifest = {
       label: "User",
       type: "text",
       required: true,
+      placeholder: "app_user",
     },
     {
       key: "password",
       label: "Password",
       type: "password",
+      placeholder: "Enter database password",
     },
     {
       key: "dbName",
       label: "Database",
       type: "text",
       required: true,
+      placeholder: "analytics",
     },
     {
       key: "useTLS",

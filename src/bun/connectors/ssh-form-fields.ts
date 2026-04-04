@@ -29,6 +29,7 @@ export const SSH_TUNNEL_FORM_FIELDS: ConnectorFormField[] = [
     key: "sshPassword",
     label: "Password",
     type: "password",
+    placeholder: "Enter SSH password",
   },
   {
     key: "sshUseKey",
@@ -48,5 +49,6 @@ export const SSH_TUNNEL_FORM_FIELDS: ConnectorFormField[] = [
     key: "sshPassphrase",
     label: "Passphrase",
     type: "password",
+    placeholder: "Optional",
   },
 ];
