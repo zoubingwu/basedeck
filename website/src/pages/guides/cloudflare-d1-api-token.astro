@@ -1,0 +1,248 @@
+---
+import MarketingLayout from "../../layouts/MarketingLayout.astro";
+import { downloadUrl } from "../../lib/marketing-content";
+import {
+  createBreadcrumbList,
+  createHowToSchema,
+} from "../../lib/seo";
+
+const description =
+  "Create a Cloudflare API token for D1, choose the right D1 permissions, and paste it into the BaseDeck connection form.";
+const d1EditPermission = "%5B%7B%22key%22%3A%22d1%22%2C%22type%22%3A%22edit%22%7D%5D";
+const userTokenTemplateUrl = `https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=${d1EditPermission}&accountId=%2A&zoneId=all&name=BaseDeck%20Cloudflare%20D1`;
+const accountTokenTemplateUrl = `https://dash.cloudflare.com/?to=/:account/api-tokens&permissionGroupKeys=${d1EditPermission}&name=BaseDeck%20Cloudflare%20D1`;
+const genericCreateTokenDocsUrl =
+  "https://developers.cloudflare.com/fundamentals/api/get-started/create-token/";
+const templateUrlDocsUrl =
+  "https://developers.cloudflare.com/fundamentals/api/how-to/account-owned-token-template/";
+---
+
+<MarketingLayout
+  title="How to create a Cloudflare D1 API token for BaseDeck"
+  description={description}
+  activePage="guides"
+  structuredData={[
+    createBreadcrumbList([
+      { name: "Home", path: "/" },
+      { name: "Guides", path: "/guides" },
+      { name: "Cloudflare D1 API Token", path: "/guides/cloudflare-d1-api-token" },
+    ]),
+    createHowToSchema({
+      name: "Create a Cloudflare D1 API token for BaseDeck",
+      description,
+      path: "/guides/cloudflare-d1-api-token",
+      steps: [
+        {
+          name: "Open Cloudflare API tokens",
+          text: "In the Cloudflare dashboard, open My Profile > API Tokens for a user token, or Manage Account > Account API Tokens for an account-owned token.",
+        },
+        {
+          name: "Create a custom token for D1",
+          text: "Create a custom token, scope it to the target account, and grant D1 read access. Add D1 write or edit access as well if you want BaseDeck write queries to work.",
+        },
+        {
+          name: "Copy optional account and database IDs",
+          text: "Leave Account ID and Database ID empty if you want BaseDeck to discover them automatically. Only copy them when you want to pin one account or one D1 database.",
+        },
+        {
+          name: "Paste the token into BaseDeck",
+          text: "In the BaseDeck Cloudflare D1 connection form, paste the API token, optionally add Account ID and Database ID, then save and test the connection.",
+        },
+      ],
+    }),
+  ]}
+>
+  <section class="section section-tight hero guide-hero" data-testid="d1-guide-hero">
+    <p class="eyebrow">Cloudflare D1 Setup</p>
+    <h1>How to create a Cloudflare D1 API token for BaseDeck.</h1>
+    <p class="hero-lead">
+      Create a Cloudflare API token with D1 access, optionally copy the
+      account and database IDs, then paste everything into BaseDeck.
+    </p>
+    <div class="hero-actions" data-testid="d1-guide-hero-actions">
+      <a href={downloadUrl} class="btn btn-primary" data-testid="d1-guide-download-button">
+        Download BaseDeck
+      </a>
+      <a
+        href={userTokenTemplateUrl}
+        class="btn btn-secondary"
+        target="_blank"
+        rel="noreferrer"
+        data-testid="d1-guide-user-token-button"
+      >
+        Create User Token
+      </a>
+      <a
+        href={accountTokenTemplateUrl}
+        class="btn btn-secondary"
+        target="_blank"
+        rel="noreferrer"
+        data-testid="d1-guide-account-token-button"
+      >
+        Create Account Token
+      </a>
+    </div>
+  </section>
+
+  <section class="section" data-testid="d1-guide-steps">
+    <div class="section-header">
+      <p class="kicker">4-step flow</p>
+      <h2>Create the token once, then keep it in Keychain inside BaseDeck.</h2>
+      <p>
+        The API token is required. The <code>accountId</code> and
+        <code>databaseId</code> fields are optional and only needed when you
+        want BaseDeck to pin one account or one specific D1 database.
+      </p>
+    </div>
+
+    <div class="guide-grid">
+      <article class="guide-step" data-testid="d1-guide-step-card">
+        <span class="guide-step-number">1</span>
+        <h3>Choose user token or account token</h3>
+        <p>
+          In the Cloudflare dashboard, open <strong>My Profile -&gt; API Tokens</strong>
+          for a user token, or <strong>Manage Account -&gt; Account API Tokens</strong>
+          for an account-owned token. Account-owned tokens are usually the
+          better fit for long-lived shared setups.
+        </p>
+      </article>
+
+      <article class="guide-step" data-testid="d1-guide-step-card">
+        <span class="guide-step-number">2</span>
+        <h3>Create a custom D1 token</h3>
+        <p>
+          The direct links on this page open Cloudflare's token builder with a
+          D1 edit token prefilled for BaseDeck. If you create the token
+          manually, scope it to the target account and grant
+          <code>D1 Read</code> for browsing or <code>D1 Edit</code> for full
+          BaseDeck support including approved write SQL.
+        </p>
+      </article>
+
+      <article class="guide-step" data-testid="d1-guide-step-card">
+        <span class="guide-step-number">3</span>
+        <h3>Copy IDs only when you need to pin them</h3>
+        <p>
+          If you leave <code>accountId</code> and <code>databaseId</code>
+          empty, BaseDeck will discover the accessible accounts and D1
+          databases automatically. Fill them only when you want one fixed
+          account or one fixed D1 database.
+        </p>
+      </article>
+
+      <article class="guide-step" data-testid="d1-guide-step-card">
+        <span class="guide-step-number">4</span>
+        <h3>Paste it into BaseDeck</h3>
+        <p>
+          In the Cloudflare D1 connection form, paste the API token, optionally
+          add the account and database IDs, then click
+          <strong> Test Connection</strong> before saving.
+        </p>
+      </article>
+    </div>
+  </section>
+
+  <section class="section" data-testid="d1-guide-scope">
+    <div class="guide-callout">
+      <p class="kicker">Direct Link Note</p>
+      <h2>Cloudflare still documents template URLs, but the generic create-token page is the fallback.</h2>
+      <p>
+        Cloudflare's official template URL docs still document
+        <code>permissionGroupKeys</code> query parameters for prefilled token
+        creation flows. If your dashboard opens without the D1 permission
+        preselected, use the generic token creation page and choose the D1
+        permission manually.
+      </p>
+      <p>
+        Cloudflare references:
+        <a
+          href={templateUrlDocsUrl}
+          target="_blank"
+          rel="noreferrer"
+        >
+          API token template URLs
+        </a>
+        {" "}and{" "}
+        <a
+          href={genericCreateTokenDocsUrl}
+          target="_blank"
+          rel="noreferrer"
+        >
+          Create API token
+        </a>
+      </p>
+    </div>
+  </section>
+
+  <section class="section" data-testid="d1-guide-permissions">
+    <div class="guide-note">
+      <p class="kicker">Permission note</p>
+      <h2>Read-only browsing and write SQL do not need the same D1 token scope.</h2>
+      <p>
+        Browsing schemas and running read queries only needs D1 read access.
+        Write SQL in BaseDeck still requires your approval in the app, and the
+        Cloudflare token must also include D1 write access.
+      </p>
+      <p>
+        Cloudflare references:
+        <a
+          href="https://developers.cloudflare.com/fundamentals/api/reference/permissions/"
+          target="_blank"
+          rel="noreferrer"
+        >
+          API token permissions
+        </a>
+        {" "}and{" "}
+        <a
+          href="https://developers.cloudflare.com/fundamentals/api/get-started/account-owned-tokens/"
+          target="_blank"
+          rel="noreferrer"
+        >
+          account-owned tokens
+        </a>
+      </p>
+    </div>
+  </section>
+
+  <section class="section" data-testid="d1-guide-ids">
+    <div class="guide-note">
+      <p class="kicker">Optional IDs</p>
+      <h2>Need the account ID? Cloudflare exposes it in Account Home and Workers &amp; Pages.</h2>
+      <p>
+        If you want to pin the connection to one account, copy the Account ID
+        from Cloudflare Account Home or from the Workers &amp; Pages overview.
+        The Database ID is available on the target D1 database page.
+      </p>
+      <p>
+        Cloudflare reference:
+        <a
+          href="https://developers.cloudflare.com/fundamentals/account/find-account-and-zone-ids/"
+          target="_blank"
+          rel="noreferrer"
+        >
+          Find account and zone IDs
+        </a>
+      </p>
+    </div>
+  </section>
+
+  <section class="section" data-testid="d1-guide-cta">
+    <div class="cta-panel">
+      <p class="kicker">Next step</p>
+      <h2>Paste the token into BaseDeck and verify the database list loads.</h2>
+      <p>
+        Once the token is ready, create the Cloudflare D1 connection in
+        BaseDeck and confirm that the explorer can list your databases or the
+        pinned database you selected.
+      </p>
+      <div class="hero-actions">
+        <a href={downloadUrl} class="btn btn-primary" data-testid="d1-guide-cta-download-button">
+          Download BaseDeck
+        </a>
+        <a href="/guides" class="btn btn-secondary" data-testid="d1-guide-cta-guides-button">
+          Browse all guides
+        </a>
+      </div>
+    </div>
+  </section>
+</MarketingLayout>

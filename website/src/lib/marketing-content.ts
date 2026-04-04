@@ -22,6 +22,14 @@ export const guides = [
     description:
       "Create a service account, grant BigQuery access, download a JSON key, and import it into BaseDeck.",
   },
+  {
+    href: "/guides/cloudflare-d1-api-token",
+    label: "D1",
+    kicker: "Cloudflare D1 Setup",
+    title: "Create a Cloudflare D1 API token for BaseDeck",
+    description:
+      "Create a Cloudflare API token with D1 access, copy optional account and database IDs, and paste it into BaseDeck.",
+  },
 ] as const;
 
 export const landingFeatures = [
