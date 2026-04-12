@@ -76,8 +76,8 @@ function SettingsModal({ children }: SettingsModalProps) {
 
   const handleActivateLicense = async () => {
     if (!licenseKey.trim()) {
-      toast.error("Missing Pro license details", {
-        description: "Enter your license key.",
+      toast.error("Missing supporter key", {
+        description: "Enter your supporter key.",
       });
       return;
     }
@@ -88,8 +88,8 @@ function SettingsModal({ children }: SettingsModalProps) {
         licenseKey: licenseKey.trim(),
       });
       setLicenseState(nextState);
-      toast.success("Pro activated", {
-        description: "This desktop install now has Pro access.",
+      toast.success("Supporter key activated", {
+        description: "Supporter status is now active on this device.",
       });
     } catch (error) {
       await refreshLocalLicenseState().catch(() => null);
@@ -109,7 +109,7 @@ function SettingsModal({ children }: SettingsModalProps) {
       setLicenseState(nextState);
       setLicenseKey("");
       toast.success("Device deactivated", {
-        description: "This Mac is back on Community limits.",
+        description: "This device is back on the free beta.",
       });
     } catch (error) {
       toast.error("Could not deactivate this device", {

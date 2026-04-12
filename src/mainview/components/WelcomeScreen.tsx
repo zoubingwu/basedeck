@@ -2,7 +2,6 @@ import { APP_DISPLAY_NAME } from "@shared/app-identity";
 import {
   type ConnectionProfile,
   type ConnectorManifest,
-  hasProAccess,
 } from "@shared/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { formatDistanceToNow } from "date-fns";
@@ -26,10 +25,6 @@ import SettingsModal from "./SettingModal";
 const WelcomeScreen = () => {
   const queryClient = useQueryClient();
   const enterMain = useAppShellStore((state) => state.enterMain);
-  const licenseState = useAppShellStore((state) => state.licenseState);
-  const openUpgradePrompt = useAppShellStore(
-    (state) => state.openUpgradePrompt,
-  );
   const resetRuntime = useWorkspaceStore((state) => state.resetRuntime);
   const { data: savedConnections = {}, isLoading: isLoadingConnections } =
     useSavedConnectionsQuery();
@@ -44,11 +39,8 @@ const WelcomeScreen = () => {
     name: string;
     profile: ConnectionProfile;
   } | null>(null);
-  const proAccess = hasProAccess(licenseState);
 
   const hasConnections = Object.keys(savedConnections).length > 0;
-  const communityConnectionLimitReached =
-    !proAccess && Object.keys(savedConnections).length >= 2;
 
   const manifestByKind = useMemo(() => {
     const map = new Map<string, ConnectorManifest>();
@@ -118,11 +110,6 @@ const WelcomeScreen = () => {
   };
 
   const handleAddNewConnection = () => {
-    if (communityConnectionLimitReached) {
-      openUpgradePrompt("connections");
-      return;
-    }
-
     setIsEditing(false);
     setEditingConnection(null);
     setIsFormOpen(true);

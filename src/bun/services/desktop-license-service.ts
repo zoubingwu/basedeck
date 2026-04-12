@@ -130,7 +130,7 @@ function assertSavedLicense(settings: LicenseSettings): {
   if (!licenseKey) {
     throw createAppError(
       APP_ERROR_CODES.LICENSE_NOT_ACTIVATED,
-      "Enter your license key to activate Pro.",
+      "Enter your supporter key to activate this device.",
     );
   }
 
@@ -296,7 +296,7 @@ export class DesktopLicenseService {
     if (!instanceId) {
       throw createAppError(
         APP_ERROR_CODES.LICENSE_DEVICE_NOT_ACTIVATED,
-        "This device does not have an active Pro activation to deactivate.",
+        "This device does not have an active supporter activation to deactivate.",
       );
     }
 

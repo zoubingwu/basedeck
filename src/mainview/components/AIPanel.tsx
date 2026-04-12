@@ -4,7 +4,6 @@ import {
   type AgentSQLApprovalPreview,
   type AgentSQLRiskLevel,
   type AgentSQLStatementKind,
-  hasProAccess,
   MCP_TOOL_NAMES,
 } from "@shared/contracts";
 import { analyzeSingleSQL } from "@shared/sql-analysis";
@@ -67,7 +66,6 @@ import { useAppShellStore } from "@/stores/app-shell-store";
 import {
   type AgentMCPToolCall,
   type AgentSQLToolCall,
-  makeSQLSnapshotTabId,
   useWorkspaceStore,
   type WorkspaceChatMessage,
 } from "@/stores/workspace-store";
@@ -614,13 +612,7 @@ export const AIPanel = ({
   const connectionKind = useAppShellStore(
     (state) => state.connectionProfile?.kind,
   );
-  const licenseState = useAppShellStore((state) => state.licenseState);
-  const openUpgradePrompt = useAppShellStore(
-    (state) => state.openUpgradePrompt,
-  );
-  const proAccess = hasProAccess(licenseState);
   const messages = useWorkspaceStore((state) => state.agentSession.messages);
-  const tabs = useWorkspaceStore((state) => state.tabs);
   const toolCallsById = useWorkspaceStore(
     (state) => state.agentSession.toolCallsById,
   );
@@ -677,13 +669,6 @@ export const AIPanel = ({
   }, [agentSettings]);
 
   const handleOpenSQLSnapshot = (toolCallId: string) => {
-    const tabId = makeSQLSnapshotTabId(toolCallId);
-    const alreadyOpen = tabs.some((tab) => tab.id === tabId);
-    if (!alreadyOpen && !proAccess && tabs.length >= 2) {
-      openUpgradePrompt("tabs");
-      return;
-    }
-
     openSQLSnapshotTab(toolCallId);
   };
 
@@ -815,10 +800,8 @@ export const AIPanel = ({
       handleOpenSQLSnapshot,
       mcpToolCallsById,
       messages,
-      proAccess,
       reviewingApprovalId,
       resolvingApprovalId,
-      tabs,
       toolCallsById,
       connectionKind,
       approvalReviewTarget?.approvalId,

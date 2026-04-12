@@ -29,6 +29,9 @@ describe("SettingsLicensePane", () => {
     );
 
     expect(html).toContain("Early Supporter");
+    expect(html).toContain("Supporter key");
+    expect(html).toContain("Activate Supporter Key");
     expect(html).not.toContain("Lost key?");
+    expect(html).not.toContain("Pro");
   });
 });

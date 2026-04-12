@@ -12,29 +12,18 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  type UpgradePromptKind,
-  useAppShellStore,
-} from "@/stores/app-shell-store";
+import { useAppShellStore } from "@/stores/app-shell-store";
 
 const PRICING_URL = `${DEFAULT_WEBSITE_URL}/pricing/`;
 
-function dialogCopy(kind: UpgradePromptKind | null): {
+function dialogCopy(): {
   title: string;
   description: string;
 } {
-  if (kind === "connections") {
-    return {
-      title: "Unlock More Connections",
-      description:
-        "Community includes up to 2 saved database connections. Upgrade to Pro to save more connections on this device.",
-    };
-  }
-
   return {
-    title: "Unlock More Tabs",
+    title: "Support BaseDeck",
     description:
-      "Community includes up to 2 open tabs at the same time. Upgrade to Pro to keep more tabs open while you work.",
+      "The free beta includes the full product. If BaseDeck is useful, you can buy a supporter key to back development and lock in the earliest price.",
   };
 }
 
@@ -46,7 +35,7 @@ function UpgradePromptDialog() {
   const closeUpgradePrompt = useAppShellStore(
     (state) => state.closeUpgradePrompt,
   );
-  const copy = dialogCopy(upgradePromptKind);
+  const copy = dialogCopy();
 
   const handleOpenPricing = async () => {
     setOpeningPricing(true);
@@ -96,7 +85,7 @@ function UpgradePromptDialog() {
             disabled={openingPricing}
             data-testid="upgrade-prompt-dialog-pricing-button"
           >
-            Upgrade to Pro
+            View pricing
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -1,5 +1,5 @@
 import { DEFAULT_WEBSITE_URL } from "@shared/app-identity";
-import { type DesktopLicenseState, hasProAccess } from "@shared/contracts";
+import { type DesktopLicenseState } from "@shared/contracts";
 import { Loader } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,8 +9,6 @@ type LicenseStatusCopy = {
   title: string;
   benefits: string;
   detail?: string;
-  updatesLabel?: string;
-  warning?: string;
 };
 
 export type SettingsLicensePaneProps = {
@@ -31,61 +29,73 @@ function formatLicenseDate(value: string): string {
   }).format(new Date(value));
 }
 
+function hasActiveSupporterAccess(licenseState: DesktopLicenseState): boolean {
+  return (
+    licenseState.devUnlockedPro ||
+    (licenseState.status === "active" && licenseState.licenseKey.trim() !== "")
+  );
+}
+
 function getLicenseStatusCopy(
   licenseState: DesktopLicenseState,
 ): LicenseStatusCopy {
-  const communityBenefits =
-    "Includes up to 2 saved connections and 2 open tabs.";
-  const proBenefits = "Includes unlimited saved connections and open tabs.";
+  const betaBenefits = "Full beta access and public updates.";
+  const supporterBenefits = "This device is activated and ready to use.";
 
-  if (licenseState.devUnlockedPro && licenseState.tier !== "pro") {
+  if (licenseState.devUnlockedPro) {
     return {
-      title: "Pro is unlocked for this dev session.",
-      benefits: proBenefits,
+      title: "Supporter mode is unlocked for this dev session.",
+      benefits: supporterBenefits,
       detail: "License checks are bypassed in this local dev session.",
     };
   }
 
-  if (hasProAccess(licenseState)) {
+  if (hasActiveSupporterAccess(licenseState)) {
     return {
-      title: "Pro is active on this device.",
-      benefits: proBenefits,
-      updatesLabel: "Pro updates included until",
+      title:
+        licenseState.licenseSource === "founder"
+          ? "Early supporter status is active on this device."
+          : "Supporter status is active on this device.",
+      benefits: betaBenefits,
+      detail:
+        licenseState.licenseSource === "founder"
+          ? "Thanks for backing BaseDeck early."
+          : "This device is activated with a supporter key.",
     };
   }
 
   switch (licenseState.status) {
     case "refunded":
       return {
-        title: "You're using Community tier.",
-        benefits: communityBenefits,
-        detail: "This license was refunded.",
+        title: "This supporter key was refunded.",
+        benefits: betaBenefits,
+        detail: "The app remains fully usable on the free beta.",
       };
     case "disabled":
       return {
-        title: "You're using Community tier.",
-        benefits: communityBenefits,
-        detail: "This license has been disabled.",
+        title: "This supporter key has been disabled.",
+        benefits: betaBenefits,
+        detail: "The app remains fully usable on the free beta.",
       };
     case "invalid":
       return {
-        title: "You're using Community tier.",
-        benefits: communityBenefits,
-        detail: "Enter a valid license key to activate Pro.",
+        title: "Enter a valid supporter key to activate this device.",
+        benefits: betaBenefits,
+        detail: "The free beta is still available without a key.",
       };
     case "active":
       return {
-        title: "You're using Community tier on this version.",
-        benefits: communityBenefits,
-        detail: "This license includes older Pro releases only.",
-        updatesLabel: "This license includes Pro updates through",
-        warning: "Renew Pro to unlock this version and newer releases.",
+        title: "Supporter status is pending on this device.",
+        benefits: betaBenefits,
+        detail:
+          "The key is present, but this device has not been activated yet.",
       };
     default:
       return {
-        title: "You're using Community tier.",
-        benefits: communityBenefits,
-        detail: "Activate Pro for unlimited saved connections and open tabs.",
+        title: "You are using the free beta.",
+        benefits: betaBenefits,
+        detail:
+          "Use the full app for free, or activate a supporter key if you want to back BaseDeck.",
       };
   }
 }
@@ -102,7 +112,13 @@ export function SettingsLicensePane({
 }: SettingsLicensePaneProps) {
   const licenseStatusCopy = getLicenseStatusCopy(licenseState);
   const isSavingLicense = licenseAction !== null;
-  const showFounderBadge = licenseState.licenseSource === "founder";
+  const showSupporterBadge = hasActiveSupporterAccess(licenseState);
+  const supporterBadgeLabel =
+    licenseState.licenseSource === "founder"
+      ? "Early Supporter"
+      : licenseState.devUnlockedPro
+        ? "Dev Supporter"
+        : "Supporter";
   const showLostKeyButton = licenseState.licenseSource !== "founder";
 
   return (
@@ -123,28 +139,17 @@ export function SettingsLicensePane({
                 {licenseStatusCopy.detail}
               </div>
             ) : null}
-            {licenseState.updatesUntil && licenseStatusCopy.updatesLabel ? (
-              <div className="mt-1 text-xs text-muted-foreground">
-                {licenseStatusCopy.updatesLabel}{" "}
-                {formatLicenseDate(licenseState.updatesUntil)}
-              </div>
-            ) : null}
             {licenseState.lastValidatedAt ? (
               <div className="mt-1 text-xs text-muted-foreground">
                 Last validated {formatLicenseDate(licenseState.lastValidatedAt)}
               </div>
             ) : null}
-            {licenseStatusCopy.warning ? (
-              <div className="mt-1 text-xs text-amber-600 dark:text-amber-400">
-                {licenseStatusCopy.warning}
-              </div>
-            ) : null}
-            {showFounderBadge ? (
+            {showSupporterBadge ? (
               <div
-                data-testid="settings-license-pane-founder-badge"
+                data-testid="settings-license-pane-supporter-badge"
                 className="mt-2 inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium"
               >
-                Early Supporter
+                {supporterBadgeLabel}
               </div>
             ) : null}
           </div>
@@ -155,7 +160,7 @@ export function SettingsLicensePane({
                 htmlFor="license-key"
                 className="text-xs uppercase tracking-wide text-muted-foreground"
               >
-                License key
+                Supporter key
               </Label>
               <Input
                 id="license-key"
@@ -182,7 +187,7 @@ export function SettingsLicensePane({
                     Activating...
                   </>
                 ) : (
-                  "Activate Pro"
+                  "Activate Supporter Key"
                 )}
               </Button>
               {licenseState.instanceId ? (
@@ -212,7 +217,7 @@ export function SettingsLicensePane({
             </div>
 
             <p className="text-xs text-muted-foreground pt-2">
-              Buy or renew Pro at{" "}
+              Buy a supporter key at{" "}
               <a
                 href={`${DEFAULT_WEBSITE_URL}/pricing`}
                 target="_blank"

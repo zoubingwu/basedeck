@@ -1,8 +1,4 @@
-import {
-  type DataEntityRef,
-  hasProAccess,
-  type SavedQuerySummary,
-} from "@shared/contracts";
+import { type DataEntityRef, type SavedQuerySummary } from "@shared/contracts";
 import { useMemoizedFn } from "ahooks";
 import { Allotment as ReactSplitView } from "allotment";
 import { api } from "@/bridge";
@@ -40,8 +36,6 @@ import {
   DEFAULT_PAGE_SIZE,
   MAX_AI_PANEL_WIDTH,
   MIN_AI_PANEL_WIDTH,
-  makeEntityTabId,
-  makeSavedQueryTabId,
   useActiveEntityTab,
   useActiveSavedQueryTab,
   useActiveWorkspaceTab,
@@ -57,11 +51,6 @@ const MainDataView = () => {
   const connectionProfile = useAppShellStore(
     (state) => state.connectionProfile,
   );
-  const licenseState = useAppShellStore((state) => state.licenseState);
-  const openUpgradePrompt = useAppShellStore(
-    (state) => state.openUpgradePrompt,
-  );
-  const proAccess = hasProAccess(licenseState);
   const activeTab = useActiveWorkspaceTab();
   const activeEntityTab = useActiveEntityTab();
   const activeSavedQueryTab = useActiveSavedQueryTab();
@@ -156,25 +145,11 @@ const MainDataView = () => {
 
   const handleSelectEntity = useMemoizedFn(
     (entity: DataEntityRef, nodeId: string) => {
-      const tabId = makeEntityTabId(entity);
-      const alreadyOpen = tabs.some((tab) => tab.id === tabId);
-      if (!alreadyOpen && !proAccess && tabs.length >= 2) {
-        openUpgradePrompt("tabs");
-        return;
-      }
-
       openEntityTab(entity, nodeId);
     },
   );
   const handleSelectSavedQuery = useMemoizedFn(
     (savedQuery: SavedQuerySummary, nodeId: string) => {
-      const tabId = makeSavedQueryTabId(savedQuery.id);
-      const alreadyOpen = tabs.some((tab) => tab.id === tabId);
-      if (!alreadyOpen && !proAccess && tabs.length >= 2) {
-        openUpgradePrompt("tabs");
-        return;
-      }
-
       openSavedQueryTab(savedQuery, nodeId);
     },
   );
