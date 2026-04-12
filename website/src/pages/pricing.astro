@@ -12,7 +12,7 @@ import {
 } from "../lib/seo";
 
 const description =
-  "BaseDeck pricing for the secure AI-native database GUI, with Community and Pro plans for local-first database work.";
+  "BaseDeck pricing for the secure AI-native database GUI, with a free beta and a $10 founding supporter option.";
 ---
 
 <MarketingLayout
@@ -29,16 +29,16 @@ const description =
       path: "/pricing",
       offers: [
         {
-          name: "Community",
+          name: "Free Beta",
           price: "0",
           priceCurrency: "USD",
-          category: "Free tier",
+          category: "Free beta",
         },
         {
-          name: "Pro License",
-          price: "39",
+          name: "Founding Supporter",
+          price: "10",
           priceCurrency: "USD",
-          category: "One-time purchase",
+          category: "One-time supporter purchase",
         },
       ],
     }),
@@ -46,11 +46,10 @@ const description =
 >
   <section class="section section-tight hero pricing-hero" data-testid="pricing-hero">
     <p class="eyebrow">Pricing</p>
-    <h1>Simple pricing for a secure AI-native database GUI.</h1>
+    <h1>Simple pricing while BaseDeck is still early.</h1>
     <p class="hero-lead">
-      Start with Community. Upgrade to Pro when you want unlimited saved
-      connections, unlimited open tabs, and one year of Pro updates for your
-      Codex and Claude Code database workflow.
+      Use the full beta for free, or become a founding supporter to back the
+      product early and lock in the lowest price.
     </p>
   </section>
 
@@ -58,7 +57,7 @@ const description =
     <div class="plan-grid">
       {pricingPlans.map((plan) => (
         <article
-          class:list={["plan-card", plan.name === "Pro License" && "featured"]}
+          class:list={["plan-card", plan.name === "Founding Supporter" && "featured"]}
           data-testid="pricing-plan-card"
           data-plan-name={plan.name}
         >
@@ -102,25 +101,26 @@ const description =
   <section class="section" data-testid="pricing-comparison">
     <div class="comparison">
       <div class="section-header">
-        <p class="kicker">What changes when you upgrade</p>
-        <h2>Keep the workflow. Remove the limits.</h2>
+        <p class="kicker">What changes when you support</p>
+        <h2>Same product. Different way to back it.</h2>
         <p class="comparison-intro">
-          Community is for trying the product honestly. Pro is for making it
-          your everyday database workspace.
+          The free beta and the founding supporter option use the same app.
+          Supporter status is about backing the product, not unlocking hidden
+          features.
         </p>
       </div>
 
       <div class="comparison-table" role="table" aria-label="BaseDeck pricing comparison">
         <div class="comparison-row" role="row">
           <div class="comparison-cell" role="columnheader">Capability</div>
-          <div class="comparison-cell" role="columnheader">Community</div>
-          <div class="comparison-cell" role="columnheader">Pro</div>
+          <div class="comparison-cell" role="columnheader">Free Beta</div>
+          <div class="comparison-cell" role="columnheader">Founding Supporter</div>
         </div>
         {pricingComparison.map((row) => (
           <div class="comparison-row" role="row">
             <div class="comparison-cell" role="cell">{row.label}</div>
-            <div class="comparison-cell" role="cell">{row.community}</div>
-            <div class="comparison-cell" role="cell">{row.pro}</div>
+            <div class="comparison-cell" role="cell">{row.freeBeta}</div>
+            <div class="comparison-cell" role="cell">{row.supporter}</div>
           </div>
         ))}
       </div>
@@ -130,7 +130,7 @@ const description =
   <section class="section" data-testid="pricing-cta">
     <div class="cta-panel">
       <p class="kicker">Get started</p>
-      <h2>Download now, then decide if Pro earns a place in your stack.</h2>
+      <h2>Download now, then decide if supporting BaseDeck feels worth it.</h2>
       <p>
         The best way to evaluate BaseDeck is to connect a real database, ask a
         real question, and see how much context switching disappears.
