@@ -33,7 +33,7 @@ const MIN_WINDOW_HEIGHT = 560;
 const APP_MENU_ACTIONS = {
   openSettings: "app-menu:open-settings",
   checkForUpdates: "app-menu:check-for-updates",
-  toggleDevProLimits: "app-menu:toggle-dev-pro-limits",
+  toggleDevLicenseCheckBypass: "app-menu:toggle-dev-license-check-bypass",
   openDevTools: "app-menu:open-devtools",
 } as const;
 
@@ -86,7 +86,7 @@ function parseAppMenuAction(payload: unknown): AppMenuAction | null {
   if (
     action === APP_MENU_ACTIONS.openSettings ||
     action === APP_MENU_ACTIONS.checkForUpdates ||
-    action === APP_MENU_ACTIONS.toggleDevProLimits ||
+    action === APP_MENU_ACTIONS.toggleDevLicenseCheckBypass ||
     action === APP_MENU_ACTIONS.openDevTools
   ) {
     return action;
@@ -212,10 +212,10 @@ function handleOpenDevToolsMenuAction(): void {
   mainWindow.webview.openDevTools();
 }
 
-async function handleToggleDevProLimitsMenuAction(): Promise<void> {
-  const enabled = devFlagsService.toggleProLimits();
+async function handleToggleDevLicenseCheckBypassMenuAction(): Promise<void> {
+  const enabled = devFlagsService.toggleLicenseCheckBypass();
   installApplicationMenu(showDevelopMenu);
-  logger.info(`dev pro limit override ${enabled ? "enabled" : "disabled"}`);
+  logger.info(`dev license check bypass ${enabled ? "enabled" : "disabled"}`);
   await events.emit(
     APP_EVENTS.appLicenseStateChanged,
     toEffectiveLicenseState(),
@@ -232,8 +232,8 @@ async function handleAppMenuAction(action: AppMenuAction): Promise<void> {
       await handleCheckForUpdatesMenuAction();
       return;
     }
-    case APP_MENU_ACTIONS.toggleDevProLimits: {
-      await handleToggleDevProLimitsMenuAction();
+    case APP_MENU_ACTIONS.toggleDevLicenseCheckBypass: {
+      await handleToggleDevLicenseCheckBypassMenuAction();
       return;
     }
     case APP_MENU_ACTIONS.openDevTools: {
@@ -293,10 +293,10 @@ function installApplicationMenu(showDevTools: boolean) {
       label: "Develop",
       submenu: [
         {
-          label: devFlagsService.isProLimitsUnlocked()
-            ? "Disable Pro Limit Override"
-            : "Enable Pro Limit Override",
-          action: APP_MENU_ACTIONS.toggleDevProLimits,
+          label: devFlagsService.isLicenseCheckBypassed()
+            ? "Disable License Check Bypass"
+            : "Enable License Check Bypass",
+          action: APP_MENU_ACTIONS.toggleDevLicenseCheckBypass,
         },
         { type: "separator" },
         {

@@ -31,7 +31,7 @@ function formatLicenseDate(value: string): string {
 
 function hasActiveSupporterAccess(licenseState: DesktopLicenseState): boolean {
   return (
-    licenseState.devUnlockedPro ||
+    licenseState.devBypassesLicenseChecks ||
     (licenseState.status === "active" && licenseState.licenseKey.trim() !== "")
   );
 }
@@ -42,9 +42,9 @@ function getLicenseStatusCopy(
   const betaBenefits = "Full beta access and public updates.";
   const supporterBenefits = "This device is activated and ready to use.";
 
-  if (licenseState.devUnlockedPro) {
+  if (licenseState.devBypassesLicenseChecks) {
     return {
-      title: "Supporter mode is unlocked for this dev session.",
+      title: "License checks are bypassed for this dev session.",
       benefits: supporterBenefits,
       detail: "License checks are bypassed in this local dev session.",
     };
@@ -116,7 +116,7 @@ export function SettingsLicensePane({
   const supporterBadgeLabel =
     licenseState.licenseSource === "founder"
       ? "Early Supporter"
-      : licenseState.devUnlockedPro
+      : licenseState.devBypassesLicenseChecks
         ? "Dev Supporter"
         : "Supporter";
   const showLostKeyButton = licenseState.licenseSource !== "founder";

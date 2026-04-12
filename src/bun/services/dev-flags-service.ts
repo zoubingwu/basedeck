@@ -1,12 +1,12 @@
 export class DevFlagsService {
-  private unlockProLimits = false;
+  private bypassLicenseChecks = false;
 
-  isProLimitsUnlocked(): boolean {
-    return this.unlockProLimits;
+  isLicenseCheckBypassed(): boolean {
+    return this.bypassLicenseChecks;
   }
 
-  toggleProLimits(): boolean {
-    this.unlockProLimits = !this.unlockProLimits;
-    return this.unlockProLimits;
+  toggleLicenseCheckBypass(): boolean {
+    this.bypassLicenseChecks = !this.bypassLicenseChecks;
+    return this.bypassLicenseChecks;
   }
 }

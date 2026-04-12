@@ -173,7 +173,7 @@ export interface DesktopLicenseState {
   currentVersionAllowed: boolean | null;
   licenseSource: LicenseSource | null;
   isLifetime: boolean;
-  devUnlockedPro: boolean;
+  devBypassesLicenseChecks: boolean;
 }
 
 export interface ConnectorFormFieldOption {
@@ -694,14 +694,14 @@ export function createEmptyDesktopLicenseState(): DesktopLicenseState {
     currentVersionAllowed: null,
     licenseSource: null,
     isLifetime: false,
-    devUnlockedPro: false,
+    devBypassesLicenseChecks: false,
   };
 }
 
-export function hasProAccess(
-  state: Pick<DesktopLicenseState, "tier" | "devUnlockedPro">,
+export function hasEntitledAccess(
+  state: Pick<DesktopLicenseState, "tier" | "devBypassesLicenseChecks">,
 ): boolean {
-  return state.tier === "pro" || state.devUnlockedPro;
+  return state.tier === "pro" || state.devBypassesLicenseChecks;
 }
 
 export function toDesktopLicenseState(
@@ -733,7 +733,7 @@ export function toDesktopLicenseState(
     currentVersionAllowed,
     licenseSource: settings.licenseSource ?? null,
     isLifetime: settings.isLifetime ?? false,
-    devUnlockedPro: false,
+    devBypassesLicenseChecks: false,
   };
 }
 

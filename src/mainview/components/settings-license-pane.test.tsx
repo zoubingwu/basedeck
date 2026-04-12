@@ -16,7 +16,7 @@ describe("SettingsLicensePane", () => {
           currentVersionAllowed: true,
           licenseSource: "founder",
           isLifetime: true,
-          devUnlockedPro: false,
+          devBypassesLicenseChecks: false,
         }}
         licenseKey="founder-key"
         licenseAction={null}

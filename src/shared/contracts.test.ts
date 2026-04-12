@@ -3,7 +3,7 @@ import {
   connectionProfileSchema,
   createEmptyDesktopLicenseState,
   getSQLFormatterLanguage,
-  hasProAccess,
+  hasEntitledAccess,
   isConnectorKind,
   toDesktopLicenseState,
 } from "./contracts";
@@ -52,15 +52,15 @@ describe("desktop license state helpers", () => {
       currentVersionAllowed: null,
       licenseSource: null,
       isLifetime: false,
-      devUnlockedPro: false,
+      devBypassesLicenseChecks: false,
     });
   });
 
-  it("treats the dev override as pro access", () => {
+  it("treats the dev override as entitled access", () => {
     expect(
-      hasProAccess({
+      hasEntitledAccess({
         tier: "community",
-        devUnlockedPro: true,
+        devBypassesLicenseChecks: true,
       }),
     ).toBe(true);
   });

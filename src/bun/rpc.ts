@@ -113,8 +113,9 @@ export function toEffectiveLicenseState(
 ): DesktopLicenseState {
   return {
     ...state,
-    devUnlockedPro:
-      state.devUnlockedPro || devFlagsService.isProLimitsUnlocked(),
+    devBypassesLicenseChecks:
+      state.devBypassesLicenseChecks ||
+      devFlagsService.isLicenseCheckBypassed(),
   };
 }
 
