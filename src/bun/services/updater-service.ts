@@ -7,7 +7,6 @@ import {
   type AppUpdateLocalInfo,
   type AppUpdateStatusPayload,
 } from "../../shared/contracts";
-import { DesktopLicenseService } from "./desktop-license-service";
 import { logger } from "./logger-service";
 import {
   type PreparedUpdateState,
@@ -69,11 +68,6 @@ type UpdaterClient = {
   getRuntimeLocalInfo: () => Promise<UpdaterRuntimeLocalInfo>;
 };
 
-type LicenseUpdateService = Pick<
-  DesktopLicenseService,
-  "getState" | "checkForUpdates"
->;
-
 type PreparedUpdateStore = {
   get: () => PreparedUpdateState | null;
   save: (input: { channel: string; version: string; hash: string }) => void;
@@ -118,11 +112,9 @@ const electrobunUpdater: UpdaterClient = {
 
 export class UpdaterService {
   private statusListenerAttached = false;
-  private updateBaseUrlOverride: string | null = null;
 
   constructor(
     private readonly events: UpdateEventEmitter,
-    private readonly desktopLicenseService: LicenseUpdateService,
     private readonly preparedUpdateStateService: PreparedUpdateStore,
     private readonly updater: UpdaterClient = electrobunUpdater,
   ) {}
@@ -167,70 +159,6 @@ export class UpdaterService {
     const localInfo = await this.getLocalInfo();
     this.clearPreparedStateIfCurrentVersionMatches(localInfo);
 
-    const licenseState = this.desktopLicenseService.getState();
-    if (localInfo.channel !== "dev" && licenseState.tier === "pro") {
-      try {
-        const result = await this.desktopLicenseService.checkForUpdates({
-          currentVersion: localInfo.version,
-          channel: localInfo.channel,
-        });
-        const latestPublicVersion = result.latestPublicVersion ?? null;
-        const updatesUntil = result.updatesUntil ?? null;
-        const entitlementLimited =
-          !result.updateAvailable &&
-          Boolean(latestPublicVersion) &&
-          normalizeVersion(latestPublicVersion) !==
-            normalizeVersion(localInfo.version);
-
-        if (!result.updateAvailable) {
-          this.updateBaseUrlOverride = null;
-          return {
-            ...EMPTY_UPDATE_INFO,
-            version: result.latestVersion ?? "",
-            latestPublicVersion,
-            updatesUntil,
-            entitlementLimited,
-          };
-        }
-
-        const manifestUrl = result.latestManifestUrl?.trim() ?? "";
-        if (!manifestUrl) {
-          this.updateBaseUrlOverride = null;
-          return {
-            ...EMPTY_UPDATE_INFO,
-            version: result.latestVersion ?? "",
-            error:
-              "Authorized update manifest is missing for this Pro release.",
-            latestPublicVersion,
-            updatesUntil,
-          };
-        }
-
-        const baseUrlOverride = toUpdaterBaseUrl(manifestUrl);
-        this.updateBaseUrlOverride = baseUrlOverride;
-        const updateInfo = await this.withBaseUrlOverride(
-          baseUrlOverride,
-          async () => normalizeUpdateInfo(await this.updater.checkForUpdate()),
-        );
-        const restoredUpdateInfo = await this.restorePreparedUpdateIfAvailable(
-          localInfo,
-          updateInfo,
-        );
-
-        return {
-          ...restoredUpdateInfo,
-          latestPublicVersion,
-          updatesUntil,
-          entitlementLimited,
-        };
-      } catch (error) {
-        if (this.desktopLicenseService.getState().tier === "pro") {
-          throw error;
-        }
-      }
-    }
-
-    this.updateBaseUrlOverride = null;
     if (localInfo.channel !== "dev" && !localInfo.baseUrl.trim()) {
       const errorMessage =
         "Updater baseUrl is empty. Configure release.baseUrl to enable updates.";
@@ -257,9 +185,7 @@ export class UpdaterService {
       return checkResult;
     }
 
-    await this.withBaseUrlOverride(this.updateBaseUrlOverride, async () => {
-      await this.updater.downloadUpdate();
-    });
+    await this.updater.downloadUpdate();
     const localInfo = await this.getLocalInfo();
     const downloadResult = normalizeUpdateInfo(this.updater.updateInfo());
 
@@ -353,40 +279,5 @@ export class UpdaterService {
   private async getPreparedTarPath(hash: string): Promise<string> {
     const appDataFolder = await this.updater.appDataFolder();
     return join(appDataFolder, "self-extraction", `${hash}.tar`);
-  }
-
-  private async withBaseUrlOverride<T>(
-    baseUrl: string | null,
-    action: () => Promise<T>,
-  ): Promise<T> {
-    if (!baseUrl) {
-      return await action();
-    }
-
-    const runtimeLocalInfo = await this.updater.getRuntimeLocalInfo();
-    const previousBaseUrl = runtimeLocalInfo.baseUrl;
-    runtimeLocalInfo.baseUrl = baseUrl;
-
-    try {
-      return await action();
-    } finally {
-      runtimeLocalInfo.baseUrl = previousBaseUrl;
-    }
-  }
-}
-
-function normalizeVersion(version: string | null | undefined): string {
-  return version?.trim().replace(/^v/i, "") || "";
-}
-
-function toUpdaterBaseUrl(manifestUrl: string): string {
-  try {
-    const parsed = new URL(manifestUrl);
-    parsed.search = "";
-    parsed.hash = "";
-    parsed.pathname = parsed.pathname.replace(/\/[^/]+$/, "");
-    return parsed.toString().replace(/\/+$/, "");
-  } catch {
-    throw new Error("Authorized update manifest URL is invalid.");
   }
 }

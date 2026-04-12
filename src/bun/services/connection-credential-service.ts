@@ -3,7 +3,6 @@ import { APP_ERROR_CODES, createAppError } from "../../shared/app-errors";
 import {
   type ConnectionProfile,
   type EncryptedPayload,
-  hasProAccess,
   type StoredConnectionProfile,
 } from "../../shared/contracts";
 import { AppSecretCryptoService } from "./app-secret-crypto-service";
@@ -15,10 +14,7 @@ import { SecretStoreError } from "./secret-store";
 type ConnectionCredentialServiceOptions = {
   cryptoService?: AppSecretCryptoService;
   platform?: NodeJS.Platform;
-  isProLimitsUnlocked?: () => boolean;
 };
-
-const COMMUNITY_CONNECTION_LIMIT = 2;
 
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.length > 0;
@@ -32,7 +28,6 @@ function isBlankSecretInput(value: unknown): boolean {
 
 export class ConnectionCredentialService {
   private readonly cryptoService: AppSecretCryptoService;
-  private readonly isProLimitsUnlocked: () => boolean;
   private readonly platform: NodeJS.Platform;
 
   constructor(
@@ -41,7 +36,6 @@ export class ConnectionCredentialService {
     options: ConnectionCredentialServiceOptions = {},
   ) {
     this.cryptoService = options.cryptoService || new AppSecretCryptoService();
-    this.isProLimitsUnlocked = options.isProLimitsUnlocked || (() => false);
     this.platform = options.platform || process.platform;
   }
 
@@ -152,24 +146,6 @@ export class ConnectionCredentialService {
 
   async saveConnection(profile: ConnectionProfile): Promise<string> {
     const targetId = profile.id?.trim() || this.ensureConnectionId();
-    const isEditing = Boolean(profile.id?.trim());
-    const licenseState = this.configService.getLicenseState();
-    const proAccess = hasProAccess({
-      tier: licenseState.tier,
-      devUnlockedPro: this.isProLimitsUnlocked(),
-    });
-
-    if (!isEditing && !proAccess) {
-      const savedCount = Object.keys(
-        this.configService.getAllConnections(),
-      ).length;
-      if (savedCount >= COMMUNITY_CONNECTION_LIMIT) {
-        throw createAppError(
-          APP_ERROR_CODES.COMMUNITY_CONNECTION_LIMIT_REACHED,
-          "Community includes up to 2 saved connections. Activate Pro for unlimited saved connections and open tabs.",
-        );
-      }
-    }
 
     const previousProfile = this.configService.getConnection(targetId);
     const incomingOptions = { ...(profile.options || {}) };

@@ -2,7 +2,6 @@ import { describe, expect, it, mock } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { DesktopLicenseState } from "../../shared/contracts";
 import type { PreparedUpdateState } from "./prepared-update-state-service";
 
 mock.module("electrobun/bun", () => ({
@@ -56,23 +55,6 @@ type FakePreparedUpdateStore = {
   save: (input: { channel: string; version: string; hash: string }) => void;
   clear: () => void;
 };
-
-function createLicenseState(
-  tier: DesktopLicenseState["tier"],
-): DesktopLicenseState {
-  return {
-    tier,
-    status: tier === "pro" ? "active" : "none",
-    licenseKey: "",
-    instanceId: "",
-    updatesUntil: null,
-    lastValidatedAt: null,
-    currentVersionAllowed: tier === "pro" ? true : null,
-    licenseSource: null,
-    isLifetime: false,
-    devUnlockedPro: false,
-  };
-}
 
 function createPreparedStore(
   state: PreparedUpdateState | null = null,
@@ -184,23 +166,12 @@ function createFakeUpdater(input: {
 }
 
 describe("updater service", () => {
-  it("uses the authorized manifest base URL for Pro update checks", async () => {
+  it("uses the public updater path for community installs", async () => {
     const tempDir = mkdtempSync(join(tmpdir(), "basedeck-updater-"));
     const preparedStore = createPreparedStore();
     const fakeUpdater = createFakeUpdater({ tempDir });
     const service = new UpdaterService(
       { emit: async () => {} },
-      {
-        getState: () => createLicenseState("pro"),
-        checkForUpdates: async () => ({
-          updateAvailable: true,
-          latestVersion: "1.2.0",
-          latestManifestUrl:
-            "https://authorized.example.com/releases/download/v1.2.0/stable-macos-arm64-update.json?token=1",
-          latestPublicVersion: "1.2.0",
-          updatesUntil: "2027-03-20T00:00:00.000Z",
-        }),
-      },
       preparedStore,
       fakeUpdater.updater,
     );
@@ -210,7 +181,7 @@ describe("updater service", () => {
     expect(result.updateAvailable).toBe(true);
     expect(result.version).toBe("1.2.0");
     expect(fakeUpdater.checkBaseUrls).toEqual([
-      "https://authorized.example.com/releases/download/v1.2.0",
+      "https://default.example.com/releases",
     ]);
     expect(fakeUpdater.runtimeLocalInfo.baseUrl).toBe(
       "https://default.example.com/releases",
@@ -219,23 +190,12 @@ describe("updater service", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("downloads Pro updates through the authorized updater URL and persists prepared state", async () => {
+  it("downloads public updates for every install and persists prepared state", async () => {
     const tempDir = mkdtempSync(join(tmpdir(), "basedeck-updater-"));
     const preparedStore = createPreparedStore();
     const fakeUpdater = createFakeUpdater({ tempDir });
     const service = new UpdaterService(
       { emit: async () => {} },
-      {
-        getState: () => createLicenseState("pro"),
-        checkForUpdates: async () => ({
-          updateAvailable: true,
-          latestVersion: "1.2.0",
-          latestManifestUrl:
-            "https://authorized.example.com/releases/download/v1.2.0/stable-macos-arm64-update.json",
-          latestPublicVersion: "1.2.0",
-          updatesUntil: "2027-03-20T00:00:00.000Z",
-        }),
-      },
       preparedStore,
       fakeUpdater.updater,
     );
@@ -244,7 +204,7 @@ describe("updater service", () => {
 
     expect(result.updateReady).toBe(true);
     expect(fakeUpdater.downloadBaseUrls).toEqual([
-      "https://authorized.example.com/releases/download/v1.2.0",
+      "https://default.example.com/releases",
     ]);
     expect(preparedStore.saved).toEqual([
       {
@@ -280,12 +240,6 @@ describe("updater service", () => {
     });
     const service = new UpdaterService(
       { emit: async () => {} },
-      {
-        getState: () => createLicenseState("community"),
-        checkForUpdates: async () => ({
-          updateAvailable: false,
-        }),
-      },
       preparedStore,
       fakeUpdater.updater,
     );

@@ -115,17 +115,6 @@ async function handleCheckForUpdatesMenuAction(): Promise<void> {
     }
 
     if (!checkResult.updateAvailable) {
-      if (checkResult.entitlementLimited && checkResult.latestPublicVersion) {
-        const updatesUntil = checkResult.updatesUntil || "your included window";
-        await Utils.showMessageBox({
-          type: "info",
-          title: "Updates Window Reached",
-          message: `Your included Pro updates currently stop at ${updatesUntil}.`,
-          detail: `A newer release (${checkResult.latestPublicVersion}) exists, but this install is already on the newest version allowed for your license.`,
-        });
-        return;
-      }
-
       await Utils.showMessageBox({
         type: "info",
         title: `${APP_TITLE} Is Up to Date`,

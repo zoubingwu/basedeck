@@ -8,7 +8,6 @@ const UPDATE_CHECK_INTERVAL_MS = 8 * 60 * 60 * 1000;
 const UPDATE_INSTALLING_MESSAGE = "Updating...";
 const UPDATE_READY_MESSAGE = "Click to restart and update";
 const UPDATE_CHECK_FAILED_MESSAGE = "Update check failed";
-const UPDATE_LIMITED_MESSAGE = "Update not included";
 const UPDATE_DOWNLOAD_FAILED_MESSAGE = "Download failed";
 const UPDATE_APPLY_FAILED_MESSAGE = "Install failed";
 const UPDATE_FAILED_MESSAGE = "Update failed";
@@ -99,7 +98,7 @@ export function useUpdaterState({
         setCanRetryUpdate(false);
         retryTimerRef.current = window.setTimeout(() => {
           retryTimerRef.current = null;
-          void runAutoUpdateCheck(true);
+          void runAutoUpdateCheck();
         }, retryDelayMs);
         return;
       }
@@ -108,7 +107,7 @@ export function useUpdaterState({
     },
   );
 
-  const runAutoUpdateCheck = useMemoizedFn(async (silent = false) => {
+  const runAutoUpdateCheck = useMemoizedFn(async () => {
     if (updateFlowRunningRef.current || updateStatus === "ready") {
       return;
     }
@@ -138,15 +137,7 @@ export function useUpdaterState({
       resetRetryState();
 
       if (!checkResult.updateAvailable) {
-        if (
-          !silent &&
-          checkResult.entitlementLimited &&
-          checkResult.latestPublicVersion
-        ) {
-          setIdleMessage(UPDATE_LIMITED_MESSAGE);
-        } else {
-          setIdleMessage("");
-        }
+        setIdleMessage("");
         return;
       }
 
@@ -199,7 +190,7 @@ export function useUpdaterState({
   useEffect(() => {
     void runAutoUpdateCheck();
     updateCheckTimerRef.current = window.setInterval(() => {
-      void runAutoUpdateCheck(true);
+      void runAutoUpdateCheck();
     }, UPDATE_CHECK_INTERVAL_MS);
 
     const cleanupUpdateStatus = onEvent("app:update:status", (payload) => {

@@ -332,7 +332,7 @@ describe("connection credential service", () => {
     expect(secretStore.readAuthorizeCalls()).toBe(0);
   });
 
-  it("blocks a third saved connection for community users", async () => {
+  it("allows more than two saved connections without license gating", async () => {
     const configService = new MemoryConfigService({
       "conn-1": {
         name: "one",
@@ -345,48 +345,6 @@ describe("connection credential service", () => {
         options: {},
       },
     });
-    const connectorService = new StubConnectorGatewayService();
-    const service = new ConnectionCredentialService(
-      configService as never,
-      connectorService as never,
-      {
-        platform: "linux",
-      },
-    );
-
-    await expect(
-      service.saveConnection({
-        name: "three",
-        kind: "mysql",
-        options: {},
-      }),
-    ).rejects.toMatchObject({
-      code: "COMMUNITY_CONNECTION_LIMIT_REACHED",
-    });
-  });
-
-  it("allows more than two saved connections for pro users", async () => {
-    const configService = new MemoryConfigService(
-      {
-        "conn-1": {
-          name: "one",
-          kind: "mysql",
-          options: {},
-        },
-        "conn-2": {
-          name: "two",
-          kind: "mysql",
-          options: {},
-        },
-      },
-      {
-        license: {
-          licenseKey: "key",
-          status: "active",
-          currentVersionAllowed: true,
-        },
-      },
-    );
     const connectorService = new StubConnectorGatewayService();
     const service = new ConnectionCredentialService(
       configService as never,
@@ -403,9 +361,10 @@ describe("connection credential service", () => {
     });
 
     expect(connectionId).toBeTruthy();
+    expect(Object.keys(configService.getAllConnections())).toHaveLength(3);
   });
 
-  it("allows more than two saved connections when the dev override is enabled", async () => {
+  it("allows more than two saved connections in all cases", async () => {
     const configService = new MemoryConfigService({
       "conn-1": {
         name: "one",
@@ -424,7 +383,6 @@ describe("connection credential service", () => {
       connectorService as never,
       {
         platform: "linux",
-        isProLimitsUnlocked: () => true,
       },
     );
 

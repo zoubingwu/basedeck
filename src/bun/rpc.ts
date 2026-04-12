@@ -64,7 +64,6 @@ export const credentialService = new ConnectionCredentialService(
   connectorService,
   {
     cryptoService: secretCryptoService,
-    isProLimitsUnlocked: () => devFlagsService.isProLimitsUnlocked(),
   },
 );
 export const connectionRuntimeService = new ConnectionRuntimeService(
@@ -105,7 +104,6 @@ export const agentService = new AgentService(
 );
 export const updaterService = new UpdaterService(
   events,
-  desktopLicenseService,
   preparedUpdateStateService,
 );
 updaterService.initializeStatusForwarding();
