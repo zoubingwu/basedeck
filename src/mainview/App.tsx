@@ -135,7 +135,7 @@ function App() {
     <div
       id="App"
       data-testid="app-shell"
-      className="flex h-screen w-screen flex-col overflow-hidden"
+      className="flex h-full w-full flex-col overflow-hidden"
     >
       <UpgradePromptDialog />
       {usesCustomTitleBar ? <TitleBar title={title} /> : null}

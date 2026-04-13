@@ -342,6 +342,42 @@ function installApplicationMenu(showDevTools: boolean) {
   appMenuListenerAttached = true;
 }
 
+function installWindowsInitialViewportNudge(
+  window: BrowserWindow<any>,
+): void {
+  if (process.platform !== "win32") {
+    return;
+  }
+
+  let applied = false;
+
+  window.webview.on("dom-ready", () => {
+    if (applied || window.isMaximized() || window.isFullScreen()) {
+      return;
+    }
+
+    applied = true;
+
+    const { width, height } = window.getSize();
+    if (width <= 0 || height <= 0) {
+      return;
+    }
+
+    window.setSize(width + 1, height);
+    setTimeout(() => {
+      if (
+        mainWindow !== window ||
+        window.isMaximized() ||
+        window.isFullScreen()
+      ) {
+        return;
+      }
+
+      window.setSize(width, height);
+    }, 0);
+  });
+}
+
 function normalizeCoordinate(
   value: number | undefined,
   fallback: number,
@@ -497,6 +533,8 @@ async function createMainWindow(): Promise<void> {
     },
     rpc,
   });
+
+  installWindowsInitialViewportNudge(mainWindow);
 
   try {
     applyWindowsWindowBranding(mainWindow);

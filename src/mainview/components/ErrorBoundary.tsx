@@ -51,7 +51,7 @@ class ErrorBoundary extends Component<Props, State> {
       return (
         <div
           data-testid="error-boundary"
-          className="flex flex-col items-center justify-center h-screen p-6 bg-background"
+          className="flex h-full min-h-full flex-col items-center justify-center bg-background p-6"
         >
           <div className="max-w-md w-full bg-card p-6 rounded-lg shadow-lg">
             <div className="flex items-center gap-2 text-destructive mb-4">

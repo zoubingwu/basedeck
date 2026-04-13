@@ -109,17 +109,21 @@
   background: transparent;
 }
 
+html,
+body,
+#root {
+  height: 100%;
+  width: 100%;
+}
+
 body {
   margin: 0;
   font-family: var(--font-sans);
+  overflow: hidden;
 }
 
 code {
   font-family: var(--font-mono);
-}
-
-#app {
-  height: 100vh;
 }
 
 .force-select-text * {
