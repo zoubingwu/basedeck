@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "skills": {
+    "powershell-windows": {
+      "source": "sickn33/antigravity-awesome-skills",
+      "sourceType": "github",
+      "computedHash": "4bb0cdcc99c69e25785c4646e5b9eb010a4a1ec89433113524f291fd098341a3"
+    }
+  }
+}
