@@ -1,6 +1,6 @@
 {
   "name": "basedeck",
-  "version": "0.30.10",
+  "version": "0.30.11",
   "private": true,
   "type": "module",
   "description": "BaseDeck desktop client built with Electrobun + Bun",
