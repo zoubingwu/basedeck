@@ -1,15 +1,37 @@
 import type { ElectrobunConfig } from "electrobun";
+import { existsSync } from "node:fs";
 import { APP_VERSION } from "./src/bun/app-meta";
 import {
   APP_BUNDLE_IDENTIFIER,
   APP_DISPLAY_NAME,
   APP_RELEASE_BASE_URL_ENV,
-  AUTH_PROMPT_BINARY_NAME,
   DEFAULT_RELEASE_BASE_URL,
 } from "./src/shared/app-identity";
 
 const releaseBaseUrl =
   process.env[APP_RELEASE_BASE_URL_ENV]?.trim() || DEFAULT_RELEASE_BASE_URL;
+
+const copy: Record<string, string> = {
+  "dist/index.html": "views/mainview/index.html",
+  "dist/assets": "views/mainview/assets",
+  "resources/skills": "skills",
+};
+
+if (
+  process.platform === "darwin" &&
+  existsSync("native/keychain-macos/build/Release/keychain.node")
+) {
+  copy["native/keychain-macos/build/Release/keychain.node"] =
+    "native/keychain-macos/build/Release/keychain.node";
+}
+
+if (
+  process.platform === "win32" &&
+  existsSync("native/windows-credential/build/Release/credential.node")
+) {
+  copy["native/windows-credential/build/Release/credential.node"] =
+    "native/windows-credential/build/Release/credential.node";
+}
 
 export default {
   app: {
@@ -18,15 +40,7 @@ export default {
     version: APP_VERSION,
   },
   build: {
-    copy: {
-      "dist/index.html": "views/mainview/index.html",
-      "dist/assets": "views/mainview/assets",
-      "resources/skills": "skills",
-      "native/keychain-macos/build/Release/keychain.node":
-        "native/keychain-macos/build/Release/keychain.node",
-      [`native/auth-prompt-macos/build/Release/${AUTH_PROMPT_BINARY_NAME}`]:
-        `native/auth-prompt-macos/build/Release/${AUTH_PROMPT_BINARY_NAME}`,
-    },
+    copy,
     mac: {
       bundleCEF: false,
       icons: "assets/icon.iconset",

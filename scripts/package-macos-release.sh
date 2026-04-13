@@ -79,9 +79,9 @@ rm -rf "${BUILD_DIR}"
 
 log "building stable macOS bundle"
 cd "${PROJECT_ROOT}"
-bun run build:native:keychain
+bun run build:native:secret-store
 vite build
-electrobun build --mac --env=stable
+electrobun build --env=stable
 
 RAW_TARBALL_PATH="$(find "${ARTIFACTS_DIR}" -maxdepth 1 -type f -name "${PLATFORM_PREFIX}-*.app.tar.zst" | head -n 1)"
 [[ -n "${RAW_TARBALL_PATH}" ]] || fail "stable macOS tarball not found in ${ARTIFACTS_DIR}"
