@@ -37,6 +37,10 @@ if (
     "native/windows-credential/credential-store.ps1";
 }
 
+if (process.platform === "win32" && existsSync("assets/icon.ico")) {
+  copy["assets/icon.ico"] = "assets/icon.ico";
+}
+
 export default {
   app: {
     name: APP_DISPLAY_NAME,

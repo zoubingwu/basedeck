@@ -19,6 +19,10 @@ import {
 } from "./rpc";
 import { BundledSkillService } from "./services/bundled-skill-service";
 import { logger } from "./services/logger-service";
+import {
+  applyWindowsProcessBranding,
+  applyWindowsWindowBranding,
+} from "./services/windows-shell-branding";
 
 const APP_TITLE = APP_DISPLAY_NAME;
 const DEV_SERVER_PORT = 5173;
@@ -46,6 +50,14 @@ let updateCheckInProgress = false;
 let showDevelopMenu = false;
 
 process.title = APP_DISPLAY_NAME;
+
+try {
+  applyWindowsProcessBranding();
+} catch (error) {
+  logger.warn(
+    `failed to apply Windows process branding: ${toErrorMessage(error)}`,
+  );
+}
 
 try {
   new BundledSkillService().installBundledSkills();
@@ -485,6 +497,14 @@ async function createMainWindow(): Promise<void> {
     },
     rpc,
   });
+
+  try {
+    applyWindowsWindowBranding(mainWindow);
+  } catch (error) {
+    logger.warn(
+      `failed to apply Windows window branding: ${toErrorMessage(error)}`,
+    );
+  }
 
   logger.info(
     `[window-debug] frame=(${frameX},${frameY},${frameWidth},${frameHeight})`,
