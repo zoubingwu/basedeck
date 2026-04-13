@@ -1,6 +1,7 @@
 import type {
   AgentConversationSnapshot,
   AgentProvider,
+  AgentProviderAvailability,
   AgentSettings,
   ConnectionProfile,
   ConnectorManifest,
@@ -21,6 +22,17 @@ export function useAgentSettingsQuery() {
   return useQuery<AgentSettings, Error>({
     queryKey: queryKeys.settings.agent(),
     queryFn: () => api.settings.getAgentSettings(),
+    meta: {
+      errorMode: "silent",
+    },
+    refetchOnWindowFocus: false,
+  });
+}
+
+export function useAgentProviderAvailabilityQuery() {
+  return useQuery<AgentProviderAvailability, Error>({
+    queryKey: queryKeys.agent.providerAvailability(),
+    queryFn: () => api.agent.getProviderAvailability(),
     meta: {
       errorMode: "silent",
     },

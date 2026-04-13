@@ -1,6 +1,7 @@
 import { APP_ERROR_CODES } from "@shared/app-errors";
 import {
   type AgentConversationSnapshot,
+  type AgentProviderAvailability,
   type AgentSettings,
   type AgentSQLApprovalPreviewInput,
   type AgentSQLApprovalResolveInput,
@@ -426,6 +427,10 @@ export const api = {
       callRPC("openExternalUrl", () => getRPC().request.openExternalUrl(input)),
   },
   agent: {
+    getProviderAvailability: (): Promise<AgentProviderAvailability> =>
+      callRPC("getAgentProviderAvailability", () =>
+        getRPC().request.getAgentProviderAvailability({}),
+      ),
     startRun: (input: StartAgentRunInput): Promise<StartAgentRunOutput> =>
       callRPC("startAgentRun", () => getRPC().request.startAgentRun(input)),
     getLatestConversationSnapshot: (input: {

@@ -316,6 +316,16 @@ class CodexEventParser implements AgentProviderEventParser {
   }
 }
 
+export function resolveCodexExecutablePath(): string | null {
+  const overridePath = process.env[APP_CODEX_PATH_ENV]?.trim();
+  if (overridePath) {
+    return resolveAgentExecutable(overridePath);
+  }
+
+  const fallback = join(homedir(), ".bun", "bin", "codex");
+  return resolveAgentExecutable("codex", [fallback]);
+}
+
 export class CodexProviderAdapter implements AgentProviderAdapter {
   readonly provider = "codex" as const;
 
@@ -381,7 +391,6 @@ export class CodexProviderAdapter implements AgentProviderAdapter {
       return resolveAgentExecutable(overridePath) || overridePath;
     }
 
-    const fallback = join(homedir(), ".bun", "bin", "codex");
-    return resolveAgentExecutable("codex", [fallback]) || "codex";
+    return resolveCodexExecutablePath() || "codex";
   }
 }

@@ -50,6 +50,7 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
+  useAgentProviderAvailabilityQuery,
   useAgentSettingsQuery,
   useLatestConversationSnapshotQuery,
 } from "@/hooks/queries";
@@ -647,7 +648,32 @@ export const AIPanel = ({
   const setAgentIdle = useWorkspaceStore((state) => state.setAgentIdle);
   const attemptedRestoreScopesRef = useRef<Set<string>>(new Set());
   const { data: agentSettings } = useAgentSettingsQuery();
+  const { data: agentProviderAvailability } =
+    useAgentProviderAvailabilityQuery();
   const restoreScopeKey = `${agentProvider}:${connectionId ?? "none"}`;
+  const availableProviderCount = AI_PANEL_AGENT_PROVIDER_OPTIONS.filter(
+    (option) => agentProviderAvailability?.[option.value] ?? true,
+  ).length;
+  const hasAvailableAgentProvider = availableProviderCount > 0;
+  const isCurrentProviderAvailable =
+    agentProviderAvailability?.[agentProvider] ?? true;
+  const canStartAgentRun =
+    hasAvailableAgentProvider && isCurrentProviderAvailable;
+  const emptyStateText = !hasAvailableAgentProvider
+    ? "Install Codex or Claude Code, complete CLI sign-in, then return to use the AI panel."
+    : !isCurrentProviderAvailable
+      ? `${getAgentProviderLabel(agentProvider)} is not available on this machine. Choose an installed provider to continue.`
+      : "Ask the agent to inspect schema, explain data, or execute SQL.";
+  const composerHint = !hasAvailableAgentProvider
+    ? "Install Codex or Claude Code and complete CLI sign-in on this machine."
+    : !isCurrentProviderAvailable
+      ? `${getAgentProviderLabel(agentProvider)} is not available on this machine. Choose an installed provider to continue.`
+      : "";
+  const inputPlaceholder = canStartAgentRun
+    ? "Ask anything..."
+    : !hasAvailableAgentProvider
+      ? "Install Codex or Claude Code to use AI."
+      : "Choose an available provider to continue.";
   const shouldRestoreSession =
     Boolean(opened) &&
     Boolean(connectionId) &&
@@ -955,7 +981,7 @@ export const AIPanel = ({
   };
 
   const handleSubmit = async () => {
-    if (!inputValue.trim() || isLoading) {
+    if (!inputValue.trim() || isLoading || !canStartAgentRun) {
       return;
     }
 
@@ -1070,7 +1096,7 @@ export const AIPanel = ({
               data-testid="ai-panel-empty-state"
               className="flex h-full items-center justify-center text-center text-sm text-muted-foreground"
             >
-              Ask the agent to inspect schema, explain data, or execute SQL.
+              {emptyStateText}
             </div>
           )}
         </div>
@@ -1079,6 +1105,14 @@ export const AIPanel = ({
           data-testid="ai-panel-composer"
           className="mt-2 flex-shrink-0 px-3 pb-3"
         >
+          {composerHint ? (
+            <div
+              data-testid="ai-panel-setup-hint"
+              className="mb-2 rounded-md border border-border/70 bg-muted/30 px-3 py-2 text-xs text-muted-foreground"
+            >
+              {composerHint}
+            </div>
+          ) : null}
           <div className="overflow-hidden rounded-md border border-border/70 bg-background text-sm">
             <TextareaAutosize
               data-testid="ai-panel-input"
@@ -1090,8 +1124,8 @@ export const AIPanel = ({
               onCompositionEnd={() => {
                 isComposingRef.current = false;
               }}
-              placeholder="Ask anything..."
-              disabled={isLoading}
+              placeholder={inputPlaceholder}
+              disabled={isLoading || !canStartAgentRun}
               className="w-full resize-none px-3 py-2.5 outline-0 placeholder:text-neutral-400"
               autoComplete="off"
               autoCorrect="off"
@@ -1107,7 +1141,11 @@ export const AIPanel = ({
                   onValueChange={(value) => {
                     void handleAgentProviderChange(value as AgentProvider);
                   }}
-                  disabled={isLoading || isSavingAgentProvider}
+                  disabled={
+                    isLoading ||
+                    isSavingAgentProvider ||
+                    !hasAvailableAgentProvider
+                  }
                 >
                   <SelectTrigger
                     size="sm"
@@ -1119,7 +1157,15 @@ export const AIPanel = ({
                   </SelectTrigger>
                   <SelectContent>
                     {AI_PANEL_AGENT_PROVIDER_OPTIONS.map((option) => (
-                      <SelectItem key={option.value} value={option.value}>
+                      <SelectItem
+                        key={option.value}
+                        value={option.value}
+                        disabled={
+                          agentProviderAvailability
+                            ? !agentProviderAvailability[option.value]
+                            : false
+                        }
+                      >
                         {option.label}
                       </SelectItem>
                     ))}
@@ -1144,7 +1190,9 @@ export const AIPanel = ({
                   type="submit"
                   size="icon"
                   variant="ghost"
-                  disabled={!isLoading && !inputValue.trim()}
+                  disabled={
+                    isLoading ? false : !inputValue.trim() || !canStartAgentRun
+                  }
                   aria-label="Send message"
                   data-testid="ai-panel-submit-button"
                   data-action={isLoading ? "stop" : "send"}

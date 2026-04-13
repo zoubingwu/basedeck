@@ -1,5 +1,6 @@
 import type {
   AgentConversationSnapshot,
+  AgentProviderAvailability,
   AgentSettings,
   AgentSQLApprovalPreview,
   AgentSQLApprovalPreviewInput,
@@ -132,6 +133,10 @@ type BunRequests = {
   getAgentSettings: {
     params: EmptyParams;
     response: AgentSettings;
+  };
+  getAgentProviderAvailability: {
+    params: EmptyParams;
+    response: AgentProviderAvailability;
   };
   saveAgentSettings: {
     params: { settings: AgentSettings };

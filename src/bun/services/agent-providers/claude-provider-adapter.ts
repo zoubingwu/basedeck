@@ -478,6 +478,16 @@ class ClaudeEventParser implements AgentProviderEventParser {
   }
 }
 
+export function resolveClaudeExecutablePath(): string | null {
+  const overridePath = process.env[APP_CLAUDE_PATH_ENV]?.trim();
+  if (overridePath) {
+    return resolveAgentExecutable(overridePath);
+  }
+
+  const fallback = join(homedir(), ".local", "bin", "claude");
+  return resolveAgentExecutable("claude", [fallback]);
+}
+
 export class ClaudeProviderAdapter implements AgentProviderAdapter {
   readonly provider = "claude" as const;
 
@@ -537,7 +547,6 @@ export class ClaudeProviderAdapter implements AgentProviderAdapter {
       return resolveAgentExecutable(overridePath) || overridePath;
     }
 
-    const fallback = join(homedir(), ".local", "bin", "claude");
-    return resolveAgentExecutable("claude", [fallback]) || "claude";
+    return resolveClaudeExecutablePath() || "claude";
   }
 }

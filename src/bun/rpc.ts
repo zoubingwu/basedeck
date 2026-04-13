@@ -35,6 +35,7 @@ import type { AppRPCSchema } from "../shared/rpc-schema";
 import { events } from "./events";
 import { AgentHistoryService } from "./services/agent-history-service";
 import { AgentMCPService } from "./services/agent-mcp-service";
+import { getAgentProviderAvailability } from "./services/agent-provider-availability-service";
 import { AgentService } from "./services/agent-service";
 import { AppSecretCryptoService } from "./services/app-secret-crypto-service";
 import { ConfigService } from "./services/config-service";
@@ -546,6 +547,10 @@ export function createBunRPC(windowController: WindowController) {
 
         async getAgentSettings(_payload: unknown) {
           return configService.getAgentSettings();
+        },
+
+        async getAgentProviderAvailability(_payload: unknown) {
+          return getAgentProviderAvailability();
         },
 
         async saveAgentSettings(payload: unknown): Promise<void> {

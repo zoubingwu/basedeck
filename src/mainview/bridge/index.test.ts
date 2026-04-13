@@ -2,6 +2,10 @@ import { describe, expect, it, mock } from "bun:test";
 import { APP_ERROR_CODES } from "@shared/app-errors";
 
 const mockRequests = {
+  getAgentProviderAvailability: async () => ({
+    codex: true,
+    claude: false,
+  }),
   getLatestAgentConversationSnapshot: async (_input: {
     provider: string;
     connectionId: string;
@@ -56,6 +60,15 @@ describe("bridge BigQuery credential picker", () => {
 });
 
 describe("bridge agent conversation restore", () => {
+  it("reads provider availability from the RPC layer", async () => {
+    const availability = await api.agent.getProviderAvailability();
+
+    expect(availability).toEqual({
+      codex: true,
+      claude: false,
+    });
+  });
+
   it("forwards provider and connection ID to the RPC layer", async () => {
     const capturedInputs: Array<{ provider: string; connectionId: string }> =
       [];

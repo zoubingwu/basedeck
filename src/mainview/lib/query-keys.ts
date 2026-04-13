@@ -1,5 +1,6 @@
 export const queryKeys = {
   agent: {
+    providerAvailability: () => ["agent", "providerAvailability"] as const,
     latestConversationSnapshot: (
       provider: string,
       connectionId: string | null | undefined,

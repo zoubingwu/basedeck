@@ -21,6 +21,7 @@ const COMMON_AGENT_PATH_DIRS = [
   "/usr/sbin",
   "/sbin",
 ] as const;
+const DEFAULT_WINDOWS_PATHEXT = [".COM", ".EXE", ".BAT", ".CMD"] as const;
 
 let cachedLoginShellPath: string | null | undefined;
 let cachedAgentPath: string | undefined;
@@ -68,6 +69,48 @@ function isExecutableFile(path: string): boolean {
   }
 }
 
+function hasPathSeparator(input: string): boolean {
+  return input.includes("/") || input.includes("\\");
+}
+
+function getWindowsExecutableExtensions(): string[] {
+  if (process.platform !== "win32") {
+    return [];
+  }
+
+  const fromEnv = process.env.PATHEXT?.split(";")
+    .map((part) => part.trim())
+    .filter(Boolean);
+
+  return fromEnv && fromEnv.length > 0 ? fromEnv : [...DEFAULT_WINDOWS_PATHEXT];
+}
+
+function resolveExistingExecutable(
+  candidates: readonly string[],
+): string | null {
+  for (const candidate of candidates) {
+    if (isExecutableFile(candidate)) {
+      return candidate;
+    }
+  }
+
+  return null;
+}
+
+function buildExecutableCandidates(command: string): string[] {
+  if (process.platform !== "win32") {
+    return [command];
+  }
+
+  const extensions = getWindowsExecutableExtensions();
+  const lower = command.toLowerCase();
+  if (extensions.some((ext) => lower.endsWith(ext.toLowerCase()))) {
+    return [command];
+  }
+
+  return [command, ...extensions.map((ext) => `${command}${ext}`)];
+}
+
 function readLoginShellPath(): string | null {
   if (cachedLoginShellPath !== undefined) {
     return cachedLoginShellPath;
@@ -110,9 +153,11 @@ function readLoginShellPath(): string | null {
 
 function resolveFromPATH(command: string, pathValue: string): string | null {
   for (const dir of splitPath(pathValue)) {
-    const candidate = join(dir, command);
-    if (isExecutableFile(candidate)) {
-      return candidate;
+    const resolved = resolveExistingExecutable(
+      buildExecutableCandidates(join(dir, command)),
+    );
+    if (resolved) {
+      return resolved;
     }
   }
 
@@ -141,8 +186,8 @@ export function resolveAgentExecutable(
     return null;
   }
 
-  if (trimmed.includes("/")) {
-    return isExecutableFile(trimmed) ? trimmed : null;
+  if (hasPathSeparator(trimmed)) {
+    return resolveExistingExecutable(buildExecutableCandidates(trimmed));
   }
 
   const resolvedFromPath = resolveFromPATH(trimmed, resolveAgentPATH());
@@ -151,8 +196,11 @@ export function resolveAgentExecutable(
   }
 
   for (const fallback of fallbacks) {
-    if (isExecutableFile(fallback)) {
-      return fallback;
+    const resolvedFallback = resolveExistingExecutable(
+      buildExecutableCandidates(fallback),
+    );
+    if (resolvedFallback) {
+      return resolvedFallback;
     }
   }
 

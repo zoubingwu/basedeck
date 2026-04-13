@@ -86,6 +86,7 @@ export interface WindowSettings {
 }
 
 export type AgentProvider = "codex" | "claude";
+export type AgentProviderAvailability = Record<AgentProvider, boolean>;
 
 export const MCP_TOOL_NAMES = {
   connectionInfo: "get_connection_info",
