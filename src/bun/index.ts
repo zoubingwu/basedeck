@@ -499,7 +499,7 @@ async function createMainWindow(): Promise<void> {
   });
 
   try {
-    await applyWindowsWindowBranding(mainWindow);
+    applyWindowsWindowBranding(mainWindow);
   } catch (error) {
     logger.warn(
       `failed to apply Windows window branding: ${toErrorMessage(error)}`,
