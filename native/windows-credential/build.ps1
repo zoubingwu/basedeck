@@ -16,10 +16,20 @@ if (-not $NodeCommand) {
 }
 
 $NodeBin = $NodeCommand.Source
-$NodePrefix = Split-Path (Split-Path $NodeBin -Parent) -Parent
-$NodeInclude = Join-Path $NodePrefix "include\node"
-if (-not (Test-Path (Join-Path $NodeInclude "node_api.h"))) {
-  throw "node_api.h not found at $NodeInclude"
+$NodeDir = Split-Path $NodeBin -Parent
+$NodeVersion = node -p "process.versions.node"
+$NodeIncludeCandidates = @(
+  (Join-Path $NodeDir "include\node"),
+  (Join-Path (Split-Path $NodeDir -Parent) "include\node"),
+  (Join-Path $env:LOCALAPPDATA "node-gyp\Cache\$NodeVersion\include\node")
+)
+
+$NodeInclude = $NodeIncludeCandidates | Where-Object {
+  Test-Path (Join-Path $_ "node_api.h")
+} | Select-Object -First 1
+
+if (-not $NodeInclude) {
+  throw "node_api.h not found. checked: $($NodeIncludeCandidates -join ', ')"
 }
 
 $VsWhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
