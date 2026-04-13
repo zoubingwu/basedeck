@@ -27,10 +27,10 @@ if (
 
 if (
   process.platform === "win32" &&
-  existsSync("native/windows-credential/build/Release/credential.node")
+  existsSync("native/windows-credential/credential-store.ps1")
 ) {
-  copy["native/windows-credential/build/Release/credential.node"] =
-    "native/windows-credential/build/Release/credential.node";
+  copy["native/windows-credential/credential-store.ps1"] =
+    "native/windows-credential/credential-store.ps1";
 }
 
 export default {

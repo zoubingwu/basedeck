@@ -1,7 +1,6 @@
 import { existsSync } from "node:fs";
-import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
-import { APP_WINDOWS_CREDENTIAL_NODE_PATH_ENV } from "../../shared/app-identity";
+import { APP_WINDOWS_CREDENTIAL_SCRIPT_PATH_ENV } from "../../shared/app-identity";
 import {
   type SecretDeleteInput,
   type SecretGetInput,
@@ -11,27 +10,17 @@ import {
   type SecretStoreErrorCode,
 } from "./secret-store";
 
-type WindowsCredentialNativeBinding = {
-  setSecret: (service: string, account: string, value: string) => void;
-  getSecret: (service: string, account: string) => string;
-  deleteSecret: (service: string, account: string) => void;
-};
-
 function createUnavailableError(message: string): SecretStoreError {
   return new SecretStoreError("SECRET_STORE_UNAVAILABLE", message);
 }
 
-function candidateNativeModulePaths(): string[] {
-  const explicit = process.env[APP_WINDOWS_CREDENTIAL_NODE_PATH_ENV]?.trim();
+function candidateScriptPaths(): string[] {
+  const explicit = process.env[APP_WINDOWS_CREDENTIAL_SCRIPT_PATH_ENV]?.trim();
   const execDir = dirname(process.execPath);
 
   const candidates = [
     explicit,
-    join(
-      process.cwd(),
-      "native/windows-credential/build/Release/credential.node",
-    ),
-    join(process.cwd(), "native/windows-credential/build/credential.node"),
+    join(process.cwd(), "native/windows-credential/credential-store.ps1"),
     join(
       execDir,
       "..",
@@ -39,9 +28,7 @@ function candidateNativeModulePaths(): string[] {
       "app",
       "native",
       "windows-credential",
-      "build",
-      "Release",
-      "credential.node",
+      "credential-store.ps1",
     ),
     join(
       execDir,
@@ -50,9 +37,7 @@ function candidateNativeModulePaths(): string[] {
       "app",
       "native",
       "windows-credential",
-      "build",
-      "Release",
-      "credential.node",
+      "credential-store.ps1",
     ),
     join(
       import.meta.dir,
@@ -61,48 +46,26 @@ function candidateNativeModulePaths(): string[] {
       "..",
       "native",
       "windows-credential",
-      "build",
-      "Release",
-      "credential.node",
-    ),
-    join(
-      import.meta.dir,
-      "..",
-      "..",
-      "..",
-      "native",
-      "windows-credential",
-      "build",
-      "credential.node",
+      "credential-store.ps1",
     ),
   ].filter((item): item is string => Boolean(item));
 
   return Array.from(new Set(candidates.map((item) => resolve(item))));
 }
 
-function loadNativeBinding(): WindowsCredentialNativeBinding {
-  const require = createRequire(import.meta.url);
+function resolveCredentialScriptPath(): string {
   const tried: string[] = [];
 
-  for (const candidate of candidateNativeModulePaths()) {
+  for (const candidate of candidateScriptPaths()) {
+    tried.push(candidate);
     if (!existsSync(candidate)) {
       continue;
     }
-
-    tried.push(candidate);
-    try {
-      return require(candidate) as WindowsCredentialNativeBinding;
-    } catch (error) {
-      throw createUnavailableError(
-        `failed to load Windows credential native module (${candidate}): ${String(error)}`,
-      );
-    }
+    return candidate;
   }
 
   throw createUnavailableError(
-    `Windows credential native module not found (checked: ${
-      tried.length > 0 ? tried.join(", ") : "no existing candidate files"
-    })`,
+    `Windows credential script not found (checked: ${tried.join(", ")})`,
   );
 }
 
@@ -140,24 +103,28 @@ export function coerceSecretStoreError(error: unknown): SecretStoreError {
   return new SecretStoreError("SECRET_STORE_INTERNAL", readErrorMessage(error));
 }
 
+function decodeOutput(buffer: Uint8Array<ArrayBufferLike>): string {
+  return Buffer.from(buffer).toString("utf8");
+}
+
 export class WindowsCredentialSecretStore implements SecretStore {
-  private readonly binding: WindowsCredentialNativeBinding | null;
+  private readonly scriptPath: string | null;
   private readonly loadError: SecretStoreError | null;
 
   constructor() {
     if (process.platform !== "win32") {
-      this.binding = null;
+      this.scriptPath = null;
       this.loadError = createUnavailableError(
         "Windows credential store is unavailable on this platform",
       );
       return;
     }
 
-    let binding: WindowsCredentialNativeBinding | null = null;
+    let scriptPath: string | null = null;
     let loadError: SecretStoreError | null = null;
 
     try {
-      binding = loadNativeBinding();
+      scriptPath = resolveCredentialScriptPath();
     } catch (error) {
       loadError =
         error instanceof SecretStoreError
@@ -165,29 +132,71 @@ export class WindowsCredentialSecretStore implements SecretStore {
           : createUnavailableError(String(error));
     }
 
-    this.binding = binding;
+    this.scriptPath = scriptPath;
     this.loadError = loadError;
   }
 
   isSupported(): boolean {
-    return this.binding !== null;
+    return this.scriptPath !== null;
   }
 
-  private assertSupport(): WindowsCredentialNativeBinding {
-    if (!this.binding) {
+  private assertSupport(): string {
+    if (!this.scriptPath) {
       throw (
         this.loadError ||
-        createUnavailableError("Windows credential native module is not loaded")
+        createUnavailableError("Windows credential script is not loaded")
       );
     }
 
-    return this.binding;
+    return this.scriptPath;
+  }
+
+  private runCredentialScript(
+    action: "get" | "set" | "delete",
+    input: SecretGetInput | SecretDeleteInput | SecretSetInput,
+  ): string {
+    const scriptPath = this.assertSupport();
+    const args = [
+      "powershell.exe",
+      "-NoLogo",
+      "-NoProfile",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-File",
+      scriptPath,
+      action,
+      input.service,
+      input.account,
+    ];
+
+    if ("value" in input) {
+      args.push(input.value);
+    }
+
+    const result = Bun.spawnSync(args, {
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+
+    if (result.exitCode === 0) {
+      return decodeOutput(result.stdout);
+    }
+
+    const errorText = decodeOutput(result.stderr).trim();
+    const [codeCandidate, ...messageParts] = errorText.split("|");
+    const code = codeCandidate?.trim();
+    const message = messageParts.join("|").trim() || errorText || "unknown error";
+
+    if (isSecretStoreErrorCode(code)) {
+      throw new SecretStoreError(code, message);
+    }
+
+    throw new SecretStoreError("SECRET_STORE_INTERNAL", message);
   }
 
   async setSecret(input: SecretSetInput): Promise<void> {
     try {
-      const binding = this.assertSupport();
-      binding.setSecret(input.service, input.account, input.value);
+      this.runCredentialScript("set", input);
     } catch (error) {
       throw coerceSecretStoreError(error);
     }
@@ -195,8 +204,7 @@ export class WindowsCredentialSecretStore implements SecretStore {
 
   async getSecret(input: SecretGetInput): Promise<string> {
     try {
-      const binding = this.assertSupport();
-      return binding.getSecret(input.service, input.account);
+      return this.runCredentialScript("get", input);
     } catch (error) {
       throw coerceSecretStoreError(error);
     }
@@ -204,8 +212,7 @@ export class WindowsCredentialSecretStore implements SecretStore {
 
   async deleteSecret(input: SecretDeleteInput): Promise<void> {
     try {
-      const binding = this.assertSupport();
-      binding.deleteSecret(input.service, input.account);
+      this.runCredentialScript("delete", input);
     } catch (error) {
       throw coerceSecretStoreError(error);
     }

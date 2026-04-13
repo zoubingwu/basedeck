@@ -19,16 +19,4 @@ if (process.platform === "darwin") {
   process.exit(0);
 }
 
-if (process.platform === "win32") {
-  run("pwsh", [
-    "-NoLogo",
-    "-NoProfile",
-    "-ExecutionPolicy",
-    "Bypass",
-    "-File",
-    join(projectRoot, "native/windows-credential/build.ps1"),
-  ]);
-  process.exit(0);
-}
-
-console.log("skip native secret store build: unsupported platform");
+console.log("skip native secret store build: no build step for this platform");

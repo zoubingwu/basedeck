@@ -28,7 +28,7 @@
 - Claude-compatible skill symlinks install to `~/.basedeck/.claude/skills/`
 - Claude MCP config is injected at launch with `--mcp-config`
 - macOS Keychain stores the shared master key under service `com.zoubingwu.basedeck` and account `BaseDeck`
-- Windows Credential Manager stores the same shared master key identity for Windows builds
+- Windows Credential Manager stores the same shared master key identity for Windows builds through a bundled PowerShell bridge
 - Website billing and entitlement state lives in Cloudflare D1 binding `BILLING_DB`
 - AI transcript restore reads local Codex sessions from `~/.codex/sessions` and Claude project logs from `~/.claude/projects`
 
