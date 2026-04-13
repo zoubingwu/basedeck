@@ -129,7 +129,7 @@ if (-not (Test-Path $iconPath)) {
 
 $publicInstallerBaseName = "BaseDeck-$appVersion-windows-$arch"
 $publicInstallerPath = Join-Path $ArtifactsDir "$publicInstallerBaseName.exe"
-$rceditPath = Resolve-RceditPath()
+$rceditPath = Resolve-RceditPath
 
 Log "cleaning previous Windows installer"
 if (Test-Path $publicInstallerPath) {
