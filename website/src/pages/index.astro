@@ -1,6 +1,7 @@
 ---
 import MarketingLayout from "../layouts/MarketingLayout.astro";
 import {
+  allDownloadsUrl,
   downloadUrl,
   guides,
   landingFeatures,
@@ -38,14 +39,21 @@ const description =
         href={downloadUrl}
         class="btn btn-primary"
         data-testid="landing-download-button"
+        data-download-platform-link="true"
       >
-        Download for macOS
+        Download BaseDeck
       </a>
     </div>
 
     <p class="hero-support">
-      Bring your own Codex CLI or Claude Code setup. Other platforms are coming
-      later.
+      Bring your own Codex CLI or Claude Code setup.
+      <a
+        href={allDownloadsUrl}
+        class="download-inline-link"
+        data-testid="landing-other-platforms-link"
+      >
+        Download for other platform
+      </a>.
     </p>
   </section>
 
@@ -194,8 +202,9 @@ const description =
           href={downloadUrl}
           class="btn btn-primary"
           data-testid="landing-cta-download-button"
+          data-download-platform-link="true"
         >
-          Download for macOS
+          Download BaseDeck
         </a>
         <a href="/pricing" class="btn btn-secondary" data-testid="landing-cta-pricing-button">
           View pricing

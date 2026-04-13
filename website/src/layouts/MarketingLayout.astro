@@ -119,5 +119,40 @@ const structuredDataEntries = (
         </div>
       </footer>
     </div>
+    <script is:inline>
+      const detectDownloadPlatform = () => {
+        const userAgent = navigator.userAgent.toLowerCase();
+
+        if (userAgent.includes("windows")) {
+          return "windows";
+        }
+
+        if (userAgent.includes("mac os x") || userAgent.includes("macintosh")) {
+          return "macos";
+        }
+
+        return null;
+      };
+
+      const platform = detectDownloadPlatform();
+      const label =
+        platform === "windows"
+          ? "Download for Windows"
+          : platform === "macos"
+            ? "Download for macOS"
+            : "Download BaseDeck";
+
+      const downloadLinks = document.querySelectorAll(
+        '[data-download-platform-link="true"]',
+      );
+
+      for (const link of downloadLinks) {
+        if (!(link instanceof HTMLAnchorElement)) {
+          continue;
+        }
+
+        link.textContent = label;
+      }
+    </script>
   </body>
 </html>

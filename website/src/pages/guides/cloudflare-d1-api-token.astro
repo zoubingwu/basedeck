@@ -60,7 +60,12 @@ const templateUrlDocsUrl =
       account and database IDs, then paste everything into BaseDeck.
     </p>
     <div class="hero-actions" data-testid="d1-guide-hero-actions">
-      <a href={downloadUrl} class="btn btn-primary" data-testid="d1-guide-download-button">
+      <a
+        href={downloadUrl}
+        class="btn btn-primary"
+        data-testid="d1-guide-download-button"
+        data-download-platform-link="true"
+      >
         Download BaseDeck
       </a>
       <a
@@ -87,7 +92,7 @@ const templateUrlDocsUrl =
   <section class="section" data-testid="d1-guide-steps">
     <div class="section-header">
       <p class="kicker">4-step flow</p>
-      <h2>Create the token once, then keep it in Keychain inside BaseDeck.</h2>
+      <h2>Create the token once, then keep it in secure storage inside BaseDeck.</h2>
       <p>
         The API token is required. The <code>accountId</code> and
         <code>databaseId</code> fields are optional and only needed when you
@@ -236,7 +241,12 @@ const templateUrlDocsUrl =
         pinned database you selected.
       </p>
       <div class="hero-actions">
-        <a href={downloadUrl} class="btn btn-primary" data-testid="d1-guide-cta-download-button">
+        <a
+          href={downloadUrl}
+          class="btn btn-primary"
+          data-testid="d1-guide-cta-download-button"
+          data-download-platform-link="true"
+        >
           Download BaseDeck
         </a>
         <a href="/guides" class="btn btn-secondary" data-testid="d1-guide-cta-guides-button">

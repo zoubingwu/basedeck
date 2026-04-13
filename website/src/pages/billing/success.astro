@@ -18,7 +18,12 @@ import { downloadUrl } from "../../lib/marketing-content";
       early.
     </p>
     <div class="hero-actions" data-testid="billing-success-actions">
-      <a href={downloadUrl} class="btn btn-primary" data-testid="billing-success-download-button">
+      <a
+        href={downloadUrl}
+        class="btn btn-primary"
+        data-testid="billing-success-download-button"
+        data-download-platform-link="true"
+      >
         Download BaseDeck
       </a>
       <a href="/pricing" class="btn btn-secondary" data-testid="billing-success-pricing-button">

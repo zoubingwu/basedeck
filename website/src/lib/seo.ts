@@ -54,7 +54,7 @@ export function createSoftwareApplicationSchema(input: {
     url: toAbsoluteUrl(input.path ?? "/"),
     applicationCategory: "DeveloperApplication",
     applicationSubCategory: "Database Management Software",
-    operatingSystem: "macOS",
+    operatingSystem: "macOS, Windows",
     description: input.description,
     downloadUrl: toAbsoluteUrl(downloadUrl),
     softwareHelp: toAbsoluteUrl("/guides"),

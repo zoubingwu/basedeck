@@ -87,6 +87,7 @@ const description =
             rel={plan.ctaExternal ? "noreferrer" : undefined}
             data-testid="pricing-plan-button"
             data-plan-name={plan.name}
+            data-download-platform-link={plan.ctaHref === downloadUrl ? "true" : undefined}
             data-checkout-trigger={plan.ctaHref === "/api/lemonsqueezy/checkout" ? "true" : undefined}
             data-loading-label={plan.ctaHref === "/api/lemonsqueezy/checkout" ? "Opening checkout..." : undefined}
           >
@@ -140,8 +141,9 @@ const description =
           href={downloadUrl}
           class="btn btn-primary"
           data-testid="pricing-download-button"
+          data-download-platform-link="true"
         >
-          Download for macOS
+          Download BaseDeck
         </a>
       </div>
     </div>

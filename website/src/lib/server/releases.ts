@@ -32,8 +32,21 @@ export interface ResolvedReleaseAsset {
   downloadUrl: string;
 }
 
+export type PublicDownloadPlatform = "macos" | "windows";
+
 export function normalizeVersion(version: string): string {
   return version.trim().replace(/^v/i, "");
+}
+
+function normalizeUpdaterPlatform(platform: string): string {
+  const normalizedPlatform = platform.trim().toLowerCase();
+  if (normalizedPlatform === "windows" || normalizedPlatform === "win32") {
+    return "win";
+  }
+  if (normalizedPlatform === "darwin" || normalizedPlatform === "mac") {
+    return "macos";
+  }
+  return normalizedPlatform;
 }
 
 export function toStoredReleaseRecord(
@@ -118,7 +131,7 @@ export function resolveUpdateManifestAsset(
     arch: string;
   },
 ): ResolvedReleaseAsset | null {
-  const normalizedPlatform = options.platform.trim().toLowerCase();
+  const normalizedPlatform = normalizeUpdaterPlatform(options.platform);
   const normalizedArch = options.arch.trim().toLowerCase();
   const prefix = `${options.channel}-${normalizedPlatform}-${normalizedArch}-`;
   const manifestName = `${prefix}update.json`;
@@ -131,14 +144,20 @@ export function resolveUpdateManifestAsset(
     : null;
 }
 
-export function resolvePublicMacOSArchiveAsset(
+export function resolvePublicArchiveAsset(
   release: StoredRelease,
+  platform: PublicDownloadPlatform,
 ): ResolvedReleaseAsset | null {
-  const archivePrefix = `BaseDeck-${release.version}-macos-`;
+  const archivePrefix = `BaseDeck-${release.version}-${platform}-`;
+  const extensions =
+    platform === "windows" ? [".zip", ".exe", ".msi"] : [".tar.gz"];
+
   const asset = release.assets.find(
     (item) =>
-      item.name.startsWith(archivePrefix) && item.name.endsWith(".tar.gz"),
+      item.name.startsWith(archivePrefix) &&
+      extensions.some((extension) => item.name.endsWith(extension)),
   );
+
   return asset
     ? {
         name: asset.name,

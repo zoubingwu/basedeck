@@ -3,6 +3,7 @@ export const siteOrigin = "https://basedeck.app";
 export const releasePageUrl =
   "https://github.com/zoubingwu/basedeck-releases/releases";
 export const downloadUrl = "/download";
+export const allDownloadsUrl = "/download/all";
 
 export const supportedDatabases = [
   "MySQL",
@@ -36,7 +37,7 @@ export const landingFeatures = [
   {
     kicker: "Credential Security",
     title: "Keep database credentials encrypted and out of AI prompts.",
-    body: "BaseDeck protects saved credentials with encrypted storage and macOS Keychain-backed access on macOS. Sensitive secrets are not injected into AI prompts, so agents can help without receiving your passwords or keys.",
+    body: "BaseDeck protects saved credentials with encrypted storage and system credential store-backed master-key protection on supported desktop platforms. Sensitive secrets are not injected into AI prompts, so agents can help without receiving your passwords or keys.",
   },
   {
     kicker: "Data Exploration",
@@ -88,7 +89,7 @@ export const pricingPlans = [
       "Unlimited open tabs",
       "Public updates",
     ],
-    ctaLabel: "Download for macOS",
+    ctaLabel: "Download BaseDeck",
     ctaHref: downloadUrl,
     ctaExternal: false,
     ctaVariant: "secondary" as const,
@@ -177,8 +178,8 @@ export const pricingFaqs = [
       "Today BaseDeck supports MySQL, PostgreSQL, BigQuery, SQLite, TiDB, and Cloudflare D1.",
   },
   {
-    question: "Is BaseDeck available outside macOS?",
+    question: "Which desktop platforms does BaseDeck support?",
     answer:
-      "Only macOS is supported for now and support for other platforms is coming soon.",
+      "BaseDeck supports macOS and Windows today. Linux can follow after that.",
   },
 ] as const;

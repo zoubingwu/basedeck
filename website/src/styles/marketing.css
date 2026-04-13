@@ -209,6 +209,26 @@ img {
   border-color: rgba(34, 24, 17, 0.22);
 }
 
+.download-secondary-link {
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.download-inline-link {
+  color: var(--accent-strong);
+}
+
+.download-secondary-link:hover {
+  color: var(--accent-strong);
+  text-decoration: underline;
+}
+
+.download-inline-link:hover {
+  text-decoration: underline;
+}
+
 @keyframes button-spin {
   from {
     transform: rotate(0deg);
