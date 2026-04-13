@@ -244,6 +244,10 @@ async function handleAppMenuAction(action: AppMenuAction): Promise<void> {
 }
 
 function installApplicationMenu(showDevTools: boolean) {
+  if (process.platform !== "darwin") {
+    return;
+  }
+
   showDevelopMenu = showDevTools;
   const menu: ApplicationMenuItemConfig[] = [
     {

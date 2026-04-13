@@ -64,6 +64,23 @@ $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ProjectRoot = Resolve-Path (Join-Path $ScriptDir "..")
 $ArtifactsDir = Join-Path $ProjectRoot "artifacts"
 
+function Sync-ElectrobunWindowsIconTool($packageName) {
+  $sourceDir = Join-Path $ProjectRoot "node_modules\$packageName"
+  if (-not (Test-Path $sourceDir)) {
+    Fail "required Windows icon tool package is missing: $sourceDir"
+  }
+
+  $electrobunNodeModulesDir = Join-Path $ProjectRoot "node_modules\electrobun\node_modules"
+  $destinationDir = Join-Path $electrobunNodeModulesDir $packageName
+
+  New-Item -ItemType Directory -Path $electrobunNodeModulesDir -Force | Out-Null
+  if (Test-Path $destinationDir) {
+    Remove-Item $destinationDir -Recurse -Force
+  }
+
+  Copy-Item -Path $sourceDir -Destination $destinationDir -Recurse -Force
+}
+
 $rawArch = $env:PROCESSOR_ARCHITECTURE
 switch ($rawArch) {
   "AMD64" { $arch = "x64" }
@@ -96,6 +113,8 @@ if (Test-Path $buildDir) {
 
 Log "building stable Windows bundle"
 Set-Location $ProjectRoot
+Sync-ElectrobunWindowsIconTool "rcedit"
+Sync-ElectrobunWindowsIconTool "cross-spawn-windows-exe"
 bun run build:native:secret-store
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 vite build
@@ -126,6 +145,7 @@ if (-not $setupArchive) {
 $isccPath = Ensure-IsccPath
 $workDir = Join-Path $env:TEMP "basedeck-release-$appVersion-$arch"
 $bundleDir = Join-Path $workDir "bundle"
+$shortcutScriptPath = Join-Path $workDir "create-shortcut.ps1"
 $installerScriptPath = Join-Path $workDir "installer.iss"
 $installerOutputDir = Join-Path $workDir "output"
 
@@ -151,6 +171,45 @@ if (-not (Test-Path $setupBundleDir)) {
   Fail "setup payload directory not found after expanding $($setupArchive.Name)"
 }
 
+$setupMetadataPath = Get-ChildItem $setupBundleDir -File | Where-Object {
+  $_.Name -like "*.metadata.json"
+} | Select-Object -First 1
+if (-not $setupMetadataPath) {
+  Fail "setup metadata file not found after expanding $($setupArchive.Name)"
+}
+
+$setupMetadata = Get-Content $setupMetadataPath.FullName -Raw | ConvertFrom-Json
+$installIdentifier = [string]$setupMetadata.identifier
+$installChannel = [string]$setupMetadata.channel
+if ([string]::IsNullOrWhiteSpace($installIdentifier) -or [string]::IsNullOrWhiteSpace($installChannel)) {
+  Fail "setup metadata did not include install identifier and channel"
+}
+
+$installedAppDir = "{localappdata}\$installIdentifier\$installChannel\app"
+$installedLauncherPath = "$installedAppDir\bin\launcher.exe"
+$shortcutScript = @'
+param(
+  [Parameter(Mandatory = $true)]
+  [string]$ShortcutPath,
+  [Parameter(Mandatory = $true)]
+  [string]$TargetPath,
+  [Parameter(Mandatory = $true)]
+  [string]$WorkingDirectory
+)
+
+$shortcutDirectory = Split-Path -Parent $ShortcutPath
+New-Item -ItemType Directory -Path $shortcutDirectory -Force | Out-Null
+
+$shell = New-Object -ComObject WScript.Shell
+$shortcut = $shell.CreateShortcut($ShortcutPath)
+$shortcut.TargetPath = $TargetPath
+$shortcut.WorkingDirectory = $WorkingDirectory
+$shortcut.IconLocation = $TargetPath
+$shortcut.Save()
+'@
+
+Set-Content -Path $shortcutScriptPath -Value $shortcutScript -Encoding UTF8
+
 $innoScript = @"
 [Setup]
 AppId={{com.zoubingwu.basedeck}}
@@ -170,12 +229,18 @@ Compression=lzma
 SolidCompression=yes
 WizardStyle=modern
 
+[Tasks]
+Name: "desktopicon"; Description: "Create a desktop shortcut"
+
 [Files]
 Source: "$($setupExe.FullName)"; DestDir: "{tmp}\basedeck-installer"; Flags: deleteafterinstall
 Source: "$setupBundleDir\*"; DestDir: "{tmp}\basedeck-installer\.installer"; Flags: deleteafterinstall recursesubdirs createallsubdirs
+Source: "$shortcutScriptPath"; DestDir: "{tmp}\basedeck-installer"; Flags: deleteafterinstall
 
 [Run]
 Filename: "{tmp}\basedeck-installer\$($setupExe.Name)"; Flags: waituntilterminated runhidden
+Filename: "powershell.exe"; Parameters: "-NoLogo -NoProfile -ExecutionPolicy Bypass -File ""{tmp}\basedeck-installer\create-shortcut.ps1"" -ShortcutPath ""{autoprograms}\BaseDeck.lnk"" -TargetPath ""$installedLauncherPath"" -WorkingDirectory ""$installedAppDir"""; Flags: runhidden
+Filename: "powershell.exe"; Parameters: "-NoLogo -NoProfile -ExecutionPolicy Bypass -File ""{tmp}\basedeck-installer\create-shortcut.ps1"" -ShortcutPath ""{autodesktop}\BaseDeck.lnk"" -TargetPath ""$installedLauncherPath"" -WorkingDirectory ""$installedAppDir"""; Flags: runhidden; Tasks: desktopicon
 "@
 
 Set-Content -Path $installerScriptPath -Value $innoScript -Encoding UTF8
