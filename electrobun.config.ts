@@ -50,6 +50,9 @@ export default {
     version: APP_VERSION,
   },
   build: {
+    bun: {
+      external: ["cpu-features"],
+    },
     copy,
     mac: {
       bundleCEF: false,
