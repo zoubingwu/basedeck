@@ -3,8 +3,8 @@ import {
   APP_BUNDLE_IDENTIFIER,
   APP_DISPLAY_NAME,
 } from "../../shared/app-identity";
-import { MacOSKeychainSecretStore } from "./macos-keychain-secret-store";
 import type { SecretStore } from "./secret-store";
+import { createSecretStore } from "./secret-store-factory";
 
 const DEVICE_ID_SERVICE = APP_BUNDLE_IDENTIFIER;
 const DEVICE_ID_ACCOUNT = `${APP_DISPLAY_NAME} Device ID`;
@@ -56,9 +56,7 @@ export class DeviceIdService {
     this.secretStore =
       options.secretStore !== undefined
         ? options.secretStore
-        : process.platform === "darwin"
-          ? new MacOSKeychainSecretStore()
-          : null;
+        : createSecretStore();
     this.rawMachineIdProvider =
       options.rawMachineIdProvider ?? readMacOSPlatformUuid;
     this.randomIdProvider = options.randomIdProvider ?? createRandomDeviceId;
@@ -127,7 +125,7 @@ export class DeviceIdService {
         value: deviceId,
       });
     } catch {
-      // Keep activation working even when Keychain persistence is unavailable.
+      // Keep activation working even when secure storage persistence is unavailable.
     }
   }
 }

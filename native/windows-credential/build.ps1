@@ -1,0 +1,70 @@
+$ErrorActionPreference = "Stop"
+
+$RootDir = Resolve-Path (Join-Path $PSScriptRoot "..\..")
+$SrcFile = Join-Path $RootDir "native\windows-credential\src\credential.cc"
+$OutDir = Join-Path $RootDir "native\windows-credential\build\Release"
+$OutFile = Join-Path $OutDir "credential.node"
+
+if ($env:OS -ne "Windows_NT") {
+  Write-Host "skip Windows credential native build: only supported on Windows"
+  exit 0
+}
+
+$NodeCommand = Get-Command node -ErrorAction SilentlyContinue
+if (-not $NodeCommand) {
+  throw "node is required to locate Node-API headers"
+}
+
+$NodeBin = $NodeCommand.Source
+$NodePrefix = Split-Path (Split-Path $NodeBin -Parent) -Parent
+$NodeInclude = Join-Path $NodePrefix "include\node"
+if (-not (Test-Path (Join-Path $NodeInclude "node_api.h"))) {
+  throw "node_api.h not found at $NodeInclude"
+}
+
+$VsWhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+if (-not (Test-Path $VsWhere)) {
+  throw "vswhere.exe was not found"
+}
+
+$VsInstallPath = & $VsWhere `
+  -latest `
+  -products * `
+  -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
+  -property installationPath
+
+if (-not $VsInstallPath) {
+  throw "Visual Studio C++ build tools were not found"
+}
+
+$VsDevCmd = Join-Path $VsInstallPath "Common7\Tools\VsDevCmd.bat"
+if (-not (Test-Path $VsDevCmd)) {
+  throw "VsDevCmd.bat was not found at $VsDevCmd"
+}
+
+New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+
+$CompileCommand = @(
+  "`"$VsDevCmd`"",
+  "-arch=amd64",
+  "&&",
+  "cl",
+  "/nologo",
+  "/std:c++17",
+  "/O2",
+  "/EHsc",
+  "/LD",
+  "/DUNICODE",
+  "/D_UNICODE",
+  "/I`"$NodeInclude`"",
+  "`"$SrcFile`"",
+  "/link",
+  "/OUT:`"$OutFile`""
+) -join " "
+
+cmd.exe /c $CompileCommand
+if ($LASTEXITCODE -ne 0) {
+  exit $LASTEXITCODE
+}
+
+Write-Host "built $OutFile"

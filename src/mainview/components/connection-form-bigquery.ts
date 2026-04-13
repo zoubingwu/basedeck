@@ -13,7 +13,7 @@ export function getBigQueryCredentialUiState(input: {
 }): BigQueryCredentialUiState {
   if (input.willDeleteOnSave) {
     return {
-      helperText: "Save to remove the stored JSON key from Keychain.",
+      helperText: "Save to remove the stored JSON key from secure storage.",
       primaryActionLabel: "Choose JSON Key",
       statusText: "Will delete on save",
       showClear: false,
@@ -26,8 +26,8 @@ export function getBigQueryCredentialUiState(input: {
   if (hasImportedValue) {
     return {
       helperText: input.isEditing
-        ? "Imported JSON key will replace the stored key in Keychain when you save."
-        : "Imported JSON key will be stored in Keychain when you save.",
+        ? "Imported JSON key will replace the stored key in secure storage when you save."
+        : "Imported JSON key will be stored in secure storage when you save.",
       primaryActionLabel: "Choose JSON Key",
       statusText: "",
       showClear: true,
@@ -38,7 +38,7 @@ export function getBigQueryCredentialUiState(input: {
   if (input.isEditing) {
     return {
       helperText:
-        "Current JSON key is stored in Keychain and is not shown. Import a new file to replace it, or clear and save to remove it.",
+        "Current JSON key is stored in secure storage and is not shown. Import a new file to replace it, or clear and save to remove it.",
       primaryActionLabel: "Choose JSON Key",
       statusText: "",
       showClear: true,
@@ -48,7 +48,7 @@ export function getBigQueryCredentialUiState(input: {
 
   return {
     helperText:
-      "Import a Google service account JSON key. It will be stored in Keychain when you save.",
+      "Import a Google service account JSON key. It will be stored in secure storage when you save.",
     primaryActionLabel: "Choose JSON Key",
     statusText: "",
     showClear: false,

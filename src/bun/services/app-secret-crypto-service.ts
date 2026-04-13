@@ -4,16 +4,15 @@ import {
   APP_DISPLAY_NAME,
 } from "../../shared/app-identity";
 import type { EncryptedPayload } from "../../shared/contracts";
-import { MacOSKeychainSecretStore } from "./macos-keychain-secret-store";
 import type { SecretStore, SecretStoreErrorCode } from "./secret-store";
 import { SecretStoreError } from "./secret-store";
+import { createSecretStore } from "./secret-store-factory";
 
 const ENCRYPTION_ALGORITHM = "aes-256-gcm";
 const ENCRYPTION_IV_BYTES = 12;
 const MASTER_KEY_BYTES = 32;
 const MASTER_KEY_SERVICE = APP_BUNDLE_IDENTIFIER;
 const MASTER_KEY_ACCOUNT = APP_DISPLAY_NAME;
-const DEFAULT_AUTH_REASON = "Authenticate to access saved database credentials";
 const ENCRYPTED_PAYLOAD_VERSION = 1;
 
 function createUnavailableError(message: string): SecretStoreError {
@@ -49,10 +48,6 @@ function toSecretStoreError(error: unknown): SecretStoreError {
     "SECRET_STORE_INTERNAL",
     error instanceof Error && error.message ? error.message : String(error),
   );
-}
-
-function resolveAuthorizationReason(reason: string): string {
-  return reason.trim() || DEFAULT_AUTH_REASON;
 }
 
 function decodeStoredKey(value: string): Buffer {
@@ -116,16 +111,12 @@ export class AppSecretCryptoService {
   private readonly secretStore: SecretStore | null;
   private masterKey: Buffer | null | undefined = undefined;
   private masterKeyPromise: Promise<Buffer> | null = null;
-  private authorizationGranted = false;
-  private authorizationPromise: Promise<void> | null = null;
 
   constructor(options: { secretStore?: SecretStore | null } = {}) {
     this.secretStore =
       options.secretStore !== undefined
         ? options.secretStore
-        : process.platform === "darwin"
-          ? new MacOSKeychainSecretStore()
-          : null;
+        : createSecretStore();
   }
 
   isSupported(): boolean {
@@ -134,41 +125,6 @@ export class AppSecretCryptoService {
 
   hasLoadedKey(): boolean {
     return this.masterKey instanceof Buffer;
-  }
-
-  async authorize(reason: string): Promise<void> {
-    if (this.authorizationGranted) {
-      return;
-    }
-
-    if (!this.secretStore || !this.secretStore.isSupported()) {
-      throw createUnavailableError(
-        "macOS keychain is unavailable. Build native keychain module first.",
-      );
-    }
-
-    if (!this.secretStore.authorize) {
-      this.authorizationGranted = true;
-      return;
-    }
-
-    if (this.authorizationPromise) {
-      return this.authorizationPromise;
-    }
-
-    const authorize = this.secretStore
-      .authorize(resolveAuthorizationReason(reason))
-      .then(() => {
-        this.authorizationGranted = true;
-      });
-
-    this.authorizationPromise = authorize.finally(() => {
-      if (this.authorizationPromise === authorize) {
-        this.authorizationPromise = null;
-      }
-    });
-
-    return this.authorizationPromise;
   }
 
   async encryptText(value: string): Promise<EncryptedPayload> {
@@ -208,7 +164,7 @@ export class AppSecretCryptoService {
 
     if (!this.secretStore || !this.secretStore.isSupported()) {
       throw createUnavailableError(
-        "macOS keychain is unavailable. Build native keychain module first.",
+        "system credential store is unavailable in the current environment",
       );
     }
 
@@ -229,7 +185,7 @@ export class AppSecretCryptoService {
     const secretStore = this.secretStore;
     if (!secretStore || !secretStore.isSupported()) {
       throw createUnavailableError(
-        "macOS keychain is unavailable. Build native keychain module first.",
+        "system credential store is unavailable in the current environment",
       );
     }
 

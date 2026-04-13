@@ -28,6 +28,7 @@
 - Claude-compatible skill symlinks install to `~/.basedeck/.claude/skills/`
 - Claude MCP config is injected at launch with `--mcp-config`
 - macOS Keychain stores the shared master key under service `com.zoubingwu.basedeck` and account `BaseDeck`
+- Windows Credential Manager stores the same shared master key identity for Windows builds
 - Website billing and entitlement state lives in Cloudflare D1 binding `BILLING_DB`
 - AI transcript restore reads local Codex sessions from `~/.codex/sessions` and Claude project logs from `~/.claude/projects`
 
@@ -81,6 +82,7 @@
 - Source release trigger: `.github/workflows/publish.yml`
 - Public release build: companion repo workflow `.github/workflows/release.yml`
 - Public macOS downloads should publish a versioned `BaseDeck-<version>-macos-<arch>.tar.gz` archive plus the stable updater artifacts used by in-app updates
+- Public Windows downloads should publish a versioned `BaseDeck-<version>-windows-<arch>.zip` archive plus the stable updater artifacts used by in-app updates
 - Paid-update entitlement metadata is synced into `BILLING_DB.app_releases`; do not rely on GitHub `/releases/latest` ordering for billing decisions
 
 ## Frontend Testing Convention

@@ -57,7 +57,7 @@ const falseyTLSValues = new Set([
 
 const BIGQUERY_JSON_KEY_GUIDE_URL = `${DEFAULT_WEBSITE_URL}/guides/bigquery-json-key`;
 const D1_API_TOKEN_GUIDE_URL = `${DEFAULT_WEBSITE_URL}/guides/cloudflare-d1-api-token`;
-const EXISTING_BIGQUERY_KEY_LABEL = "Current JSON key stored in Keychain";
+const EXISTING_BIGQUERY_KEY_LABEL = "Current JSON key stored in secure storage";
 const COMPACT_FIELD_KEYS = new Set([
   "host",
   "port",
@@ -244,7 +244,7 @@ function getSecretFieldUiState(
     return {
       helperText: mergeFieldDescription(
         field.description,
-        "Save to remove the stored value from Keychain.",
+        "Save to remove the stored value from secure storage.",
       ),
       placeholder: "Will delete on save",
     };
@@ -257,8 +257,8 @@ function getSecretFieldUiState(
       helperText: mergeFieldDescription(
         field.description,
         input.isEditing
-          ? "New value will replace the stored value in Keychain when you save."
-          : "Will be saved in Keychain when you save.",
+          ? "New value will replace the stored value in secure storage when you save."
+          : "Will be saved in secure storage when you save.",
       ),
       placeholder: field.placeholder,
     };
@@ -268,7 +268,7 @@ function getSecretFieldUiState(
     return {
       helperText: mergeFieldDescription(
         field.description,
-        "Current value is stored in Keychain and is not shown. Leave blank to keep it, enter a new value to replace it, or clear and save to remove it.",
+        "Current value is stored in secure storage and is not shown. Leave blank to keep it, enter a new value to replace it, or clear and save to remove it.",
       ),
       placeholder: "Leave blank to keep stored value",
     };
@@ -278,8 +278,8 @@ function getSecretFieldUiState(
     helperText: mergeFieldDescription(
       field.description,
       field.required
-        ? "Saved in Keychain when you save."
-        : "If provided, saved in Keychain when you save.",
+        ? "Saved in secure storage when you save."
+        : "If provided, saved in secure storage when you save.",
     ),
     placeholder: field.placeholder,
   };
@@ -521,7 +521,7 @@ export function ConnectionFormDialog({
       setBigQueryCredentialFileName(importedCredential.fileName);
       toast.success("Credential Imported", {
         description:
-          "The BigQuery JSON key will be stored in Keychain when you save.",
+          "The BigQuery JSON key will be stored in secure storage when you save.",
       });
     } catch (error: unknown) {
       toast.error("Choose Credential File Failed", {

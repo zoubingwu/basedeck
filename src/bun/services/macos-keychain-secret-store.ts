@@ -1,11 +1,7 @@
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
-import {
-  APP_AUTH_PROMPT_PATH_ENV,
-  APP_KEYCHAIN_NODE_PATH_ENV,
-  AUTH_PROMPT_BINARY_NAME,
-} from "../../shared/app-identity";
+import { APP_KEYCHAIN_NODE_PATH_ENV } from "../../shared/app-identity";
 import {
   type SecretDeleteInput,
   type SecretGetInput,
@@ -20,9 +16,6 @@ type KeychainNativeBinding = {
   getSecret: (service: string, account: string) => string;
   deleteSecret: (service: string, account: string) => void;
 };
-
-const AUTH_PROMPT_EXIT_CANCELLED = 2;
-const AUTH_PROMPT_EXIT_UNAVAILABLE = 3;
 
 function createUnavailableError(message: string): SecretStoreError {
   return new SecretStoreError("SECRET_STORE_UNAVAILABLE", message);
@@ -99,76 +92,6 @@ function loadNativeBinding(): KeychainNativeBinding {
   );
 }
 
-function candidateAuthPromptPaths(): string[] {
-  const explicit = process.env[APP_AUTH_PROMPT_PATH_ENV]?.trim();
-  const execDir = dirname(process.execPath);
-
-  const candidates = [
-    explicit,
-    join(
-      process.cwd(),
-      "native/auth-prompt-macos/build/Release",
-      AUTH_PROMPT_BINARY_NAME,
-    ),
-    join(
-      process.cwd(),
-      "native/auth-prompt-macos/build",
-      AUTH_PROMPT_BINARY_NAME,
-    ),
-    join(
-      execDir,
-      "..",
-      "Resources",
-      "app",
-      "native",
-      "auth-prompt-macos",
-      "build",
-      "Release",
-      AUTH_PROMPT_BINARY_NAME,
-    ),
-    join(
-      import.meta.dir,
-      "..",
-      "..",
-      "..",
-      "native",
-      "auth-prompt-macos",
-      "build",
-      "Release",
-      AUTH_PROMPT_BINARY_NAME,
-    ),
-    join(
-      import.meta.dir,
-      "..",
-      "..",
-      "..",
-      "native",
-      "auth-prompt-macos",
-      "build",
-      AUTH_PROMPT_BINARY_NAME,
-    ),
-  ].filter((item): item is string => Boolean(item));
-
-  return Array.from(new Set(candidates.map((item) => resolve(item))));
-}
-
-function resolveAuthPromptPath(): string {
-  const checked: string[] = [];
-
-  for (const candidate of candidateAuthPromptPaths()) {
-    checked.push(candidate);
-    if (!existsSync(candidate)) {
-      continue;
-    }
-
-    return candidate;
-  }
-
-  throw createUnavailableError(
-    `macOS auth prompt helper not found (checked: ${checked.join(", ")})`,
-  );
-}
-
 function isSecretStoreErrorCode(value: unknown): value is SecretStoreErrorCode {
   return (
     value === "SECRET_AUTH_CANCELLED" ||
@@ -205,13 +128,11 @@ export function coerceSecretStoreError(error: unknown): SecretStoreError {
 
 export class MacOSKeychainSecretStore implements SecretStore {
   private readonly binding: KeychainNativeBinding | null;
-  private readonly authPromptPath: string | null;
   private readonly loadError: SecretStoreError | null;
 
   constructor() {
     if (process.platform !== "darwin") {
       this.binding = null;
-      this.authPromptPath = null;
       this.loadError = createUnavailableError(
         "macOS keychain store is unavailable on this platform",
       );
@@ -219,7 +140,6 @@ export class MacOSKeychainSecretStore implements SecretStore {
     }
 
     let binding: KeychainNativeBinding | null = null;
-    let authPromptPath: string | null = null;
     let loadError: SecretStoreError | null = null;
 
     try {
@@ -231,91 +151,28 @@ export class MacOSKeychainSecretStore implements SecretStore {
           : createUnavailableError(String(error));
     }
 
-    if (!loadError) {
-      try {
-        authPromptPath = resolveAuthPromptPath();
-      } catch (error) {
-        loadError =
-          error instanceof SecretStoreError
-            ? error
-            : createUnavailableError(String(error));
-      }
-    }
-
     this.binding = binding;
-    this.authPromptPath = authPromptPath;
     this.loadError = loadError;
   }
 
   isSupported(): boolean {
-    return this.binding !== null && this.authPromptPath !== null;
+    return this.binding !== null;
   }
 
-  private assertSupport(): {
-    binding: KeychainNativeBinding;
-    authPromptPath: string;
-  } {
-    if (!this.binding || !this.authPromptPath) {
+  private assertSupport(): KeychainNativeBinding {
+    if (!this.binding) {
       throw (
         this.loadError ||
-        createUnavailableError(
-          "macOS keychain native module or auth prompt helper is not loaded",
-        )
+        createUnavailableError("macOS keychain native module is not loaded")
       );
     }
 
-    return {
-      binding: this.binding,
-      authPromptPath: this.authPromptPath,
-    };
-  }
-
-  private runAuthPrompt(reason: string): void {
-    const { authPromptPath } = this.assertSupport();
-    const result = Bun.spawnSync([authPromptPath, reason], {
-      stdout: "ignore",
-      stderr: "pipe",
-    });
-
-    if (result.exitCode === 0) {
-      return;
-    }
-
-    const errorText = Buffer.from(result.stderr).toString("utf8").trim();
-    if (result.exitCode === AUTH_PROMPT_EXIT_CANCELLED) {
-      throw new SecretStoreError(
-        "SECRET_AUTH_CANCELLED",
-        errorText || "authentication cancelled",
-      );
-    }
-
-    if (result.exitCode === AUTH_PROMPT_EXIT_UNAVAILABLE) {
-      throw new SecretStoreError(
-        "SECRET_STORE_UNAVAILABLE",
-        errorText || "authentication unavailable",
-      );
-    }
-
-    throw new SecretStoreError(
-      "SECRET_STORE_INTERNAL",
-      errorText ||
-        `authentication helper failed with exit code ${String(result.exitCode)}`,
-    );
-  }
-
-  async authorize(reason: string): Promise<void> {
-    try {
-      const normalizedReason =
-        reason.trim() || "Authenticate to access saved database credentials";
-      this.runAuthPrompt(normalizedReason);
-    } catch (error) {
-      throw coerceSecretStoreError(error);
-    }
+    return this.binding;
   }
 
   async setSecret(input: SecretSetInput): Promise<void> {
     try {
-      const { binding } = this.assertSupport();
+      const binding = this.assertSupport();
       binding.setSecret(input.service, input.account, input.value);
     } catch (error) {
       throw coerceSecretStoreError(error);
@@ -324,7 +181,7 @@ export class MacOSKeychainSecretStore implements SecretStore {
 
   async getSecret(input: SecretGetInput): Promise<string> {
     try {
-      const { binding } = this.assertSupport();
+      const binding = this.assertSupport();
       return binding.getSecret(input.service, input.account);
     } catch (error) {
       throw coerceSecretStoreError(error);
@@ -333,7 +190,7 @@ export class MacOSKeychainSecretStore implements SecretStore {
 
   async deleteSecret(input: SecretDeleteInput): Promise<void> {
     try {
-      const { binding } = this.assertSupport();
+      const binding = this.assertSupport();
       binding.deleteSecret(input.service, input.account);
     } catch (error) {
       throw coerceSecretStoreError(error);

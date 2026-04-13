@@ -14,7 +14,6 @@ import { SecretStoreError } from "./secret-store";
 
 class MemorySecretStore implements SecretStore {
   private readonly values = new Map<string, string>();
-  private authorizeCalls = 0;
   private getCalls = 0;
 
   isSupported(): boolean {
@@ -23,10 +22,6 @@ class MemorySecretStore implements SecretStore {
 
   async setSecret(input: SecretSetInput): Promise<void> {
     this.values.set(`${input.service}:${input.account}`, input.value);
-  }
-
-  async authorize(_reason: string): Promise<void> {
-    this.authorizeCalls += 1;
   }
 
   async getSecret(input: SecretGetInput): Promise<string> {
@@ -54,10 +49,6 @@ class MemorySecretStore implements SecretStore {
   readGetCalls(): number {
     return this.getCalls;
   }
-
-  readAuthorizeCalls(): number {
-    return this.authorizeCalls;
-  }
 }
 
 describe("app secret crypto service", () => {
@@ -84,20 +75,5 @@ describe("app secret crypto service", () => {
     const encrypted = await service.encryptText("hello");
     expect(await service.decryptText(encrypted)).toBe("hello");
     expect(secretStore.readGetCalls()).toBe(1);
-  });
-
-  it("authorizes only once per process even if the master key was loaded earlier", async () => {
-    const secretStore = new MemorySecretStore();
-    const service = new AppSecretCryptoService({ secretStore });
-
-    await service.encryptText("hello");
-    await service.authorize(
-      "Authenticate to access saved database credentials",
-    );
-    await service.authorize(
-      "Authenticate to access saved database credentials",
-    );
-
-    expect(secretStore.readAuthorizeCalls()).toBe(1);
   });
 });

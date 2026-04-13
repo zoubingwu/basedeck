@@ -587,7 +587,7 @@ export class SchemaContextCacheService {
 
     if (!this.cryptoService || !this.cryptoService.isSupported()) {
       this.logPersistenceDisabled(
-        "schema context cache persistence disabled because Keychain is unavailable",
+        "schema context cache persistence disabled because secure storage is unavailable",
       );
       return createEmptySnapshot(connectionId);
     }
@@ -634,7 +634,7 @@ export class SchemaContextCacheService {
   private async flushDirtyEntries(): Promise<void> {
     if (!this.cryptoService || !this.cryptoService.isSupported()) {
       this.logPersistenceDisabled(
-        "schema context cache persistence disabled because Keychain is unavailable",
+        "schema context cache persistence disabled because secure storage is unavailable",
       );
       this.dirtyConnectionIds.clear();
       return;

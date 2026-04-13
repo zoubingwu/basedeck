@@ -10,6 +10,7 @@ import { ConfigService } from "./config-service";
 import { ConnectorGatewayService } from "./connector-gateway-service";
 import { logger } from "./logger-service";
 import { SecretStoreError } from "./secret-store";
+import { supportsSystemSecretStore } from "./secret-store-factory";
 
 type ConnectionCredentialServiceOptions = {
   cryptoService?: AppSecretCryptoService;
@@ -40,7 +41,7 @@ export class ConnectionCredentialService {
   }
 
   private usesExternalSecretStore(): boolean {
-    return this.platform === "darwin";
+    return supportsSystemSecretStore(this.platform);
   }
 
   private ensureCryptoAvailable(): void {
@@ -53,7 +54,7 @@ export class ConnectionCredentialService {
 
     throw createAppError(
       APP_ERROR_CODES.SECRET_STORE_UNAVAILABLE,
-      "macOS keychain is unavailable. Build native keychain module first.",
+      "system credential store is unavailable in the current environment",
     );
   }
 

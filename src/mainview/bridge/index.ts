@@ -44,11 +44,11 @@ function toFriendlyErrorByCode(code: string): string | null {
     case APP_ERROR_CODES.SECRET_AUTH_CANCELLED:
       return "Authentication was cancelled. Please authenticate to continue.";
     case APP_ERROR_CODES.SECRET_NOT_FOUND:
-      return "Saved secret was not found in Keychain. Re-enter credentials and save again.";
+      return "Saved secret was not found in secure storage. Re-enter credentials and save again.";
     case APP_ERROR_CODES.SECRET_STORE_UNAVAILABLE:
-      return "Keychain is unavailable in the current environment. Ensure native keychain module is built and run inside the desktop app.";
+      return "Secure storage is unavailable in the current environment. Ensure the native credential module is built and run inside the desktop app.";
     case APP_ERROR_CODES.SECRET_STORE_INTERNAL:
-      return "Failed to access Keychain due to an internal error.";
+      return "Failed to access secure storage due to an internal error.";
     case APP_ERROR_CODES.COMMUNITY_CONNECTION_LIMIT_REACHED:
       return "Saved connections are no longer limited in the beta.";
     case APP_ERROR_CODES.CONNECTION_NAME_REQUIRED:

@@ -83,7 +83,7 @@ const BIGQUERY_MANIFEST: ConnectorManifest = {
       secret: true,
       required: true,
       description:
-        "Imports a Google service account JSON key and stores it in Keychain.",
+        "Imports a Google service account JSON key and stores it in secure storage.",
     },
   ],
 };

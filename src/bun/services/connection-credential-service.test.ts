@@ -22,7 +22,6 @@ import { SecretStoreError } from "./secret-store";
 
 class MemorySecretStore implements SecretStore {
   private readonly values = new Map<string, string>();
-  private authorizeCalls = 0;
 
   isSupported(): boolean {
     return true;
@@ -30,10 +29,6 @@ class MemorySecretStore implements SecretStore {
 
   async setSecret(input: SecretSetInput): Promise<void> {
     this.values.set(`${input.service}:${input.account}`, input.value);
-  }
-
-  async authorize(_reason: string): Promise<void> {
-    this.authorizeCalls += 1;
   }
 
   async getSecret(input: SecretGetInput): Promise<string> {
@@ -59,10 +54,6 @@ class MemorySecretStore implements SecretStore {
 
   keys(): string[] {
     return Array.from(this.values.keys()).sort();
-  }
-
-  readAuthorizeCalls(): number {
-    return this.authorizeCalls;
   }
 }
 
@@ -290,7 +281,7 @@ describe("connection credential service", () => {
     );
   });
 
-  it("reuses stored secrets without a proactive auth prompt", async () => {
+  it("reuses stored secrets without a separate auth step", async () => {
     const connectionId = "conn-3";
     const configService = new MemoryConfigService();
     const connectorService = new StubConnectorGatewayService();
@@ -327,9 +318,7 @@ describe("connection credential service", () => {
         password: "",
       },
     } satisfies ConnectionProfile);
-
     expect(resolved.options.password).toBe("secret-3");
-    expect(secretStore.readAuthorizeCalls()).toBe(0);
   });
 
   it("allows more than two saved connections without license gating", async () => {
