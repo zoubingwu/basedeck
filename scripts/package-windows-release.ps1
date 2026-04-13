@@ -124,6 +124,8 @@ if (Test-Path $buildDir) {
 
 Log "building stable Windows bundle"
 Set-Location $ProjectRoot
+bun run patch:electrobun-updater
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 bun run build:native:secret-store
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 vite build
