@@ -32,6 +32,19 @@ if (-not $NodeInclude) {
   throw "node_api.h not found. checked: $($NodeIncludeCandidates -join ', ')"
 }
 
+$NodeLibCandidates = @(
+  (Join-Path $NodeDir "node.lib"),
+  (Join-Path (Split-Path $NodeDir -Parent) "node.lib")
+)
+
+$NodeLib = $NodeLibCandidates | Where-Object {
+  Test-Path $_
+} | Select-Object -First 1
+
+if (-not $NodeLib) {
+  throw "node.lib not found. checked: $($NodeLibCandidates -join ', ')"
+}
+
 $VsWhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
 if (-not (Test-Path $VsWhere)) {
   throw "vswhere.exe was not found"
@@ -69,7 +82,8 @@ $CompileCommand = @(
   "/I`"$NodeInclude`"",
   "`"$SrcFile`"",
   "/link",
-  "/OUT:`"$OutFile`""
+  "/OUT:`"$OutFile`"",
+  "`"$NodeLib`""
 ) -join " "
 
 cmd.exe /c $CompileCommand
