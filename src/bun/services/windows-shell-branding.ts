@@ -11,6 +11,18 @@ type WindowHandle = {
   ptr: Pointer;
 };
 
+const IMAGE_ICON = 1;
+const LR_LOADFROMFILE = 0x0010;
+const WM_SETICON = 0x0080;
+const ICON_SMALL = 0;
+const ICON_BIG = 1;
+const GCLP_HICON = -14;
+const GCLP_HICONSM = -34;
+const SM_CXICON = 11;
+const SM_CYICON = 12;
+const SM_CXSMICON = 49;
+const SM_CYSMICON = 50;
+
 type Shell32Binding = ReturnType<
   typeof dlopen<{
     SetCurrentProcessExplicitAppUserModelID: {
@@ -21,6 +33,40 @@ type Shell32Binding = ReturnType<
 >;
 
 let shell32Binding: Shell32Binding | null = null;
+
+type User32Binding = ReturnType<
+  typeof dlopen<{
+    IsWindow: {
+      args: [FFIType.ptr];
+      returns: FFIType.bool;
+    };
+    GetSystemMetrics: {
+      args: [FFIType.i32];
+      returns: FFIType.i32;
+    };
+    LoadImageW: {
+      args: [
+        FFIType.ptr,
+        FFIType.ptr,
+        FFIType.u32,
+        FFIType.i32,
+        FFIType.i32,
+        FFIType.u32,
+      ];
+      returns: FFIType.ptr;
+    };
+    SendMessageW: {
+      args: [FFIType.ptr, FFIType.u32, FFIType.u64, FFIType.ptr];
+      returns: FFIType.ptr;
+    };
+    SetClassLongPtrW: {
+      args: [FFIType.ptr, FFIType.i32, FFIType.ptr];
+      returns: FFIType.ptr;
+    };
+  }>
+>;
+
+let user32Binding: User32Binding | null = null;
 
 function getShell32Binding(): Shell32Binding {
   if (!shell32Binding) {
@@ -35,6 +81,42 @@ function getShell32Binding(): Shell32Binding {
   return shell32Binding;
 }
 
+function getUser32Binding(): User32Binding {
+  if (!user32Binding) {
+    user32Binding = dlopen("user32.dll", {
+      IsWindow: {
+        args: [FFIType.ptr],
+        returns: FFIType.bool,
+      },
+      GetSystemMetrics: {
+        args: [FFIType.i32],
+        returns: FFIType.i32,
+      },
+      LoadImageW: {
+        args: [
+          FFIType.ptr,
+          FFIType.ptr,
+          FFIType.u32,
+          FFIType.i32,
+          FFIType.i32,
+          FFIType.u32,
+        ],
+        returns: FFIType.ptr,
+      },
+      SendMessageW: {
+        args: [FFIType.ptr, FFIType.u32, FFIType.u64, FFIType.ptr],
+        returns: FFIType.ptr,
+      },
+      SetClassLongPtrW: {
+        args: [FFIType.ptr, FFIType.i32, FFIType.ptr],
+        returns: FFIType.ptr,
+      },
+    });
+  }
+
+  return user32Binding;
+}
+
 function toWideCString(value: string): Uint16Array {
   const buffer = new Uint16Array(value.length + 1);
   for (let index = 0; index < value.length; index += 1) {
@@ -42,6 +124,33 @@ function toWideCString(value: string): Uint16Array {
   }
   buffer[value.length] = 0;
   return buffer;
+}
+
+function readWindowIconSize(metric: number, fallback: number): number {
+  const user32 = getUser32Binding();
+  return user32.symbols.GetSystemMetrics(metric) || fallback;
+}
+
+function loadIconHandle(
+  iconPath: string,
+  width: number,
+  height: number,
+): Pointer {
+  const user32 = getUser32Binding();
+  const iconHandle = user32.symbols.LoadImageW(
+    null,
+    ptr(toWideCString(iconPath)),
+    IMAGE_ICON,
+    width,
+    height,
+    LR_LOADFROMFILE,
+  );
+
+  if (!iconHandle) {
+    throw new Error(`failed to load Windows icon from ${iconPath}`);
+  }
+
+  return iconHandle;
 }
 
 function resolveBundledWindowsIconPath(): string | null {
@@ -91,4 +200,25 @@ export function applyWindowsWindowBranding(window: WindowHandle): void {
   }
 
   electrobunNative.symbols.setWindowIcon(window.ptr, toCString(iconPath));
+
+  const user32 = getUser32Binding();
+  if (!user32.symbols.IsWindow(window.ptr)) {
+    return;
+  }
+
+  const bigIcon = loadIconHandle(
+    iconPath,
+    readWindowIconSize(SM_CXICON, 32),
+    readWindowIconSize(SM_CYICON, 32),
+  );
+  const smallIcon = loadIconHandle(
+    iconPath,
+    readWindowIconSize(SM_CXSMICON, 16),
+    readWindowIconSize(SM_CYSMICON, 16),
+  );
+
+  user32.symbols.SetClassLongPtrW(window.ptr, GCLP_HICON, bigIcon);
+  user32.symbols.SetClassLongPtrW(window.ptr, GCLP_HICONSM, smallIcon);
+  user32.symbols.SendMessageW(window.ptr, WM_SETICON, ICON_BIG, bigIcon);
+  user32.symbols.SendMessageW(window.ptr, WM_SETICON, ICON_SMALL, smallIcon);
 }
