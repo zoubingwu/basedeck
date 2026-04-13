@@ -1,6 +1,6 @@
 import { APP_DISPLAY_NAME } from "@shared/app-identity";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { APP_EVENTS, api, onEvent } from "@/bridge";
 import MainDataView from "@/components/MainDataView";
 import TitleBar from "@/components/TitleBar";
@@ -11,8 +11,24 @@ import { queryKeys } from "@/lib/query-keys";
 import { useAppShellStore } from "@/stores/app-shell-store";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 
+type RuntimePlatform = "darwin" | "win32" | "linux";
+
+function inferRuntimePlatform(): RuntimePlatform {
+  const userAgent = navigator.userAgent.toLowerCase();
+  if (userAgent.includes("mac")) {
+    return "darwin";
+  }
+  if (userAgent.includes("win")) {
+    return "win32";
+  }
+  return "linux";
+}
+
 function App() {
   const queryClient = useQueryClient();
+  const [runtimePlatform, setRuntimePlatform] = useState<RuntimePlatform>(
+    inferRuntimePlatform(),
+  );
   const currentView = useAppShellStore((state) => state.currentView);
   const connectionProfile = useAppShellStore(
     (state) => state.connectionProfile,
@@ -52,6 +68,23 @@ function App() {
   useEffect(() => {
     let cancelled = false;
 
+    void api.window
+      .getRuntimePlatform()
+      .then((platform) => {
+        if (!cancelled) {
+          setRuntimePlatform(platform);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
     void (async () => {
       try {
         const validatedState = await api.license.validate();
@@ -85,6 +118,7 @@ function App() {
   const title = connectionName
     ? `${APP_DISPLAY_NAME} - ${connectionName}`
     : APP_DISPLAY_NAME;
+  const usesCustomTitleBar = runtimePlatform === "darwin";
 
   const renderView = () => {
     switch (currentView) {
@@ -104,7 +138,7 @@ function App() {
       className="flex h-screen w-screen flex-col overflow-hidden"
     >
       <UpgradePromptDialog />
-      <TitleBar title={title} />
+      {usesCustomTitleBar ? <TitleBar title={title} /> : null}
       <div
         data-testid="app-shell-content"
         className="flex-1 min-h-0 overflow-auto"

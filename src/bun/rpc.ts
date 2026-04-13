@@ -853,6 +853,20 @@ export function createBunRPC(windowController: WindowController) {
           windowController.unmaximise();
         },
 
+        async windowGetRuntimePlatform(
+          _payload: unknown,
+        ): Promise<"darwin" | "win32" | "linux"> {
+          if (process.platform === "darwin") {
+            return "darwin";
+          }
+
+          if (process.platform === "win32") {
+            return "win32";
+          }
+
+          return "linux";
+        },
+
         async clipboardGetText(_payload: unknown): Promise<string> {
           return windowController.readClipboardText();
         },

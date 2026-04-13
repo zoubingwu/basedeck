@@ -216,6 +216,10 @@ type BunRequests = {
     params: EmptyParams;
     response: void;
   };
+  windowGetRuntimePlatform: {
+    params: EmptyParams;
+    response: "darwin" | "win32" | "linux";
+  };
   clipboardGetText: {
     params: EmptyParams;
     response: string;

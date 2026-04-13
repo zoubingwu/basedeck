@@ -472,7 +472,7 @@ async function createMainWindow(): Promise<void> {
   mainWindow = new BrowserWindow({
     title: APP_TITLE,
     url,
-    titleBarStyle: "hiddenInset",
+    titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "default",
     frame: {
       x: frameX,
       y: frameY,

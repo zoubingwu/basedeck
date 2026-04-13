@@ -406,6 +406,10 @@ export const api = {
       callRPC("windowMaximise", () => getRPC().request.windowMaximise({})),
     unmaximise: () =>
       callRPC("windowUnmaximise", () => getRPC().request.windowUnmaximise({})),
+    getRuntimePlatform: () =>
+      callRPC("windowGetRuntimePlatform", () =>
+        getRPC().request.windowGetRuntimePlatform({}),
+      ),
     getClipboardText: () =>
       callRPC("clipboardGetText", () => getRPC().request.clipboardGetText({})),
     pickSQLiteFile: (input: { currentPath?: string }) =>
