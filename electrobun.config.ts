@@ -1,3 +1,5 @@
+/// <reference types="@types/bun" />
+
 import type { ElectrobunConfig } from "electrobun";
 import { existsSync } from "node:fs";
 import { APP_VERSION } from "./src/bun/app-meta";

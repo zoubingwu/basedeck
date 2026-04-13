@@ -9,8 +9,7 @@
     "allowJs": false,
     "resolveJsonModule": true,
     "noEmit": true,
-    "types": ["bun-types"],
-    "baseUrl": ".",
+    "types": ["@types/bun"],
     "paths": {
       "@shared/*": ["./src/shared/*"]
     }
