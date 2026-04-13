@@ -12,6 +12,8 @@ import { queryClient } from "./query-client";
 const container = document.getElementById("root");
 const root = createRoot(container!);
 
+console.log("Welcome to Velodeck! 🚀");
+
 root.render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
