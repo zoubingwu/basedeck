@@ -81,6 +81,33 @@ function Sync-ElectrobunWindowsIconTool($packageName) {
   Copy-Item -Path $sourceDir -Destination $destinationDir -Recurse -Force
 }
 
+function Resolve-RceditPath() {
+  $candidates = @(
+    (Join-Path $ProjectRoot "node_modules\rcedit\bin\rcedit-x64.exe"),
+    (Join-Path $ProjectRoot "node_modules\rcedit\bin\rcedit.exe")
+  )
+
+  foreach ($candidate in $candidates) {
+    if (Test-Path $candidate) {
+      return $candidate
+    }
+  }
+
+  Fail "rcedit executable was not found in node_modules"
+}
+
+function Apply-ExecutableIcon($targetPath, $rceditPath) {
+  if (-not (Test-Path $targetPath)) {
+    Fail "icon target executable was not found: $targetPath"
+  }
+
+  Log "embedding application icon into $targetPath"
+  & $rceditPath $targetPath --set-icon $iconPath
+  if ($LASTEXITCODE -ne 0) {
+    Fail "failed to embed icon into $targetPath"
+  }
+}
+
 $rawArch = $env:PROCESSOR_ARCHITECTURE
 switch ($rawArch) {
   "AMD64" { $arch = "x64" }
@@ -102,6 +129,7 @@ if (-not (Test-Path $iconPath)) {
 
 $publicInstallerBaseName = "BaseDeck-$appVersion-windows-$arch"
 $publicInstallerPath = Join-Path $ArtifactsDir "$publicInstallerBaseName.exe"
+$rceditPath = Resolve-RceditPath()
 
 Log "cleaning previous Windows installer"
 if (Test-Path $publicInstallerPath) {
@@ -121,6 +149,14 @@ vite build
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 electrobun build --env=stable
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+$appBundleDir = Get-ChildItem $buildDir -Directory | Select-Object -First 1
+if (-not $appBundleDir) {
+  Fail "built Windows app directory was not found in $buildDir"
+}
+
+$launcherPath = Join-Path $appBundleDir.FullName "bin\launcher.exe"
+Apply-ExecutableIcon $launcherPath $rceditPath
 
 $manifestPath = Join-Path $ArtifactsDir "$platformPrefix-update.json"
 $updateTarball = Get-ChildItem $ArtifactsDir -File | Where-Object {
@@ -165,6 +201,8 @@ $setupExe = Get-ChildItem $bundleDir -File | Where-Object {
 if (-not $setupExe) {
   Fail "setup executable not found after expanding $($setupArchive.Name)"
 }
+
+Apply-ExecutableIcon $setupExe.FullName $rceditPath
 
 $setupBundleDir = Join-Path $bundleDir ".installer"
 if (-not (Test-Path $setupBundleDir)) {
