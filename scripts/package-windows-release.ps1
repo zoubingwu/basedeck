@@ -1,9 +1,9 @@
 $ErrorActionPreference = "Stop"
 
 ###############################################################################
-# Package the public Windows download as a versioned archive.
+# Package the public Windows download as a standard installer.
 # - Build the stable Windows bundle so updater artifacts are generated.
-# - Reuse Electrobun's setup archive as the public download archive.
+# - Wrap Electrobun's setup bundle in an Inno Setup wizard installer.
 # - Keep updater artifacts alongside the public archive for in-app updates.
 ###############################################################################
 
@@ -14,6 +14,46 @@ function Fail($message) {
 
 function Log($message) {
   Write-Host "[windows-release] $message"
+}
+
+function Resolve-IsccPath() {
+  $command = Get-Command iscc.exe -ErrorAction SilentlyContinue
+  if ($command) {
+    return $command.Source
+  }
+
+  $candidates = @(
+    (Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"),
+    (Join-Path $env:ProgramFiles "Inno Setup 6\ISCC.exe")
+  )
+
+  foreach ($candidate in $candidates) {
+    if (Test-Path $candidate) {
+      return $candidate
+    }
+  }
+
+  return $null
+}
+
+function Ensure-IsccPath() {
+  $isccPath = Resolve-IsccPath
+  if ($isccPath) {
+    return $isccPath
+  }
+
+  Log "installing Inno Setup"
+  choco install innosetup --no-progress -y | Out-Host
+  if ($LASTEXITCODE -ne 0) {
+    Fail "failed to install Inno Setup"
+  }
+
+  $isccPath = Resolve-IsccPath
+  if (-not $isccPath) {
+    Fail "ISCC.exe was not found after installing Inno Setup"
+  }
+
+  return $isccPath
 }
 
 if ($env:OS -ne "Windows_NT") {
@@ -33,18 +73,22 @@ switch ($rawArch) {
 
 $platformPrefix = "stable-win-$arch"
 $buildDir = Join-Path $ProjectRoot "build\$platformPrefix"
+$iconPath = Join-Path $ProjectRoot "assets\icon.ico"
 $packageJson = Get-Content (Join-Path $ProjectRoot "package.json") -Raw | ConvertFrom-Json
 $appVersion = $packageJson.version
 if (-not $appVersion) {
   Fail "could not read version from package.json"
 }
+if (-not (Test-Path $iconPath)) {
+  Fail "Windows icon not found at $iconPath"
+}
 
-$archiveBaseName = "BaseDeck-$appVersion-windows-$arch"
-$archivePath = Join-Path $ArtifactsDir "$archiveBaseName.zip"
+$publicInstallerBaseName = "BaseDeck-$appVersion-windows-$arch"
+$publicInstallerPath = Join-Path $ArtifactsDir "$publicInstallerBaseName.exe"
 
-Log "cleaning previous Windows archive"
-if (Test-Path $archivePath) {
-  Remove-Item $archivePath -Force
+Log "cleaning previous Windows installer"
+if (Test-Path $publicInstallerPath) {
+  Remove-Item $publicInstallerPath -Force
 }
 if (Test-Path $buildDir) {
   Remove-Item $buildDir -Recurse -Force
@@ -79,11 +123,78 @@ if (-not $setupArchive) {
   Fail "stable Windows setup archive not found in $ArtifactsDir"
 }
 
-Log "creating public archive $archivePath"
-Copy-Item $setupArchive.FullName $archivePath -Force
+$isccPath = Ensure-IsccPath
+$workDir = Join-Path $env:TEMP "basedeck-release-$appVersion-$arch"
+$bundleDir = Join-Path $workDir "bundle"
+$installerScriptPath = Join-Path $workDir "installer.iss"
+$installerOutputDir = Join-Path $workDir "output"
 
-if (-not (Test-Path $archivePath)) {
-  Fail "public Windows archive was not created at $archivePath"
+if (Test-Path $workDir) {
+  Remove-Item $workDir -Recurse -Force
+}
+
+New-Item -ItemType Directory -Path $bundleDir -Force | Out-Null
+New-Item -ItemType Directory -Path $installerOutputDir -Force | Out-Null
+
+Log "expanding Electrobun setup bundle"
+Expand-Archive -LiteralPath $setupArchive.FullName -DestinationPath $bundleDir -Force
+
+$setupExe = Get-ChildItem $bundleDir -File | Where-Object {
+  $_.Name -like "*-Setup.exe"
+} | Select-Object -First 1
+if (-not $setupExe) {
+  Fail "setup executable not found after expanding $($setupArchive.Name)"
+}
+
+$setupBundleDir = Join-Path $bundleDir ".installer"
+if (-not (Test-Path $setupBundleDir)) {
+  Fail "setup payload directory not found after expanding $($setupArchive.Name)"
+}
+
+$innoScript = @"
+[Setup]
+AppId={{com.zoubingwu.basedeck}}
+AppName=BaseDeck
+AppVersion=$appVersion
+AppPublisher=BaseDeck
+DefaultDirName={localappdata}\Programs\BaseDeck
+CreateAppDir=no
+DisableDirPage=yes
+DisableProgramGroupPage=yes
+PrivilegesRequired=lowest
+SetupIconFile=$iconPath
+Uninstallable=no
+OutputDir=$installerOutputDir
+OutputBaseFilename=$publicInstallerBaseName
+Compression=lzma
+SolidCompression=yes
+WizardStyle=modern
+
+[Files]
+Source: "$($setupExe.FullName)"; DestDir: "{tmp}\basedeck-installer"; Flags: deleteafterinstall
+Source: "$setupBundleDir\*"; DestDir: "{tmp}\basedeck-installer\.installer"; Flags: deleteafterinstall recursesubdirs createallsubdirs
+
+[Run]
+Filename: "{tmp}\basedeck-installer\$($setupExe.Name)"; Flags: waituntilterminated runhidden
+"@
+
+Set-Content -Path $installerScriptPath -Value $innoScript -Encoding UTF8
+
+Log "building public installer $publicInstallerPath"
+& $isccPath $installerScriptPath | Out-Host
+if ($LASTEXITCODE -ne 0) {
+  Fail "Inno Setup build failed"
+}
+
+$builtInstaller = Join-Path $installerOutputDir "$publicInstallerBaseName.exe"
+if (-not (Test-Path $builtInstaller)) {
+  Fail "public Windows installer was not created at $builtInstaller"
+}
+
+Move-Item -Path $builtInstaller -Destination $publicInstallerPath -Force
+
+if (-not (Test-Path $publicInstallerPath)) {
+  Fail "public Windows installer was not created at $publicInstallerPath"
 }
 
 Log "keeping updater artifacts for in-app updates"
@@ -93,4 +204,4 @@ if (Test-Path $buildDir) {
 
 Log "verified updater manifest $([System.IO.Path]::GetFileName($manifestPath))"
 Log "verified updater tarball $($updateTarball.Name)"
-Log "public Windows archive ready at $archivePath"
+Log "public Windows installer ready at $publicInstallerPath"
