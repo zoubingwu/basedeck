@@ -8,6 +8,7 @@ param(
   [string]$Value = ""
 )
 
+Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 [Console]::InputEncoding = [System.Text.Encoding]::UTF8
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -69,8 +70,12 @@ function Get-ErrorCode([int]$win32Error) {
   }
 }
 
+function Get-Win32Message([int]$win32Error) {
+  return ([ComponentModel.Win32Exception]::new($win32Error)).Message
+}
+
 function Get-TargetName([string]$service, [string]$account) {
-  return "$namespacePrefix:$($service.Length):$service:$($account.Length):$account"
+  return ('{0}:{1}:{2}:{3}:{4}' -f $namespacePrefix, $service.Length, $service, $account.Length, $account)
 }
 
 function Set-Secret([string]$service, [string]$account, [string]$secretValue) {
@@ -91,13 +96,12 @@ function Set-Secret([string]$service, [string]$account, [string]$secretValue) {
     $credential.CredentialBlob = $blob
     $credential.Persist = $persistLocalMachine
 
-    if ([CredentialNative]::CredWrite([ref]$credential, 0)) {
-      return
+    if (-not [CredentialNative]::CredWrite([ref]$credential, 0)) {
+      $win32Error = [System.Runtime.InteropServices.Marshal]::GetLastWin32Error()
+      $win32Message = Get-Win32Message $win32Error
+      $message = "CredWrite failed ($win32Error): $win32Message"
+      Write-Failure (Get-ErrorCode $win32Error) $message
     }
-
-    $win32Error = [System.Runtime.InteropServices.Marshal]::GetLastWin32Error()
-    $message = "CredWrite failed ($win32Error): $(([ComponentModel.Win32Exception]::new($win32Error)).Message)"
-    Write-Failure (Get-ErrorCode $win32Error) $message
   } finally {
     if ($blob -ne [System.IntPtr]::Zero) {
       [System.Runtime.InteropServices.Marshal]::FreeHGlobal($blob)
@@ -108,10 +112,12 @@ function Set-Secret([string]$service, [string]$account, [string]$secretValue) {
 function Get-Secret([string]$service, [string]$account) {
   $credentialPtr = [System.IntPtr]::Zero
   $targetName = Get-TargetName $service $account
+  $secretValue = ""
 
   if (-not [CredentialNative]::CredRead($targetName, $credentialType, 0, [ref]$credentialPtr)) {
     $win32Error = [System.Runtime.InteropServices.Marshal]::GetLastWin32Error()
-    $message = "CredRead failed ($win32Error): $(([ComponentModel.Win32Exception]::new($win32Error)).Message)"
+    $win32Message = Get-Win32Message $win32Error
+    $message = "CredRead failed ($win32Error): $win32Message"
     Write-Failure (Get-ErrorCode $win32Error) $message
   }
 
@@ -121,34 +127,33 @@ function Get-Secret([string]$service, [string]$account) {
       [type][CredentialRecord]
     )
 
-    if ($credential.CredentialBlobSize -eq 0) {
-      return ""
+    if ($credential.CredentialBlobSize -gt 0) {
+      $bytes = New-Object byte[] $credential.CredentialBlobSize
+      [System.Runtime.InteropServices.Marshal]::Copy(
+        $credential.CredentialBlob,
+        $bytes,
+        0,
+        $credential.CredentialBlobSize
+      )
+      $secretValue = [System.Text.Encoding]::UTF8.GetString($bytes)
     }
-
-    $bytes = New-Object byte[] $credential.CredentialBlobSize
-    [System.Runtime.InteropServices.Marshal]::Copy(
-      $credential.CredentialBlob,
-      $bytes,
-      0,
-      $credential.CredentialBlobSize
-    )
-    [Console]::Out.Write([System.Text.Encoding]::UTF8.GetString($bytes))
   } finally {
     if ($credentialPtr -ne [System.IntPtr]::Zero) {
       [CredentialNative]::CredFree($credentialPtr)
     }
   }
+
+  [Console]::Out.Write($secretValue)
 }
 
 function Remove-Secret([string]$service, [string]$account) {
   $targetName = Get-TargetName $service $account
-  if ([CredentialNative]::CredDelete($targetName, $credentialType, 0)) {
-    return
+  if (-not [CredentialNative]::CredDelete($targetName, $credentialType, 0)) {
+    $win32Error = [System.Runtime.InteropServices.Marshal]::GetLastWin32Error()
+    $win32Message = Get-Win32Message $win32Error
+    $message = "CredDelete failed ($win32Error): $win32Message"
+    Write-Failure (Get-ErrorCode $win32Error) $message
   }
-
-  $win32Error = [System.Runtime.InteropServices.Marshal]::GetLastWin32Error()
-  $message = "CredDelete failed ($win32Error): $(([ComponentModel.Win32Exception]::new($win32Error)).Message)"
-  Write-Failure (Get-ErrorCode $win32Error) $message
 }
 
 switch ($Action.Trim().ToLowerInvariant()) {
