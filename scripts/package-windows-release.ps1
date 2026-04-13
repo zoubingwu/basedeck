@@ -64,23 +64,6 @@ $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ProjectRoot = Resolve-Path (Join-Path $ScriptDir "..")
 $ArtifactsDir = Join-Path $ProjectRoot "artifacts"
 
-function Sync-ElectrobunWindowsIconTool($packageName) {
-  $sourceDir = Join-Path $ProjectRoot "node_modules\$packageName"
-  if (-not (Test-Path $sourceDir)) {
-    Fail "required Windows icon tool package is missing: $sourceDir"
-  }
-
-  $electrobunNodeModulesDir = Join-Path $ProjectRoot "node_modules\electrobun\node_modules"
-  $destinationDir = Join-Path $electrobunNodeModulesDir $packageName
-
-  New-Item -ItemType Directory -Path $electrobunNodeModulesDir -Force | Out-Null
-  if (Test-Path $destinationDir) {
-    Remove-Item $destinationDir -Recurse -Force
-  }
-
-  Copy-Item -Path $sourceDir -Destination $destinationDir -Recurse -Force
-}
-
 function Resolve-RceditPath() {
   $candidates = @(
     (Join-Path $ProjectRoot "node_modules\rcedit\bin\rcedit-x64.exe"),
@@ -141,22 +124,13 @@ if (Test-Path $buildDir) {
 
 Log "building stable Windows bundle"
 Set-Location $ProjectRoot
-Sync-ElectrobunWindowsIconTool "rcedit"
-Sync-ElectrobunWindowsIconTool "cross-spawn-windows-exe"
 bun run build:native:secret-store
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 vite build
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+$env:BASEDECK_SKIP_ELECTROBUN_WINDOWS_ICON = "1"
 electrobun build --env=stable
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-$appBundleDir = Get-ChildItem $buildDir -Directory | Select-Object -First 1
-if (-not $appBundleDir) {
-  Fail "built Windows app directory was not found in $buildDir"
-}
-
-$launcherPath = Join-Path $appBundleDir.FullName "bin\launcher.exe"
-Apply-ExecutableIcon $launcherPath $rceditPath
 
 $manifestPath = Join-Path $ArtifactsDir "$platformPrefix-update.json"
 $updateTarball = Get-ChildItem $ArtifactsDir -File | Where-Object {

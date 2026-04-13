@@ -10,6 +10,10 @@ import {
 
 const releaseBaseUrl =
   process.env[APP_RELEASE_BASE_URL_ENV]?.trim() || DEFAULT_RELEASE_BASE_URL;
+const windowsExecutableIcon =
+  process.env.BASEDECK_SKIP_ELECTROBUN_WINDOWS_ICON === "1"
+    ? undefined
+    : "assets/icon.ico";
 
 const copy: Record<string, string> = {
   "dist/index.html": "views/mainview/index.html",
@@ -50,8 +54,11 @@ export default {
     },
     win: {
       bundleCEF: false,
-      icon: "assets/icon.ico",
+      icon: windowsExecutableIcon,
     },
+  },
+  scripts: {
+    postBuild: "./scripts/post-build-windows-icons.ts",
   },
   release: {
     baseUrl: releaseBaseUrl,
