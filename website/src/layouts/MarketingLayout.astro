@@ -142,8 +142,20 @@ const structuredDataEntries = (
             ? "Download for macOS"
             : "Download BaseDeck";
 
-      const downloadLinks = document.querySelectorAll(
+      const platformLabelLinks = document.querySelectorAll(
         '[data-download-platform-link="true"]',
+      );
+
+      for (const link of platformLabelLinks) {
+        if (!(link instanceof HTMLAnchorElement)) {
+          continue;
+        }
+
+        link.textContent = label;
+      }
+
+      const downloadLinks = document.querySelectorAll(
+        '[data-download-link="true"]',
       );
 
       for (const link of downloadLinks) {
@@ -151,7 +163,26 @@ const structuredDataEntries = (
           continue;
         }
 
-        link.textContent = label;
+        const originalLabel = link.textContent ?? "Download BaseDeck";
+        link.dataset.downloadLabel = originalLabel;
+
+        link.addEventListener("click", () => {
+          if (link.dataset.downloadLocked === "true") {
+            return;
+          }
+
+          link.dataset.downloadLocked = "true";
+          link.setAttribute("aria-disabled", "true");
+          link.classList.add("btn-disabled");
+          link.textContent = "Opening download...";
+
+          window.setTimeout(() => {
+            link.dataset.downloadLocked = "false";
+            link.removeAttribute("aria-disabled");
+            link.classList.remove("btn-disabled");
+            link.textContent = link.dataset.downloadLabel ?? originalLabel;
+          }, 1500);
+        });
       }
     </script>
   </body>

@@ -86,7 +86,12 @@ const cards: DownloadCard[] = [
           </div>
           <p>{card.description}</p>
           <div class="download-card-actions">
-            <a href={card.href} class="btn btn-primary" data-testid="downloads-platform-button">
+            <a
+              href={card.href}
+              class="btn btn-primary"
+              data-testid="downloads-platform-button"
+              data-download-link="true"
+            >
               {card.label}
             </a>
           </div>
