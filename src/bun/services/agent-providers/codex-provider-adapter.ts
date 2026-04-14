@@ -24,14 +24,12 @@ import {
   type RecordValue,
 } from "../agent-provider-adapter";
 
-const CODEX_BASE_ARGS = [
-  "exec",
+const CODEX_EXEC_OPTIONS = [
   "--json",
   "--color",
   "never",
   "--skip-git-repo-check",
-  "-s",
-  "workspace-write",
+  "--dangerously-bypass-approvals-and-sandbox",
 ] as const;
 
 const MANAGED_BLOCK_START = `# ${APP_ENV_PREFIX}_MANAGED_MCP_START`;
@@ -106,6 +104,7 @@ function extractUserFacingLog(
   }
 
   if (
+    /^Reading additional input from stdin(?:\.\.\.)?$/i.test(clean) ||
     /^Usage:/i.test(clean) ||
     /^For more information/i.test(clean) ||
     /^tip:/i.test(clean)
@@ -335,12 +334,7 @@ export class CodexProviderAdapter implements AgentProviderAdapter {
     const args = input.conversation
       ? [
           "exec",
-          input.prompt,
-          "--json",
-          "--color",
-          "never",
-          "--skip-git-repo-check",
-          "--full-auto",
+          ...CODEX_EXEC_OPTIONS,
           "-c",
           `mcp_servers.${APP_MCP_SERVER_NAME}.url="${input.mcpURL}"`,
           "-c",
@@ -351,9 +345,11 @@ export class CodexProviderAdapter implements AgentProviderAdapter {
           `mcp_servers.${APP_MCP_SERVER_NAME}.enabled=true`,
           "resume",
           input.conversation.sessionId,
+          input.prompt,
         ]
       : [
-          ...CODEX_BASE_ARGS,
+          "exec",
+          ...CODEX_EXEC_OPTIONS,
           "-c",
           `mcp_servers.${APP_MCP_SERVER_NAME}.url="${input.mcpURL}"`,
           "-c",

@@ -233,6 +233,40 @@ describe("agent provider parser fixtures", () => {
     ]);
   });
 
+  it("builds Codex exec args with non-interactive danger mode", async () => {
+    const { CodexProviderAdapter } = await loadAdapters();
+    const launch = new CodexProviderAdapter().prepareRun({
+      prompt: "say hi",
+      conversation: null,
+      configDir: testHome,
+      mcpURL: "http://127.0.0.1:54159/mcp",
+    });
+
+    expect(launch.args[0]).toBe("exec");
+    expect(launch.args).toContain("--dangerously-bypass-approvals-and-sandbox");
+    expect(launch.args).toContain("--");
+    expect(launch.args.at(-1)).toBe("say hi");
+  });
+
+  it("builds Codex resume args with the prompt after the session id", async () => {
+    const { CodexProviderAdapter } = await loadAdapters();
+    const launch = new CodexProviderAdapter().prepareRun({
+      prompt: "continue",
+      conversation: {
+        provider: "codex",
+        sessionId: "session-123",
+      },
+      configDir: testHome,
+      mcpURL: "http://127.0.0.1:54159/mcp",
+    });
+
+    const resumeIndex = launch.args.indexOf("resume");
+    expect(resumeIndex).toBeGreaterThanOrEqual(0);
+    expect(launch.args).toContain("--dangerously-bypass-approvals-and-sandbox");
+    expect(launch.args[resumeIndex + 1]).toBe("session-123");
+    expect(launch.args[resumeIndex + 2]).toBe("continue");
+  });
+
   it("ignores Codex lifecycle stdout payloads", async () => {
     const { CodexProviderAdapter } = await loadAdapters();
     const parser = new CodexProviderAdapter().createEventParser();
@@ -242,6 +276,15 @@ describe("agent provider parser fixtures", () => {
     ).toEqual([]);
     expect(
       parser.parseLine("stdout", JSON.stringify({ type: "turn.completed" })),
+    ).toEqual([]);
+  });
+
+  it("ignores Codex stdin status noise on stderr", async () => {
+    const { CodexProviderAdapter } = await loadAdapters();
+    const parser = new CodexProviderAdapter().createEventParser();
+
+    expect(
+      parser.parseLine("stderr", "Reading additional input from stdin..."),
     ).toEqual([]);
   });
 });
