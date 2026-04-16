@@ -85,6 +85,10 @@ export interface WindowSettings {
   isMaximized?: boolean;
 }
 
+export interface ShellSettings {
+  windowsTrayNoticeShown?: boolean;
+}
+
 export type AgentProvider = "codex" | "claude";
 export type AgentProviderAvailability = Record<AgentProvider, boolean>;
 
@@ -353,6 +357,7 @@ export interface ConfigData {
   window?: WindowSettings;
   agent?: AgentSettings;
   license?: LicenseSettings;
+  shell?: ShellSettings;
 }
 
 export interface DescriptionTarget {

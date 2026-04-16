@@ -18,6 +18,7 @@ import {
   type DesktopLicenseState,
   type LicenseSettings,
   licenseSettingsSchema,
+  type ShellSettings,
   type StoredConnectionProfile,
   storedConnectionProfileSchema,
   type ThemeSettings,
@@ -25,6 +26,10 @@ import {
   type WindowSettings,
 } from "../../shared/contracts";
 import { readBundledSmokeConfig } from "./smoke-test-config-service";
+
+type ConfigServiceOptions = {
+  configPath?: string;
+};
 
 function generateConnectionId(): string {
   return randomBytes(4).toString("hex");
@@ -63,8 +68,9 @@ export class ConfigService {
   private config: ConfigData;
   private readonly bundledSmokeConfig = readBundledSmokeConfig();
 
-  constructor() {
-    this.configPath = join(homedir(), CONFIG_DIR_NAME, CONFIG_FILE_NAME);
+  constructor(options: ConfigServiceOptions = {}) {
+    this.configPath =
+      options.configPath || join(homedir(), CONFIG_DIR_NAME, CONFIG_FILE_NAME);
     this.config = getDefaultConfig();
     this.load();
   }
@@ -128,6 +134,16 @@ export class ConfigService {
       } catch {
         // Break compatibility by design: ignore invalid license settings.
       }
+    }
+
+    if (loaded.shell && typeof loaded.shell === "object") {
+      const windowsTrayNoticeShown =
+        typeof loaded.shell.windowsTrayNoticeShown === "boolean"
+          ? loaded.shell.windowsTrayNoticeShown
+          : undefined;
+      this.config.shell = {
+        windowsTrayNoticeShown,
+      };
     }
   }
 
@@ -261,6 +277,20 @@ export class ConfigService {
       ...(this.config.license || {}),
       ...(this.bundledSmokeConfig?.license || {}),
     };
+  }
+
+  getShellSettings(): ShellSettings {
+    return {
+      windowsTrayNoticeShown: this.config.shell?.windowsTrayNoticeShown,
+    };
+  }
+
+  saveShellSettings(settings: ShellSettings): void {
+    this.config.shell = {
+      ...this.config.shell,
+      ...settings,
+    };
+    this.save();
   }
 
   getLicenseState(): DesktopLicenseState {

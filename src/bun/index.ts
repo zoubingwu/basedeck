@@ -26,6 +26,11 @@ import {
   applyWindowsProcessBranding,
   applyWindowsWindowBranding,
 } from "./services/windows-shell-branding";
+import {
+  WINDOWS_TRAY_ACTIONS,
+  type WindowsTrayAction,
+  WindowsTrayService,
+} from "./services/windows-tray-service";
 
 const APP_TITLE = APP_DISPLAY_NAME;
 const DEV_SERVER_PORT = 5173;
@@ -48,10 +53,12 @@ const APP_MENU_ACTIONS = {
 type AppMenuAction = (typeof APP_MENU_ACTIONS)[keyof typeof APP_MENU_ACTIONS];
 
 let mainWindow: BrowserWindow<any> | null = null;
+let windowsTrayService: WindowsTrayService | null = null;
 let appMenuListenerAttached = false;
 let beforeQuitListenerAttached = false;
 let updateCheckInProgress = false;
 let showDevelopMenu = false;
+let isQuitting = false;
 
 process.title = APP_DISPLAY_NAME;
 
@@ -281,6 +288,85 @@ async function handleSendFeedbackMenuAction(): Promise<void> {
       "BaseDeck could not open the feedback form automatically. Copy the URL below and open it manually.",
     detail: feedbackUrl,
   });
+}
+
+async function restoreOrCreateMainWindow(): Promise<void> {
+  if (mainWindow) {
+    if (mainWindow.isMinimized()) {
+      mainWindow.unminimize();
+    }
+    mainWindow.focus();
+    return;
+  }
+
+  await createMainWindow();
+}
+
+async function handleWindowsTrayAction(
+  action: WindowsTrayAction,
+): Promise<void> {
+  switch (action) {
+    case WINDOWS_TRAY_ACTIONS.openBaseDeck: {
+      await restoreOrCreateMainWindow();
+      return;
+    }
+    case WINDOWS_TRAY_ACTIONS.sendFeedback: {
+      await handleSendFeedbackMenuAction();
+      return;
+    }
+    case WINDOWS_TRAY_ACTIONS.checkForUpdates: {
+      await handleCheckForUpdatesMenuAction();
+      return;
+    }
+    case WINDOWS_TRAY_ACTIONS.quit: {
+      isQuitting = true;
+      windowsTrayService?.dispose();
+      windowsTrayService = null;
+      Utils.quit();
+      return;
+    }
+  }
+}
+
+async function showWindowsTrayNoticeOnce(): Promise<void> {
+  if (process.platform !== "win32") {
+    return;
+  }
+
+  if (configService.getShellSettings().windowsTrayNoticeShown) {
+    return;
+  }
+
+  await Utils.showMessageBox({
+    type: "info",
+    title: "BaseDeck Is Still Running",
+    message:
+      "BaseDeck stays available in the system tray after you close the window.",
+    detail: "Use the tray icon menu to reopen BaseDeck or quit the app.",
+  });
+
+  configService.saveShellSettings({
+    windowsTrayNoticeShown: true,
+  });
+}
+
+function ensureWindowsTrayService(): void {
+  if (process.platform !== "win32" || windowsTrayService) {
+    return;
+  }
+
+  windowsTrayService = new WindowsTrayService({
+    iconPath: "assets/icon.ico",
+    onAction: handleWindowsTrayAction,
+  });
+  windowsTrayService.initialize();
+
+  if (!windowsTrayService.isReady()) {
+    logger.warn(
+      "windows tray is unavailable; BaseDeck will quit when the last window closes",
+    );
+    windowsTrayService = null;
+  }
 }
 
 async function handleAppMenuAction(action: AppMenuAction): Promise<void> {
@@ -615,16 +701,29 @@ async function createMainWindow(): Promise<void> {
   }
 
   mainWindow.on("closed", () => {
+    persistMainWindowSettings();
     mainWindow = null;
-    Utils.quit();
+
+    if (process.platform === "win32" && !isQuitting && windowsTrayService) {
+      void showWindowsTrayNoticeOnce();
+      return;
+    }
+
+    if (!isQuitting) {
+      Utils.quit();
+    }
   });
 
   logger.info("Electrobun window created");
 }
 
+ensureWindowsTrayService();
 await createMainWindow();
 
 Electrobun.events.on("before-quit", () => {
+  isQuitting = true;
+  windowsTrayService?.dispose();
+  windowsTrayService = null;
   persistMainWindowSettings();
   void disconnectCurrentSession();
 });

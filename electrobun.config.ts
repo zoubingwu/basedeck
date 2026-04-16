@@ -1,7 +1,7 @@
 /// <reference types="@types/bun" />
 
-import type { ElectrobunConfig } from "electrobun";
 import { existsSync } from "node:fs";
+import type { ElectrobunConfig } from "electrobun";
 import { APP_VERSION } from "./src/bun/app-meta";
 import {
   APP_BUNDLE_IDENTIFIER,
@@ -68,6 +68,9 @@ export default {
   },
   scripts: {
     postBuild: "./scripts/post-build-windows-icons.ts",
+  },
+  runtime: {
+    exitOnLastWindowClosed: process.platform === "win32" ? false : true,
   },
   release: {
     baseUrl: releaseBaseUrl,
