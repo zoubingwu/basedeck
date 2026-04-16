@@ -1,0 +1,89 @@
+name: Windows Test Build
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-windows-test:
+    name: Build Windows test artifact
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+
+    steps:
+      - name: Ensure running on master
+        run: |
+          if ($env:GITHUB_REF_NAME -ne "master") {
+            Write-Host "Windows test build is only available on master branch."
+            exit 1
+          }
+
+      - name: Checkout source
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.10
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Patch Electrobun updater
+        run: bun run patch:electrobun-updater
+
+      - name: Build secret store native binary
+        run: bun run build:native:secret-store
+
+      - name: Build web assets
+        run: bun run build:web
+
+      - name: Build Windows distributable
+        env:
+          BASEDECK_SKIP_ELECTROBUN_WINDOWS_ICON: "1"
+        run: bunx electrobun build --env=stable
+
+      - name: Resolve metadata
+        id: metadata
+        run: |
+          $package = Get-Content package.json -Raw | ConvertFrom-Json
+          $version = $package.version
+          $shortSha = "${{ github.sha }}".Substring(0, 7)
+          $artifactName = "BaseDeck-${version}-windows-x64-test-${shortSha}"
+
+          New-Item -ItemType Directory -Path "artifacts" -Force | Out-Null
+
+          Write-Host "artifact_name=$artifactName"
+          Write-Host "artifact_path=artifacts/$artifactName.zip"
+
+          echo "artifact_name=$artifactName" >> $env:GITHUB_OUTPUT
+          echo "artifact_path=artifacts/$artifactName.zip" >> $env:GITHUB_OUTPUT
+
+      - name: Package zip artifact
+        run: |
+          $bundleRoot = "build/stable-win-x64"
+          $source = Join-Path $bundleRoot "BaseDeck"
+          $destination = "${{ steps.metadata.outputs.artifact_path }}"
+
+          if (!(Test-Path $source)) {
+            Write-Host "Build output missing: $source"
+            exit 1
+          }
+
+          Push-Location $bundleRoot
+          try {
+            Compress-Archive -Path "BaseDeck" -DestinationPath $destination -Force
+          } finally {
+            Pop-Location
+          }
+
+      - name: Upload zip artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.metadata.outputs.artifact_name }}
+          path: ${{ steps.metadata.outputs.artifact_path }}
+          if-no-files-found: error
+          retention-days: 7
