@@ -97,4 +97,5 @@ jobs:
           name: ${{ steps.metadata.outputs.artifact_name }}
           path: ${{ steps.metadata.outputs.artifact_dir }}
           if-no-files-found: error
+          include-hidden-files: true
           retention-days: 7
