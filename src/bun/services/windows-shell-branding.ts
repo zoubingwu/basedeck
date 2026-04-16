@@ -68,7 +68,7 @@ function toCStringBuffer(value: string): Buffer {
   return Buffer.from(`${value}\0`);
 }
 
-function resolveBundledWindowsIconPath(): string | null {
+export function resolveBundledWindowsIconPath(): string | null {
   const execDir = dirname(process.execPath);
   const candidates = [
     join(process.cwd(), "assets", "icon.ico"),

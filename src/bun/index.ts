@@ -25,6 +25,7 @@ import { logger } from "./services/logger-service";
 import {
   applyWindowsProcessBranding,
   applyWindowsWindowBranding,
+  resolveBundledWindowsIconPath,
 } from "./services/windows-shell-branding";
 import {
   WINDOWS_TRAY_ACTIONS,
@@ -355,8 +356,15 @@ function ensureWindowsTrayService(): void {
     return;
   }
 
+  const trayIconPath = resolveBundledWindowsIconPath();
+  if (!trayIconPath) {
+    logger.warn(
+      "windows tray icon was not found; falling back to default icon",
+    );
+  }
+
   windowsTrayService = new WindowsTrayService({
-    iconPath: "assets/icon.ico",
+    iconPath: trayIconPath ?? "",
     onAction: handleWindowsTrayAction,
   });
   windowsTrayService.initialize();
@@ -700,7 +708,7 @@ async function createMainWindow(): Promise<void> {
     mainWindow.maximize();
   }
 
-  mainWindow.on("closed", () => {
+  mainWindow.on("close", () => {
     persistMainWindowSettings();
     mainWindow = null;
 
