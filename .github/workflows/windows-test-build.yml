@@ -53,37 +53,48 @@ jobs:
           $version = $package.version
           $shortSha = "${{ github.sha }}".Substring(0, 7)
           $artifactName = "BaseDeck-${version}-windows-x64-test-${shortSha}"
+          $artifactDir = Join-Path $PWD $artifactName
 
           New-Item -ItemType Directory -Path "artifacts" -Force | Out-Null
 
           Write-Host "artifact_name=$artifactName"
-          Write-Host "artifact_path=artifacts/$artifactName.zip"
+          Write-Host "artifact_dir=$artifactDir"
 
           echo "artifact_name=$artifactName" >> $env:GITHUB_OUTPUT
-          echo "artifact_path=artifacts/$artifactName.zip" >> $env:GITHUB_OUTPUT
+          echo "artifact_dir=$artifactDir" >> $env:GITHUB_OUTPUT
 
-      - name: Package zip artifact
+      - name: Stage Windows setup bundle
         run: |
-          $bundleRoot = "build/stable-win-x64"
-          $source = Join-Path $bundleRoot "BaseDeck"
-          $destination = Join-Path $PWD "${{ steps.metadata.outputs.artifact_path }}"
+          $artifactsDir = Join-Path $PWD "artifacts"
+          $artifactDir = "${{ steps.metadata.outputs.artifact_dir }}"
+          $setupArchive = Get-ChildItem $artifactsDir -File | Where-Object {
+            $_.Name -like "stable-win-x64-*-Setup.zip"
+          } | Select-Object -First 1
 
-          if (!(Test-Path $source)) {
-            Write-Host "Build output missing: $source"
+          if (!$setupArchive) {
+            Write-Host "Setup archive missing in: $artifactsDir"
             exit 1
           }
 
-          Push-Location $bundleRoot
-          try {
-            Compress-Archive -Path "BaseDeck" -DestinationPath $destination -Force
-          } finally {
-            Pop-Location
+          if (Test-Path $artifactDir) {
+            Remove-Item $artifactDir -Recurse -Force
+          }
+
+          New-Item -ItemType Directory -Path $artifactDir -Force | Out-Null
+          Expand-Archive -LiteralPath $setupArchive.FullName -DestinationPath $artifactDir -Force
+
+          $setupExe = Get-ChildItem $artifactDir -File | Where-Object {
+            $_.Name -like "*-Setup.exe"
+          } | Select-Object -First 1
+          if (!$setupExe) {
+            Write-Host "Setup executable missing after expanding: $($setupArchive.FullName)"
+            exit 1
           }
 
       - name: Upload zip artifact
         uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.metadata.outputs.artifact_name }}
-          path: ${{ steps.metadata.outputs.artifact_path }}
+          path: ${{ steps.metadata.outputs.artifact_dir }}
           if-no-files-found: error
           retention-days: 7
