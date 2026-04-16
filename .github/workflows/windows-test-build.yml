@@ -66,7 +66,7 @@ jobs:
         run: |
           $bundleRoot = "build/stable-win-x64"
           $source = Join-Path $bundleRoot "BaseDeck"
-          $destination = "${{ steps.metadata.outputs.artifact_path }}"
+          $destination = Join-Path $PWD "${{ steps.metadata.outputs.artifact_path }}"
 
           if (!(Test-Path $source)) {
             Write-Host "Build output missing: $source"
