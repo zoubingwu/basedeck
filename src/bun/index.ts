@@ -1,3 +1,4 @@
+import { release as getOperatingSystemRelease } from "node:os";
 import { basename, dirname } from "node:path";
 import Electrobun, {
   ApplicationMenu,
@@ -8,7 +9,9 @@ import Electrobun, {
 } from "electrobun/bun";
 import { APP_DISPLAY_NAME } from "../shared/app-identity";
 import { APP_EVENTS } from "../shared/contracts";
+import { APP_VERSION } from "./app-meta";
 import { events } from "./events";
+import { buildFeedbackIssueUrl, formatFeedbackOsInfo } from "./feedback-link";
 import {
   configService,
   createBunRPC,
@@ -36,6 +39,7 @@ const MIN_WINDOW_WIDTH = 800;
 const MIN_WINDOW_HEIGHT = 560;
 const APP_MENU_ACTIONS = {
   openSettings: "app-menu:open-settings",
+  sendFeedback: "app-menu:send-feedback",
   checkForUpdates: "app-menu:check-for-updates",
   toggleDevLicenseCheckBypass: "app-menu:toggle-dev-license-check-bypass",
   openDevTools: "app-menu:open-devtools",
@@ -97,6 +101,7 @@ function parseAppMenuAction(payload: unknown): AppMenuAction | null {
 
   if (
     action === APP_MENU_ACTIONS.openSettings ||
+    action === APP_MENU_ACTIONS.sendFeedback ||
     action === APP_MENU_ACTIONS.checkForUpdates ||
     action === APP_MENU_ACTIONS.toggleDevLicenseCheckBypass ||
     action === APP_MENU_ACTIONS.openDevTools
@@ -234,10 +239,58 @@ async function handleToggleDevLicenseCheckBypassMenuAction(): Promise<void> {
   );
 }
 
+async function handleSendFeedbackMenuAction(): Promise<void> {
+  const osInfo = formatFeedbackOsInfo(
+    process.platform,
+    getOperatingSystemRelease(),
+    process.arch,
+  );
+  let feedbackUrl = buildFeedbackIssueUrl({
+    appVersion: APP_VERSION,
+    buildChannel: "unknown",
+    osInfo,
+  });
+
+  try {
+    const { version: appVersion, channel: buildChannel } =
+      await updaterService.getLocalInfo();
+    feedbackUrl = buildFeedbackIssueUrl({
+      appVersion,
+      buildChannel,
+      osInfo,
+    });
+  } catch (error) {
+    logger.warn(
+      `failed to resolve feedback metadata, using fallback values: ${toErrorMessage(error)}`,
+    );
+  }
+
+  try {
+    const opened = await Utils.openExternal(feedbackUrl);
+    if (opened) {
+      return;
+    }
+  } catch (error) {
+    logger.warn(`send-feedback menu action failed: ${toErrorMessage(error)}`);
+  }
+
+  await Utils.showMessageBox({
+    type: "error",
+    title: "Unable to Open Feedback Form",
+    message:
+      "BaseDeck could not open the feedback form automatically. Copy the URL below and open it manually.",
+    detail: feedbackUrl,
+  });
+}
+
 async function handleAppMenuAction(action: AppMenuAction): Promise<void> {
   switch (action) {
     case APP_MENU_ACTIONS.openSettings: {
       await events.emit(APP_EVENTS.appSettingsRequested, null);
+      return;
+    }
+    case APP_MENU_ACTIONS.sendFeedback: {
+      await handleSendFeedbackMenuAction();
       return;
     }
     case APP_MENU_ACTIONS.checkForUpdates: {
@@ -302,6 +355,15 @@ function installApplicationMenu(showDevTools: boolean) {
         { role: "selectAll" },
       ],
     },
+    {
+      label: "Help",
+      submenu: [
+        {
+          label: "Send Feedback...",
+          action: APP_MENU_ACTIONS.sendFeedback,
+        },
+      ],
+    },
   ];
 
   if (showDevTools) {
@@ -342,9 +404,7 @@ function installApplicationMenu(showDevTools: boolean) {
   appMenuListenerAttached = true;
 }
 
-function installWindowsInitialViewportNudge(
-  window: BrowserWindow<any>,
-): void {
+function installWindowsInitialViewportNudge(window: BrowserWindow<any>): void {
   if (process.platform !== "win32") {
     return;
   }
