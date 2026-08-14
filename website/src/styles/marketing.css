@@ -672,6 +672,7 @@ img {
   font-weight: 800;
 }
 
+.guide-step h2,
 .guide-step h3,
 .guide-callout h2,
 .guide-note h2 {
@@ -732,6 +733,21 @@ img {
   border-top: 1px solid var(--border);
   color: var(--muted);
   font-size: 0.92rem;
+}
+
+.site-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.9rem;
+}
+
+.site-footer-links a {
+  color: inherit;
+}
+
+.site-footer-links a:hover {
+  color: var(--text);
 }
 
 @media (max-width: 900px) {
@@ -805,6 +821,10 @@ img {
     flex-direction: column;
     align-items: flex-start;
     gap: 0.9rem;
+  }
+
+  .site-footer-links {
+    justify-content: flex-start;
   }
 
   .hero,

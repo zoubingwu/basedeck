@@ -53,7 +53,7 @@ function toSqlString(value: string | null): string {
 }
 
 const WEBSITE_CONFIG_PATH = resolve("website", "wrangler.jsonc");
-const DATABASE_NAME = "basedeck-billing";
+const DATABASE_BINDING = "BASEDECK_DB";
 
 const args = Bun.argv.slice(2);
 if (args.includes("--help")) {
@@ -109,7 +109,7 @@ const result = Bun.spawnSync(
     "wrangler",
     "d1",
     "execute",
-    DATABASE_NAME,
+    DATABASE_BINDING,
     modeFlag,
     "--config",
     WEBSITE_CONFIG_PATH,

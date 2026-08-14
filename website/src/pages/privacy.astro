@@ -1,0 +1,77 @@
+---
+import MarketingLayout from "../layouts/MarketingLayout.astro";
+
+const description =
+  "How BaseDeck handles download redirect and pseudonymous desktop usage statistics.";
+---
+
+<MarketingLayout
+  title="BaseDeck Privacy"
+  description={description}
+>
+  <section class="section section-tight hero guide-hero" data-testid="privacy-hero">
+    <p class="eyebrow">Privacy</p>
+    <h1>Small, understandable product statistics.</h1>
+    <p class="hero-lead">
+      BaseDeck uses coarse download redirect and app activity statistics to
+      understand which releases work and where the product is being used.
+    </p>
+  </section>
+
+  <section class="section" data-testid="privacy-details">
+    <div class="guide-grid">
+      <article class="guide-step" data-testid="privacy-collected-card">
+        <h2>What is collected</h2>
+        <p>
+          Download redirect requests (download intent), a random installation
+          identifier, first and most recent activity times, app version,
+          operating system, CPU architecture, and country or state-level region
+          derived by Cloudflare from the request's network exit.
+        </p>
+      </article>
+
+      <article class="guide-step" data-testid="privacy-excluded-card">
+        <h2>What is not stored</h2>
+        <p>
+          BaseDeck product telemetry does not store raw IP addresses, hardware
+          identifiers, host names, license keys, email addresses, database
+          connection details, queries, or database contents.
+        </p>
+      </article>
+
+      <article class="guide-step" data-testid="privacy-control-card">
+        <h2>Your control</h2>
+        <p>
+          Optional usage statistics are enabled by default and use a
+          pseudonymous random installation identifier. You can disable them at
+          any time in BaseDeck Preferences under Privacy. The same screen can
+          reset the identifier. Disabling statistics does not affect product
+          features.
+        </p>
+      </article>
+
+      <article class="guide-step" data-testid="privacy-processing-card">
+        <h2>Network processing</h2>
+        <p>
+          Cloudflare necessarily processes request IP addresses to deliver the
+          website and API and to derive coarse geography. BaseDeck stores only
+          the country and region fields described above, never the raw address
+          in its telemetry tables. GitHub Releases serves the installation
+          files after the BaseDeck download redirect and processes those file
+          requests under GitHub's own privacy terms.
+        </p>
+      </article>
+    </div>
+  </section>
+
+  <section class="section section-tight" data-testid="privacy-contact">
+    <div class="guide-note">
+      <h2>Questions or requests</h2>
+      <p>
+        Contact <a href="mailto:feedback@basedeck.app">feedback@basedeck.app</a>
+        for privacy questions. A random installation ID identifies an app
+        installation, not a verified person.
+      </p>
+    </div>
+  </section>
+</MarketingLayout>

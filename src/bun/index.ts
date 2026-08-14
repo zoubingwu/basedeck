@@ -21,6 +21,7 @@ import {
   createBunRPC,
   devFlagsService,
   disconnectCurrentSession,
+  telemetryService,
   toEffectiveLicenseState,
   updaterService,
 } from "./rpc";
@@ -587,10 +588,10 @@ async function getMainViewUrl(channel: string): Promise<string> {
   return PROD_VIEW_URL;
 }
 
-async function createMainWindow(): Promise<void> {
+async function createMainWindow(): Promise<string | null> {
   if (mainWindow) {
     mainWindow.focus();
-    return;
+    return null;
   }
 
   const windowSettings = configService.getWindowSettings();
@@ -727,10 +728,14 @@ async function createMainWindow(): Promise<void> {
   });
 
   logger.info("Electrobun window created");
+  return channel;
 }
 
 ensureWindowsTrayService();
-await createMainWindow();
+const startupChannel = await createMainWindow();
+if (startupChannel !== null && startupChannel !== "dev") {
+  void telemetryService.reportStartup(startupChannel);
+}
 
 Electrobun.events.on("before-quit", () => {
   isQuitting = true;

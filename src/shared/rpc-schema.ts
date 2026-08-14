@@ -28,6 +28,7 @@ import type {
   SQLResult,
   StartAgentRunInput,
   StartAgentRunOutput,
+  TelemetrySettings,
   ThemeSettings,
   WindowSettings,
 } from "./contracts";
@@ -141,6 +142,18 @@ type BunRequests = {
   saveAgentSettings: {
     params: { settings: AgentSettings };
     response: void;
+  };
+  getTelemetrySettings: {
+    params: EmptyParams;
+    response: TelemetrySettings;
+  };
+  saveTelemetrySettings: {
+    params: { settings: TelemetrySettings };
+    response: TelemetrySettings;
+  };
+  resetTelemetryInstallationId: {
+    params: EmptyParams;
+    response: TelemetrySettings;
   };
   getLicenseState: {
     params: EmptyParams;

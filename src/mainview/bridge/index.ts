@@ -21,6 +21,7 @@ import {
   type SaveSavedQueryInput,
   type StartAgentRunInput,
   type StartAgentRunOutput,
+  type TelemetrySettings,
   type ThemeSettings,
   type WindowSettings,
 } from "@shared/contracts";
@@ -360,6 +361,18 @@ export const api = {
     saveAgentSettings: (input: { settings: AgentSettings }) =>
       callRPC("saveAgentSettings", () =>
         getRPC().request.saveAgentSettings(input),
+      ),
+    getTelemetrySettings: (): Promise<TelemetrySettings> =>
+      callRPC("getTelemetrySettings", () =>
+        getRPC().request.getTelemetrySettings({}),
+      ),
+    saveTelemetrySettings: (input: { settings: TelemetrySettings }) =>
+      callRPC("saveTelemetrySettings", () =>
+        getRPC().request.saveTelemetrySettings(input),
+      ),
+    resetTelemetryInstallationId: () =>
+      callRPC("resetTelemetryInstallationId", () =>
+        getRPC().request.resetTelemetryInstallationId({}),
       ),
   },
   license: {

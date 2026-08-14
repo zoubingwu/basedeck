@@ -12,10 +12,20 @@
 	},
 	"d1_databases": [
 		{
-			"binding": "BILLING_DB",
-			"database_name": "basedeck-billing",
+			"binding": "BASEDECK_DB",
+			"database_name": "basedeck",
 			"database_id": "04824464-523d-4d9b-a8af-7bb94118f8b1",
 			"migrations_dir": "./migrations"
+		}
+	],
+	"ratelimits": [
+		{
+			"name": "TELEMETRY_RATE_LIMITER",
+			"namespace_id": "2026081501",
+			"simple": {
+				"limit": 5,
+				"period": 60
+			}
 		}
 	],
 	"observability": {

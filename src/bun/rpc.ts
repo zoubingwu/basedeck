@@ -28,6 +28,7 @@ import {
   savedQueryIdSchema,
   saveSavedQuerySchema,
   startAgentRunSchema,
+  telemetrySettingsSchema,
   themeSettingsSchema,
   windowSettingsSchema,
 } from "../shared/contracts";
@@ -53,10 +54,14 @@ import { SchemaRefreshService } from "./services/schema-refresh-service";
 import { SessionService } from "./services/session-service";
 import { SQLPreflightService } from "./services/sql-preflight-service";
 import { applyExecutedSQLWriteEffects } from "./services/sql-write-effects";
+import { TelemetryService } from "./services/telemetry-service";
 import { UpdaterService } from "./services/updater-service";
 import { normalizeImportedServiceAccountJson } from "./utils/bigquery-support";
 
 export const configService = new ConfigService();
+export const telemetryService = new TelemetryService(configService, {
+  logger,
+});
 export const connectorService = new ConnectorGatewayService();
 export const secretCryptoService = new AppSecretCryptoService();
 export const devFlagsService = new DevFlagsService();
@@ -560,6 +565,41 @@ export function createBunRPC(windowController: WindowController) {
             configService.saveAgentSettings(settings);
           } catch (error) {
             throw toRpcError(error, APP_ERROR_CODES.SAVE_AGENT_SETTINGS_FAILED);
+          }
+        },
+
+        async getTelemetrySettings(_payload: unknown) {
+          try {
+            return telemetryService.getSettings();
+          } catch (error) {
+            throw toRpcError(
+              error,
+              APP_ERROR_CODES.GET_TELEMETRY_SETTINGS_FAILED,
+            );
+          }
+        },
+
+        async saveTelemetrySettings(payload: unknown) {
+          try {
+            const input = asRecord(payload);
+            const settings = telemetrySettingsSchema.parse(input.settings);
+            return telemetryService.setEnabled(settings.enabled);
+          } catch (error) {
+            throw toRpcError(
+              error,
+              APP_ERROR_CODES.SAVE_TELEMETRY_SETTINGS_FAILED,
+            );
+          }
+        },
+
+        async resetTelemetryInstallationId(_payload: unknown) {
+          try {
+            return telemetryService.resetInstallationId();
+          } catch (error) {
+            throw toRpcError(
+              error,
+              APP_ERROR_CODES.RESET_TELEMETRY_INSTALLATION_ID_FAILED,
+            );
           }
         },
 

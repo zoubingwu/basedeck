@@ -89,6 +89,26 @@ export interface ShellSettings {
   windowsTrayNoticeShown?: boolean;
 }
 
+export interface TelemetrySettings {
+  enabled: boolean;
+}
+
+export interface TelemetryState extends TelemetrySettings {
+  installationId?: string;
+  lastReportAttemptAt?: string;
+  lastSuccessfulReportAt?: string;
+}
+
+export const TELEMETRY_PLATFORMS = ["darwin", "win32", "linux"] as const;
+export type TelemetryPlatform = (typeof TELEMETRY_PLATFORMS)[number];
+
+export interface TelemetryPingPayload {
+  installationId: string;
+  appVersion: string;
+  platform: TelemetryPlatform;
+  arch: string;
+}
+
 export type AgentProvider = "codex" | "claude";
 export type AgentProviderAvailability = Record<AgentProvider, boolean>;
 
@@ -358,6 +378,7 @@ export interface ConfigData {
   agent?: AgentSettings;
   license?: LicenseSettings;
   shell?: ShellSettings;
+  telemetry?: TelemetryState;
 }
 
 export interface DescriptionTarget {
@@ -641,6 +662,23 @@ export const windowSettingsSchema = z.object({
   x: z.number().int().optional(),
   y: z.number().int().optional(),
   isMaximized: z.boolean().optional(),
+});
+
+export const telemetrySettingsSchema = z.object({
+  enabled: z.boolean(),
+});
+
+export const telemetryInstallationIdSchema = z
+  .string()
+  .uuid()
+  .regex(
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+  );
+
+export const telemetryStateSchema = telemetrySettingsSchema.extend({
+  installationId: telemetryInstallationIdSchema.optional(),
+  lastReportAttemptAt: z.string().datetime().optional(),
+  lastSuccessfulReportAt: z.string().datetime().optional(),
 });
 
 export const agentProviderSchema = z.enum(["codex", "claude"]);

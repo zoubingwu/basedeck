@@ -21,7 +21,10 @@ import {
   type ShellSettings,
   type StoredConnectionProfile,
   storedConnectionProfileSchema,
+  type TelemetryState,
   type ThemeSettings,
+  telemetrySettingsSchema,
+  telemetryStateSchema,
   toDesktopLicenseState,
   type WindowSettings,
 } from "../../shared/contracts";
@@ -144,6 +147,16 @@ export class ConfigService {
       this.config.shell = {
         windowsTrayNoticeShown,
       };
+    }
+
+    if (loaded.telemetry && typeof loaded.telemetry === "object") {
+      const settings = telemetrySettingsSchema.safeParse(loaded.telemetry);
+      const telemetry = telemetryStateSchema.safeParse(loaded.telemetry);
+      if (telemetry.success) {
+        this.config.telemetry = telemetry.data;
+      } else if (settings.success) {
+        this.config.telemetry = settings.data;
+      }
     }
   }
 
@@ -290,6 +303,20 @@ export class ConfigService {
       ...this.config.shell,
       ...settings,
     };
+    this.save();
+  }
+
+  getTelemetryState(): TelemetryState {
+    return {
+      enabled: this.config.telemetry?.enabled ?? true,
+      installationId: this.config.telemetry?.installationId,
+      lastReportAttemptAt: this.config.telemetry?.lastReportAttemptAt,
+      lastSuccessfulReportAt: this.config.telemetry?.lastSuccessfulReportAt,
+    };
+  }
+
+  saveTelemetryState(state: TelemetryState): void {
+    this.config.telemetry = { ...state };
     this.save();
   }
 

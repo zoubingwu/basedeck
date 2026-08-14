@@ -1,8 +1,16 @@
 #!/usr/bin/env bun
 
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
-import { spawn, type ChildProcess } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 
 const SCRIPT_DIR = import.meta.dir;
@@ -10,6 +18,7 @@ const PROJECT_ROOT = resolve(SCRIPT_DIR, "..");
 const WEBSITE_CONFIG_PATH = join(PROJECT_ROOT, "website", "wrangler.jsonc");
 const ARTIFACTS_DIR = join(PROJECT_ROOT, "artifacts");
 const TMP_ROOT = join(PROJECT_ROOT, ".tmp", "updater-smoke");
+const SMOKE_RELEASE_DIR = join(TMP_ROOT, "release");
 
 const WEBSITE_PORT = process.env.BASEDECK_SMOKE_WEBSITE_PORT ?? "8787";
 const RELEASE_PORT = process.env.BASEDECK_SMOKE_RELEASE_PORT ?? "8788";
@@ -264,7 +273,7 @@ function startReleaseServer(releaseBaseUrl: string): ChildProcess {
       "--bind",
       "127.0.0.1",
       "--directory",
-      ARTIFACTS_DIR,
+      SMOKE_RELEASE_DIR,
     ],
     cwd: PROJECT_ROOT,
   });
@@ -548,6 +557,77 @@ function writeWebsiteEnvFile(websiteUrl: string): void {
   );
 }
 
+function buildBundledSmokeConfig(websiteUrl: string): string {
+  return `${JSON.stringify(
+    {
+      websiteUrl,
+      license: {
+        email: LICENSE_EMAIL,
+        licenseKey: LICENSE_KEY,
+        status: "active",
+        updatesUntil: UPDATES_UNTIL,
+        currentVersionAllowed: true,
+      },
+    },
+    null,
+    2,
+  )}\n`;
+}
+
+async function injectSmokeConfigIntoUpdateArchive(
+  archivePath: string,
+  bundledSmokeConfig: string,
+): Promise<void> {
+  const updateRoot = join(TMP_ROOT, "latest-update");
+  const updateAppPath = join(updateRoot, "BaseDeck.app");
+  const resourcesDir = join(updateAppPath, "Contents", "Resources");
+  const smokePaths = [
+    join(resourcesDir, "basedeck-smoke.json"),
+    join(resourcesDir, "app", "Resources", "basedeck-smoke.json"),
+  ];
+
+  rmSync(updateRoot, { recursive: true, force: true });
+  mkdirSync(updateRoot, { recursive: true });
+  await run("tar", ["--zstd", "-xf", archivePath, "-C", updateRoot], {
+    stdout: "ignore",
+  });
+  requireFile(updateAppPath);
+
+  for (const smokePath of smokePaths) {
+    mkdirSync(dirname(smokePath), { recursive: true });
+    writeFileSync(smokePath, bundledSmokeConfig, "utf8");
+  }
+
+  await run("codesign", ["--force", "--deep", "--sign", "-", updateAppPath], {
+    stdout: "ignore",
+  });
+  const stagedArchivePath = `${archivePath}.next`;
+  rmSync(stagedArchivePath, { force: true });
+  await run(
+    "tar",
+    ["--zstd", "-cf", stagedArchivePath, "-C", updateRoot, "BaseDeck.app"],
+    {
+      stdout: "ignore",
+    },
+  );
+
+  const archiveListing = await capture("tar", [
+    "--zstd",
+    "-tf",
+    stagedArchivePath,
+  ]);
+  if (
+    !archiveListing.includes(
+      "BaseDeck.app/Contents/Resources/basedeck-smoke.json",
+    )
+  ) {
+    fail(
+      `updated smoke archive is missing basedeck-smoke.json: ${stagedArchivePath}`,
+    );
+  }
+  renameSync(stagedArchivePath, archivePath);
+}
+
 async function waitUntilStopped(): Promise<void> {
   process.stdout.write("Smoke services are running. Press Ctrl+C to stop.\n");
   await new Promise<void>(() => {});
@@ -577,10 +657,20 @@ async function main(): Promise<void> {
   const arch = mapArch();
   const platformPrefix = `stable-macos-${arch}`;
   const manifestFileName = `${platformPrefix}-update.json`;
-  const manifestPath = join(ARTIFACTS_DIR, manifestFileName);
+  const sourceManifestPath = join(ARTIFACTS_DIR, manifestFileName);
+  const sourceUpdateArchivePath = join(
+    ARTIFACTS_DIR,
+    `${platformPrefix}-BaseDeck.app.tar.zst`,
+  );
+  const manifestPath = join(SMOKE_RELEASE_DIR, manifestFileName);
+  const latestUpdateArchivePath = join(
+    SMOKE_RELEASE_DIR,
+    `${platformPrefix}-BaseDeck.app.tar.zst`,
+  );
   const websiteUrl = `http://127.0.0.1:${WEBSITE_PORT}`;
   const releaseBaseUrl = `http://127.0.0.1:${RELEASE_PORT}`;
   const latestManifestUrl = `${releaseBaseUrl}/${manifestFileName}`;
+  const bundledSmokeConfig = buildBundledSmokeConfig(websiteUrl);
 
   writeWebsiteEnvFile(websiteUrl);
 
@@ -591,7 +681,13 @@ async function main(): Promise<void> {
     await run(BUN_BIN, ["run", "build:mac:stable:raw"], { stdout: "ignore" });
   }
 
-  requireFile(manifestPath);
+  requireFile(sourceManifestPath);
+  requireFile(sourceUpdateArchivePath);
+  rmSync(SMOKE_RELEASE_DIR, { recursive: true, force: true });
+  mkdirSync(SMOKE_RELEASE_DIR, { recursive: true });
+  cpSync(sourceManifestPath, manifestPath);
+  cpSync(sourceUpdateArchivePath, latestUpdateArchivePath);
+
   const latestVersion = String(
     (JSON.parse(readFileSync(manifestPath, "utf8")) as { version?: unknown }).version ?? "",
   ).trim();
@@ -599,8 +695,19 @@ async function main(): Promise<void> {
     fail(`could not read latest version from ${manifestPath}`);
   }
 
-  const latestAppPath = join(PROJECT_ROOT, "build", platformPrefix, "BaseDeck.app");
+  const latestAppPath = join(
+    PROJECT_ROOT,
+    "build",
+    platformPrefix,
+    "BaseDeck.app",
+  );
   requireFile(latestAppPath);
+
+  log("isolating the smoke update archive from production services and config");
+  await injectSmokeConfigIntoUpdateArchive(
+    latestUpdateArchivePath,
+    bundledSmokeConfig,
+  );
 
   const oldVersion = deriveOldVersion(latestVersion);
   const seedSqlPath = join(TMP_ROOT, "seed.sql");
@@ -628,7 +735,7 @@ async function main(): Promise<void> {
       "d1",
       "migrations",
       "apply",
-      "basedeck-billing",
+      "BASEDECK_DB",
       "--local",
       "--config",
       WEBSITE_CONFIG_PATH,
@@ -644,7 +751,7 @@ async function main(): Promise<void> {
       "wrangler",
       "d1",
       "execute",
-      "basedeck-billing",
+      "BASEDECK_DB",
       "--local",
       "--config",
       WEBSITE_CONFIG_PATH,
@@ -737,20 +844,6 @@ async function main(): Promise<void> {
     "utf8",
   );
 
-  const bundledSmokeConfig = `${JSON.stringify(
-    {
-      websiteUrl,
-      license: {
-        email: LICENSE_EMAIL,
-        licenseKey: LICENSE_KEY,
-        status: "active",
-        updatesUntil: UPDATES_UNTIL,
-        currentVersionAllowed: true,
-      },
-    },
-    null,
-    2,
-  )}\n`;
   writeFileSync(outerSmokePath, bundledSmokeConfig, "utf8");
   for (const smokePath of innerSmokePaths) {
     writeFileSync(smokePath, bundledSmokeConfig, "utf8");

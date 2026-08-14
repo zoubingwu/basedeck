@@ -5,7 +5,7 @@
 - Desktop shell: Electrobun (`src/bun/index.ts`)
 - Backend services: Bun + TypeScript (`src/bun/services`, `src/bun/connectors`)
 - Frontend: React + Vite (`src/mainview`)
-- Marketing website: Astro + Cloudflare Pages Functions (`website/`)
+- Marketing website: Astro + Cloudflare Workers (`website/`)
 - Shared cross-runtime contracts: `src/shared/`
 
 ## Key Boundaries
@@ -29,7 +29,8 @@
 - Claude MCP config is injected at launch with `--mcp-config`
 - macOS Keychain stores the shared master key under service `com.zoubingwu.basedeck` and account `BaseDeck`
 - Windows Credential Manager stores the same shared master key identity for Windows builds through a bundled PowerShell bridge
-- Website billing and entitlement state lives in Cloudflare D1 binding `BILLING_DB`
+- Website application data lives in Cloudflare D1 binding `BASEDECK_DB`
+- Public telemetry writes are protected by Cloudflare binding `TELEMETRY_RATE_LIMITER`
 - AI transcript restore reads local Codex sessions from `~/.codex/sessions` and Claude project logs from `~/.claude/projects`
 
 ## Agent and MCP Rules
@@ -62,6 +63,7 @@
 - `src/bun/index.ts`: desktop bootstrap and window lifecycle
 - `src/bun/rpc.ts`: Bun-side RPC entrypoints and service wiring
 - `src/bun/services/`: config, sessions, connectors, metadata, updater, agent orchestration
+- `src/bun/services/telemetry-service.ts`: pseudonymous installation and daily active reporting
 - `src/bun/services/bundled-skill-service.ts`: bundled project skill install and Claude symlink sync
 - `src/mainview/components/MainDataView.tsx`: main workspace shell
 - `src/mainview/components/AIPanel.tsx`: AI chat panel and SQL approval UI
@@ -82,8 +84,8 @@
 - Source release trigger: `.github/workflows/publish.yml`
 - Public release build: companion repo workflow `.github/workflows/release.yml`
 - Public macOS downloads should publish a versioned `BaseDeck-<version>-macos-<arch>.tar.gz` archive plus the stable updater artifacts used by in-app updates
-- Public Windows downloads should publish a versioned `BaseDeck-<version>-windows-<arch>.zip` archive plus the stable updater artifacts used by in-app updates
-- Paid-update entitlement metadata is synced into `BILLING_DB.app_releases`; do not rely on GitHub `/releases/latest` ordering for billing decisions
+- Public Windows downloads should publish a versioned `BaseDeck-<version>-windows-<arch>.exe` installer plus the stable updater artifacts used by in-app updates
+- Paid-update entitlement metadata is synced into `BASEDECK_DB.app_releases`; do not rely on GitHub `/releases/latest` ordering for billing decisions
 
 ## Frontend Testing Convention
 

@@ -2,6 +2,7 @@ import { memo, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { APP_EVENTS, api, onEvent } from "@/bridge";
 import { SettingsLicensePane } from "@/components/SettingsLicensePane";
+import { SettingsPrivacyPane } from "@/components/SettingsPrivacyPane";
 import {
   availableThemes,
   type ThemeMode,
@@ -43,12 +44,17 @@ function SettingsModal({ children }: SettingsModalProps) {
   const [licenseAction, setLicenseAction] = useState<
     "activate" | "deactivate" | null
   >(null);
+  const [telemetryEnabled, setTelemetryEnabled] = useState(true);
+  const [telemetryLoading, setTelemetryLoading] = useState(true);
+  const [telemetryAction, setTelemetryAction] = useState<
+    "save" | "reset" | null
+  >(null);
   const licenseState = useAppShellStore((state) => state.licenseState);
   const setLicenseState = useAppShellStore((state) => state.setLicenseState);
 
-  const [activeTab, setActiveTab] = useState<"appearance" | "license">(
-    "appearance",
-  );
+  const [activeTab, setActiveTab] = useState<
+    "appearance" | "license" | "privacy"
+  >("appearance");
 
   useEffect(() => {
     return onEvent(APP_EVENTS.appSettingsRequested, () => {
@@ -59,6 +65,39 @@ function SettingsModal({ children }: SettingsModalProps) {
   useEffect(() => {
     setLicenseKey(licenseState.licenseKey);
   }, [licenseState.licenseKey]);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+
+    let cancelled = false;
+    setTelemetryLoading(true);
+    void api.settings
+      .getTelemetrySettings()
+      .then((settings) => {
+        if (!cancelled) {
+          setTelemetryEnabled(settings.enabled);
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          toast.error("Could not load privacy settings", {
+            description:
+              error instanceof Error ? error.message : "Please try again.",
+          });
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setTelemetryLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
 
   const handleBaseThemeChange = (newBaseTheme: string) => {
     setBaseTheme(newBaseTheme);
@@ -142,6 +181,46 @@ function SettingsModal({ children }: SettingsModalProps) {
     }
   };
 
+  const handleTelemetryEnabledChange = async (enabled: boolean) => {
+    setTelemetryAction("save");
+    try {
+      const settings = await api.settings.saveTelemetrySettings({
+        settings: { enabled },
+      });
+      setTelemetryEnabled(settings.enabled);
+      toast.success(
+        settings.enabled
+          ? "Usage statistics enabled"
+          : "Usage statistics disabled",
+      );
+    } catch (error) {
+      toast.error("Could not save privacy settings", {
+        description:
+          error instanceof Error ? error.message : "Please try again.",
+      });
+    } finally {
+      setTelemetryAction(null);
+    }
+  };
+
+  const handleResetTelemetryInstallationId = async () => {
+    setTelemetryAction("reset");
+    try {
+      const settings = await api.settings.resetTelemetryInstallationId();
+      setTelemetryEnabled(settings.enabled);
+      toast.success("Random ID reset", {
+        description: "The next report will use a new random installation ID.",
+      });
+    } catch (error) {
+      toast.error("Could not reset random ID", {
+        description:
+          error instanceof Error ? error.message : "Please try again.",
+      });
+    } finally {
+      setTelemetryAction(null);
+    }
+  };
+
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
@@ -171,6 +250,14 @@ function SettingsModal({ children }: SettingsModalProps) {
               onClick={() => setActiveTab("license")}
             >
               License
+            </Button>
+            <Button
+              variant={activeTab === "privacy" ? "secondary" : "ghost"}
+              className="w-full justify-start font-normal"
+              data-testid="settings-modal-privacy-tab"
+              onClick={() => setActiveTab("privacy")}
+            >
+              Privacy
             </Button>
           </div>
 
@@ -260,6 +347,20 @@ function SettingsModal({ children }: SettingsModalProps) {
                 onActivate={() => void handleActivateLicense()}
                 onDeactivate={() => void handleDeactivateLicense()}
                 onOpenLostKey={() => void handleOpenLostKey()}
+              />
+            )}
+
+            {activeTab === "privacy" && (
+              <SettingsPrivacyPane
+                enabled={telemetryEnabled}
+                isLoading={telemetryLoading}
+                pendingAction={telemetryAction}
+                onEnabledChange={(enabled) =>
+                  void handleTelemetryEnabledChange(enabled)
+                }
+                onResetInstallationId={() =>
+                  void handleResetTelemetryInstallationId()
+                }
               />
             )}
           </div>

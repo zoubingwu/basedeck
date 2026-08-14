@@ -20,6 +20,7 @@
     "build:win": "bun run patch:electrobun-updater && bun run build:native:secret-store && vite build && electrobun build",
     "build:win:release": "pwsh -NoLogo -NoProfile -ExecutionPolicy Bypass -File ./scripts/package-windows-release.ps1",
     "smoke:update": "bun ./scripts/smoke-test-updater.ts",
+    "telemetry:report": "bun website/scripts/telemetry-report.ts --remote",
     "release:minor": "bun pm version minor && git push --follow-tags",
     "release:patch": "bun pm version patch && git push --follow-tags",
     "test:ssh-integration": "BASEDECK_RUN_DOCKER_TESTS=1 bun test src/bun/services/ssh-integration.test.ts",

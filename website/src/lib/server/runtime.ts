@@ -1,7 +1,7 @@
 import type { APIContext } from "astro";
 import { ZodError } from "zod";
 
-export interface BillingRuntimeEnv {
+export interface WebsiteRuntimeEnv {
   APP_URL?: string;
   NODE_ENV?: string;
   BASEDECK_LOCAL_LICENSE_DEV_MODE?: string;
@@ -13,7 +13,8 @@ export interface BillingRuntimeEnv {
   LEMONSQUEEZY_WEBHOOK_URL?: string;
   LEMONSQUEEZY_SUCCESS_URL?: string;
   LEMONSQUEEZY_CANCEL_URL?: string;
-  BILLING_DB?: D1Database;
+  BASEDECK_DB?: D1Database;
+  TELEMETRY_RATE_LIMITER?: RateLimit;
 }
 
 export interface BillingConfig {
@@ -40,7 +41,7 @@ export class HttpError extends Error {
 
 function readRuntimeValue(
   context: APIContext,
-  name: keyof BillingRuntimeEnv,
+  name: keyof WebsiteRuntimeEnv,
 ): string | undefined {
   const runtimeValue = context.locals.runtime?.env?.[name];
   if (typeof runtimeValue === "string" && runtimeValue.trim()) {
@@ -62,7 +63,7 @@ function readRuntimeValue(
 
 export function readRuntimeFlag(
   context: APIContext,
-  name: keyof BillingRuntimeEnv,
+  name: keyof WebsiteRuntimeEnv,
 ): boolean {
   const value = readRuntimeValue(context, name);
   return value === "1" || value === "true";
@@ -70,18 +71,22 @@ export function readRuntimeFlag(
 
 function requireString(
   context: APIContext,
-  name: keyof BillingRuntimeEnv,
+  name: keyof WebsiteRuntimeEnv,
 ): string {
   const value = readRuntimeValue(context, name);
   if (!value) {
-    throw new HttpError(500, "missing_env", `Missing required env var ${name}.`);
+    throw new HttpError(
+      500,
+      "missing_env",
+      `Missing required env var ${name}.`,
+    );
   }
   return value;
 }
 
 function requireNumber(
   context: APIContext,
-  name: keyof BillingRuntimeEnv,
+  name: keyof WebsiteRuntimeEnv,
 ): number {
   const value = requireString(context, name);
   const parsed = Number.parseInt(value, 10);
@@ -115,12 +120,12 @@ export function getBillingConfig(context: APIContext): BillingConfig {
 }
 
 export function getBillingDb(context: APIContext): D1Database {
-  const db = context.locals.runtime?.env?.BILLING_DB;
+  const db = context.locals.runtime?.env?.BASEDECK_DB;
   if (!db) {
     throw new HttpError(
       500,
       "missing_billing_db",
-      "Cloudflare D1 binding BILLING_DB is not configured.",
+      "Cloudflare D1 binding BASEDECK_DB is not configured.",
     );
   }
   return db;
