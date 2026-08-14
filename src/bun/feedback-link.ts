@@ -1,7 +1,6 @@
-import { DEFAULT_PUBLIC_RELEASE_REPOSITORY } from "../shared/app-identity";
+export const FEEDBACK_EMAIL_ADDRESS = "feedback@basedeck.app";
 
-const FEEDBACK_TEMPLATE_ID = "feedback.yml";
-const FEEDBACK_BASE_URL = `https://github.com/${DEFAULT_PUBLIC_RELEASE_REPOSITORY}/issues/new`;
+const FEEDBACK_EMAIL_SUBJECT = "BaseDeck feedback";
 const UNKNOWN_VALUE = "unknown";
 
 type FeedbackContext = {
@@ -53,19 +52,16 @@ export function formatFeedbackOsInfo(
   return parts.join(" ");
 }
 
-export function buildFeedbackIssueUrl(context: FeedbackContext): string {
-  const url = new URL(FEEDBACK_BASE_URL);
+export function buildFeedbackMailtoUrl(context: FeedbackContext): string {
+  const body = [
+    "",
+    "",
+    "---",
+    "BaseDeck diagnostics",
+    `Version: ${normalizeFeedbackValue(context.appVersion)}`,
+    `Channel: ${normalizeFeedbackValue(context.buildChannel)}`,
+    `OS: ${normalizeFeedbackValue(context.osInfo)}`,
+  ].join("\r\n");
 
-  url.searchParams.set("template", FEEDBACK_TEMPLATE_ID);
-  url.searchParams.set(
-    "app_version",
-    normalizeFeedbackValue(context.appVersion),
-  );
-  url.searchParams.set(
-    "build_channel",
-    normalizeFeedbackValue(context.buildChannel),
-  );
-  url.searchParams.set("os_info", normalizeFeedbackValue(context.osInfo));
-
-  return url.toString();
+  return `mailto:${FEEDBACK_EMAIL_ADDRESS}?subject=${encodeURIComponent(FEEDBACK_EMAIL_SUBJECT)}&body=${encodeURIComponent(body)}`;
 }

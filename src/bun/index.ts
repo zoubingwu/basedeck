@@ -11,7 +11,11 @@ import { APP_DISPLAY_NAME } from "../shared/app-identity";
 import { APP_EVENTS } from "../shared/contracts";
 import { APP_VERSION } from "./app-meta";
 import { events } from "./events";
-import { buildFeedbackIssueUrl, formatFeedbackOsInfo } from "./feedback-link";
+import {
+  buildFeedbackMailtoUrl,
+  FEEDBACK_EMAIL_ADDRESS,
+  formatFeedbackOsInfo,
+} from "./feedback-link";
 import {
   configService,
   createBunRPC,
@@ -253,7 +257,7 @@ async function handleSendFeedbackMenuAction(): Promise<void> {
     getOperatingSystemRelease(),
     process.arch,
   );
-  let feedbackUrl = buildFeedbackIssueUrl({
+  let feedbackMailtoUrl = buildFeedbackMailtoUrl({
     appVersion: APP_VERSION,
     buildChannel: "unknown",
     osInfo,
@@ -262,7 +266,7 @@ async function handleSendFeedbackMenuAction(): Promise<void> {
   try {
     const { version: appVersion, channel: buildChannel } =
       await updaterService.getLocalInfo();
-    feedbackUrl = buildFeedbackIssueUrl({
+    feedbackMailtoUrl = buildFeedbackMailtoUrl({
       appVersion,
       buildChannel,
       osInfo,
@@ -274,7 +278,7 @@ async function handleSendFeedbackMenuAction(): Promise<void> {
   }
 
   try {
-    const opened = await Utils.openExternal(feedbackUrl);
+    const opened = await Utils.openExternal(feedbackMailtoUrl);
     if (opened) {
       return;
     }
@@ -284,10 +288,10 @@ async function handleSendFeedbackMenuAction(): Promise<void> {
 
   await Utils.showMessageBox({
     type: "error",
-    title: "Unable to Open Feedback Form",
+    title: "Unable to Open Email App",
     message:
-      "BaseDeck could not open the feedback form automatically. Copy the URL below and open it manually.",
-    detail: feedbackUrl,
+      "BaseDeck could not open your email app. Send your feedback to the address below.",
+    detail: FEEDBACK_EMAIL_ADDRESS,
   });
 }
 
