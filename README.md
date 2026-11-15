@@ -65,6 +65,8 @@ Set `MYGO_UPDATER_PRIVATE_KEY`, or `BASEDECK_UPDATE_KEY_FILE` pointing at the pe
 
 Packaging verifies the native archive signature before producing public artifacts. `artifacts/` contains native signed manifests/archives, versioned public downloads and legacy `stable-<platform>-<arch>-update.json` / `.tar.zst` feeds. Existing Electrobun apps download a full native replacement. Windows keeps a minimal `bin/launcher.exe` shim so old shortcuts continue to work; the native program and later native updates live beside it. macOS preserves the bundle identifier and app name.
 
+The Windows installer also closes the old stable installation before installing and updates an existing desktop shortcut. Prefer the in-app update path to preserve pinned shortcuts pointing directly at the old launcher.
+
 Native update checks continue to ask the website for the newest release allowed by the existing license. They resolve the native manifest within that exact release, rather than silently upgrading to GitHub's latest paid release. The original archive signature remains verified by MyGo.
 
 The private source repository and public `basedeck-releases` repository remain separate. Build and verify both platform artifacts before publishing the release. Public workflows create drafts; publication is a separate step.
