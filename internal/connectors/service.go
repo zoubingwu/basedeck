@@ -132,7 +132,11 @@ func (s *Service) database(ctx context.Context, p model.Connection) (*sql.DB, er
 		path = expandHome(path)
 		path, err = filepath.Abs(path)
 		if err == nil {
-			u := url.URL{Scheme: "file", Path: filepath.ToSlash(path)}
+			uriPath := filepath.ToSlash(path)
+			if !strings.HasPrefix(uriPath, "/") {
+				uriPath = "/" + uriPath
+			}
+			u := url.URL{Scheme: "file", Path: uriPath}
 			q := u.Query()
 			q.Set("mode", "ro")
 			q.Add("_pragma", "query_only(1)")
