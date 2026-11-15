@@ -197,7 +197,7 @@ func run(target string, skipInstaller, skipBuild bool) error {
 	}
 	var sums strings.Builder
 	for _, file := range files {
-		if file.IsDir() || file.Name() == "SHA256SUMS" {
+		if file.IsDir() || file.Name() == "SHA256SUMS" || strings.HasPrefix(file.Name(), ".") {
 			continue
 		}
 		b, err := os.ReadFile(filepath.Join("artifacts", file.Name()))
