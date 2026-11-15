@@ -71,6 +71,8 @@ Native update checks continue to ask the website for the newest release allowed 
 
 The private source repository and public `basedeck-releases` repository remain separate. Build and verify both platform artifacts before publishing the release. Public workflows create drafts; publication is a separate step.
 
+Current candidate builds use ad-hoc macOS app signatures and an unsigned Windows installer. Their update archives have separate Ed25519 signatures. Developer ID notarization, Windows Authenticode signing and a real existing-user upgrade rehearsal remain distribution checks before public rollout. BigQuery/D1 have API contract verification; live cloud accounts and a standalone TiDB instance have not been verified in this rewrite.
+
 ## Website
 
 The Astro + Cloudflare site stays under `website/`, with its existing billing, licensing, telemetry and release APIs. It uses Bun separately from the desktop build:
