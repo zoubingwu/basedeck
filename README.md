@@ -1,44 +1,80 @@
 # BaseDeck
 
-BaseDeck is a local desktop data workspace for exploring databases, running SQL, and collaborating with local AI agents in one app.
+A native desktop browser for database structure and bounded data previews, with a read-only MCP server for external agents.
 
-The project is built around an Electrobun desktop shell, Bun backend services, a React + Vite renderer, and an Astro website under `website/`.
+- MyGo native UI written in Go; no WebView or bundled JavaScript runtime.
+- MySQL, TiDB, PostgreSQL, SQLite, BigQuery and Cloudflare D1 connectors.
+- Lazy catalog navigation, field/key inspection, paginated previews, cell copying and CSV export.
+- Explicitly shared connections over a local authenticated MCP endpoint.
+- No built-in AI chat, agent launcher, SQL editor or arbitrary SQL execution.
 
-## What It Does
+## Development
 
-- Connects to multiple data backends, including MySQL, TiDB, PostgreSQL, SQLite, BigQuery, and Cloudflare D1
-- Lets you browse catalogs, schemas, tables, and views
-- Opens paginated data tabs and SQL result tabs inside the desktop app
-- Exposes the active connection to local AI agents through an app-managed MCP bridge
-- Requires explicit approval before AI-triggered write SQL executes
+Install Go 1.27.3 or newer, then run:
 
-## Local Development
+```sh
+go tool mygo dev
+```
 
-```bash
+Use `--config-dir` or `BASEDECK_CONFIG_DIR` with a plain Go build to isolate development from existing user connections. Do not copy real credentials into fixture files.
+
+```sh
+go build -o build/basedeck ./cmd/basedeck
+build/basedeck --config-dir .tmp/development
+go vet ./...
+go run ./cmd/smoke
+```
+
+The smoke command uses a disposable directory, a real SQLite database, a legacy Bun-generated encrypted fixture, an in-memory credential store and a real HTTP MCP client/server. It never reads the user's system credentials. The repository does not add unit tests.
+
+`go run ./cmd/smoke-credentials` also verifies the old Windows Credential Manager format in an isolated service. On macOS, opt in with `BASEDECK_VERIFY_SYSTEM_KEYCHAIN=1` from an unlocked interactive login session; system authorization may be required. Legacy macOS users may likewise need to allow the newly signed native app to access their original key once. Ciphertext/config migration runs without Keychain access in the main smoke check.
+
+Cloud API contract fixtures run with `go run ./cmd/smoke-cloud`; they use an injected HTTP transport and do not claim live cloud validation. For a disposable SQL database with at least three fixture rows, use `cmd/smoke-database`. `go run ./cmd/smoke-ssh -connection <fixture.json>` verifies real SQL forwarding through an isolated SSH server, password/encrypted-key authentication, config aliases and changed-host-key rejection. SSH ProxyJump and ProxyCommand are not supported in this version.
+
+Native UI automation is included only with `-tags e2e`. It is absent from release builds:
+
+```sh
+go build -tags e2e -o build/basedeck ./cmd/basedeck
+MYGO_AUTOMATION=/tmp/basedeck.sock build/basedeck --config-dir .tmp/development
+go tool mygo-automation open --socket /tmp/basedeck.sock
+```
+
+## MCP
+
+In Settings, enable MCP and explicitly select the connections to share, then save and copy the client configuration. Keep BaseDeck running. The default endpoint is `http://127.0.0.1:46867/mcp`, authenticated with a token encrypted using the app's system-managed key.
+
+Tools: `list_connections`, `get_connection_info`, `browse_catalog`, `get_entity_schema`, `read_entity`. Entity tools require an explicit connection ID. MCP never returns database passwords, private keys or API tokens, and never accepts arbitrary SQL. Disabling sharing revokes access on existing sessions too.
+
+## Existing users
+
+The native app reads the existing `~/.basedeck/config.json` and AES-GCM credential format. Before its first configuration write, it saves an exact `config.json.pre-native-<timestamp>` backup. It preserves connection IDs, license/instance IDs, unknown settings and the original device identity. Windows can read the old Credential Manager target format. Missing encryption keys fail without replacing them.
+
+Existing saved SQL and agent history are left on disk, but are not part of the native workspace. To roll back, quit BaseDeck, reinstall the previous release and restore the backup if needed. Do not run the old and native app against the same configuration concurrently.
+
+## Releases
+
+`mygo.json` pins the app identity, version and update public key. `package.json` carries the same product version for the website/release metadata. Never replace the update key after shipping without a deliberate key-rotation migration.
+
+```sh
+go run ./cmd/package-release -platform darwin/arm64
+go run ./cmd/package-release -platform darwin/amd64
+go run ./cmd/package-release -platform windows/amd64
+```
+
+Set `MYGO_UPDATER_PRIVATE_KEY`, or `BASEDECK_UPDATE_KEY_FILE` pointing at the persistent private key. On the author's Mac, the default file is `~/Library/Application Support/BaseDeck/release-keys/mygo-update.key`. No private key belongs in this repository. CI uses the public release repository's `MYGO_UPDATER_PRIVATE_KEY` secret. Windows installers need NSIS; MyGo downloads it on Windows when absent.
+
+Packaging verifies the native archive signature before producing public artifacts. `artifacts/` contains native signed manifests/archives, versioned public downloads and legacy `stable-<platform>-<arch>-update.json` / `.tar.zst` feeds. Existing Electrobun apps download a full native replacement. Windows keeps a minimal `bin/launcher.exe` shim so old shortcuts continue to work; the native program and later native updates live beside it. macOS preserves the bundle identifier and app name.
+
+Native update checks continue to ask the website for the newest release allowed by the existing license. They resolve the native manifest within that exact release, rather than silently upgrading to GitHub's latest paid release. The original archive signature remains verified by MyGo.
+
+The private source repository and public `basedeck-releases` repository remain separate. Build and verify both platform artifacts before publishing the release. Public workflows create drafts; publication is a separate step.
+
+## Website
+
+The Astro + Cloudflare site stays under `website/`, with its existing billing, licensing, telemetry and release APIs. It uses Bun separately from the desktop build:
+
+```sh
 bun install
-bun run dev
-```
-
-Useful commands:
-
-```bash
 bun run dev:website
-bun run typecheck
-bun run lint
-bun run build
+bun run build:website
 ```
-
-Notes:
-
-- The desktop app is currently macOS-first
-- Full local development expects Bun and Node.js on `PATH`
-- The AI panel uses locally installed CLI agents such as Codex CLI or Claude Code
-
-## Repository Layout
-
-- `src/bun/` desktop bootstrap, backend services, connectors, and RPC
-- `src/mainview/` React renderer
-- `src/shared/` shared contracts and cross-runtime types
-- `resources/skills/` bundled project skills
-- `website/` marketing site and server routes
-

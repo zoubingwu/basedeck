@@ -1,0 +1,305 @@
+// Command package-release builds signed native updates and legacy-compatible feeds.
+package main
+
+import (
+	"archive/tar"
+	"compress/gzip"
+	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
+
+	"github.com/klauspost/compress/zstd"
+)
+
+func must(err error) {
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+func main() {
+	platform := flag.String("platform", runtime.GOOS+"/"+runtime.GOARCH, "Build target")
+	skipInstaller := flag.Bool("skip-installer", false, "Skip installer for cross-build verification")
+	skipBuild := flag.Bool("skip-build", false, "Package a previous native build")
+	flag.Parse()
+	must(run(*platform, *skipInstaller, *skipBuild))
+}
+func run(target string, skipInstaller, skipBuild bool) error {
+	parts := strings.Split(target, "/")
+	if len(parts) != 2 || (parts[0] != "darwin" && parts[0] != "windows") {
+		return errors.New("release target must be darwin/arm64, darwin/amd64, windows/amd64 or windows/arm64")
+	}
+	osName, arch := parts[0], parts[1]
+	var config struct {
+		Version string `json:"version"`
+		Updates struct {
+			PublicKey string `json:"publicKey"`
+		} `json:"updates"`
+	}
+	b, err := os.ReadFile("mygo.json")
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(b, &config); err != nil {
+		return err
+	}
+	if tag := os.Getenv("RELEASE_TAG"); tag != "" && tag != "v"+config.Version {
+		return errors.New("release tag does not match mygo.json")
+	}
+	var pkg struct{ Version string }
+	b, err = os.ReadFile("package.json")
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(b, &pkg); err != nil {
+		return err
+	}
+	if pkg.Version != config.Version {
+		return errors.New("package.json and mygo.json versions differ")
+	}
+	key := strings.TrimSpace(os.Getenv("MYGO_UPDATER_PRIVATE_KEY"))
+	if key == "" {
+		keyFile := os.Getenv("BASEDECK_UPDATE_KEY_FILE")
+		if keyFile == "" {
+			home, _ := os.UserHomeDir()
+			if runtime.GOOS == "darwin" {
+				keyFile = filepath.Join(home, "Library", "Application Support", "BaseDeck", "release-keys", "mygo-update.key")
+			} else {
+				keyFile = filepath.Join(home, ".config", "basedeck", "release-keys", "mygo-update.key")
+			}
+		}
+		b, err := os.ReadFile(keyFile)
+		if err != nil {
+			return fmt.Errorf("release requires a persistent update signing key: set MYGO_UPDATER_PRIVATE_KEY or BASEDECK_UPDATE_KEY_FILE: %w", err)
+		}
+		key = strings.TrimSpace(string(b))
+	}
+	private, err := base64.StdEncoding.DecodeString(key)
+	if err != nil || len(private) != ed25519.PrivateKeySize {
+		return errors.New("invalid update signing key")
+	}
+	public := ed25519.PrivateKey(private).Public().(ed25519.PublicKey)
+	if base64.StdEncoding.EncodeToString(public) != config.Updates.PublicKey {
+		return errors.New("update signing key does not match mygo.json; refusing to strand installed clients")
+	}
+	if !skipBuild {
+		args := []string{"tool", "mygo", "build", "-platform", target, "-skip-dmg"}
+		if skipInstaller {
+			args = append(args, "-skip-installer")
+		}
+		command := exec.Command("go", args...)
+		command.Env = append(os.Environ(), "MYGO_UPDATER_PRIVATE_KEY="+key, "MYGO_LDFLAGS=-X main.version="+config.Version)
+		command.Stdout = os.Stdout
+		command.Stderr = os.Stderr
+		if err := command.Run(); err != nil {
+			return err
+		}
+	}
+	stage := filepath.Join("build", "native", osName+"-"+arch)
+	manifestPath := filepath.Join(stage, "update-"+osName+"-"+arch+".json")
+	manifest, err := os.ReadFile(manifestPath)
+	if err != nil {
+		return fmt.Errorf("signed update manifest missing: %w", err)
+	}
+	var m struct {
+		URL, Signature, Version string
+		Size                    int64
+	}
+	if err := json.Unmarshal(manifest, &m); err != nil {
+		return err
+	}
+	archive := filepath.Join(stage, "basedeck-"+config.Version+"-"+osName+"-"+arch+".tar.gz")
+	archiveBytes, err := os.ReadFile(archive)
+	if err != nil {
+		return err
+	}
+	digest := sha256.Sum256(archiveBytes)
+	sig, err := base64.StdEncoding.DecodeString(m.Signature)
+	if err != nil || !ed25519.Verify(public, digest[:], sig) || m.Size != int64(len(archiveBytes)) || m.Version != config.Version {
+		return errors.New("native update archive signature, size or version verification failed")
+	}
+	if err := prepareArtifacts(config.Version); err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(stage)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		name := entry.Name()
+		if strings.HasSuffix(name, ".json") || strings.HasSuffix(name, ".tar.gz") || (strings.HasPrefix(name, "basedeck-setup-") && strings.HasSuffix(name, ".exe")) || strings.HasSuffix(name, ".dmg") {
+			if err := copyFile(filepath.Join(stage, name), filepath.Join("artifacts", name)); err != nil {
+				return err
+			}
+		}
+	}
+	legacyOS, legacyArch := "macos", arch
+	if osName == "windows" {
+		legacyOS = "win"
+	}
+	if arch == "amd64" {
+		legacyArch = "x64"
+	}
+	prefix := "stable-" + legacyOS + "-" + legacyArch
+	legacyName := prefix + "-BaseDeck.tar.zst"
+	if osName == "darwin" {
+		legacyName = prefix + "-BaseDeck.app.tar.zst"
+		if err := copyFile(archive, filepath.Join("artifacts", fmt.Sprintf("BaseDeck-%s-macos-%s.tar.gz", config.Version, legacyArch))); err != nil {
+			return err
+		}
+	}
+	var launcher string
+	if osName == "windows" {
+		launcher = filepath.Join(stage, "legacy-launcher.exe")
+		command := exec.Command("go", "build", "-trimpath", "-ldflags=-s -w -H=windowsgui", "-o", launcher, "./cmd/legacy-launcher")
+		command.Env = append(os.Environ(), "GOOS=windows", "GOARCH="+arch, "CGO_ENABLED=0")
+		command.Stdout = os.Stdout
+		command.Stderr = os.Stderr
+		if err := command.Run(); err != nil {
+			return err
+		}
+		installer := filepath.Join(stage, fmt.Sprintf("basedeck-setup-%s-%s.exe", config.Version, arch))
+		if !skipInstaller {
+			if err := copyFile(installer, filepath.Join("artifacts", fmt.Sprintf("BaseDeck-%s-windows-%s.exe", config.Version, legacyArch))); err != nil {
+				return err
+			}
+		}
+	}
+	if err := legacyArchive(archive, filepath.Join("artifacts", legacyName), launcher); err != nil {
+		return err
+	}
+	legacyManifest := map[string]any{"version": config.Version, "hash": hex.EncodeToString(digest[:]), "runtime": "mygo", "migration": "native-v1"}
+	b, err = json.MarshalIndent(legacyManifest, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join("artifacts", prefix+"-update.json"), b, 0644); err != nil {
+		return err
+	}
+	files, err := os.ReadDir("artifacts")
+	if err != nil {
+		return err
+	}
+	var sums strings.Builder
+	for _, file := range files {
+		if file.IsDir() || file.Name() == "SHA256SUMS" {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join("artifacts", file.Name()))
+		if err != nil {
+			return err
+		}
+		sum := sha256.Sum256(b)
+		fmt.Fprintf(&sums, "%x  %s\n", sum, file.Name())
+	}
+	if err := os.WriteFile(filepath.Join("artifacts", "SHA256SUMS"), []byte(sums.String()), 0644); err != nil {
+		return err
+	}
+	fmt.Printf("Verified signed native update and legacy feed for %s v%s\n", target, config.Version)
+	return nil
+}
+func prepareArtifacts(version string) error {
+	marker := filepath.Join("artifacts", ".native-release-version")
+	if b, err := os.ReadFile(marker); err == nil && strings.TrimSpace(string(b)) == version {
+		return nil
+	}
+	if _, err := os.Stat("artifacts"); err == nil {
+		backup := filepath.Join("build", "previous-artifacts-"+time.Now().UTC().Format("20060102T150405.000000000"))
+		if err := os.Rename("artifacts", backup); err != nil {
+			return err
+		}
+	}
+	if err := os.MkdirAll("artifacts", 0755); err != nil {
+		return err
+	}
+	return os.WriteFile(marker, []byte(version+"\n"), 0644)
+}
+func copyFile(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.Create(dst)
+	if err != nil {
+		return err
+	}
+	_, copyErr := io.Copy(out, in)
+	closeErr := out.Close()
+	if copyErr != nil {
+		return copyErr
+	}
+	return closeErr
+}
+func legacyArchive(src, dst, launcher string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	gz, err := gzip.NewReader(in)
+	if err != nil {
+		return err
+	}
+	defer gz.Close()
+	out, err := os.Create(dst)
+	if err != nil {
+		return err
+	}
+	defer out.Close()
+	zw, err := zstd.NewWriter(out)
+	if err != nil {
+		return err
+	}
+	tw := tar.NewWriter(zw)
+	tr := tar.NewReader(gz)
+	for {
+		header, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return err
+		}
+		if launcher != "" {
+			header.Name = "BaseDeck/bin/" + strings.TrimPrefix(header.Name, "./")
+		}
+		if err := tw.WriteHeader(header); err != nil {
+			return err
+		}
+		if _, err := io.Copy(tw, tr); err != nil {
+			return err
+		}
+	}
+	if launcher != "" {
+		b, err := os.ReadFile(launcher)
+		if err != nil {
+			return err
+		}
+		if err := tw.WriteHeader(&tar.Header{Name: "BaseDeck/bin/launcher.exe", Mode: 0755, Size: int64(len(b)), ModTime: time.Now().UTC()}); err != nil {
+			return err
+		}
+		if _, err := tw.Write(b); err != nil {
+			return err
+		}
+	}
+	if err := tw.Close(); err != nil {
+		return err
+	}
+	return zw.Close()
+}
