@@ -4,64 +4,20 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-windows-test:
-    name: Build Windows test artifact
+  build:
     runs-on: windows-latest
-    timeout-minutes: 45
     permissions:
       contents: read
-
     steps:
-      - name: Ensure running on master
-        run: |
-          if ($env:GITHUB_REF_NAME -ne "master") {
-            Write-Host "Windows test build is only available on master branch."
-            exit 1
-          }
-
-      - name: Checkout source
-        uses: actions/checkout@v6
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
         with:
-          fetch-depth: 1
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
+          go-version-file: go.mod
+      - run: go run ./cmd/smoke
+      - run: go tool mygo build -platform windows/amd64
+      - uses: actions/upload-artifact@v6
         with:
-          bun-version: 1.3.10
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile --ignore-scripts
-
-      - name: Resolve metadata
-        id: metadata
-        run: |
-          $package = Get-Content package.json -Raw | ConvertFrom-Json
-          $version = $package.version
-          $shortSha = "${{ github.sha }}".Substring(0, 7)
-          $artifactName = "BaseDeck-${version}-windows-x64-test-${shortSha}"
-          $installerPath = Join-Path $PWD "artifacts/BaseDeck-${version}-windows-x64.exe"
-
-          Write-Host "artifact_name=$artifactName"
-          Write-Host "installer_path=$installerPath"
-
-          echo "artifact_name=$artifactName" >> $env:GITHUB_OUTPUT
-          echo "installer_path=$installerPath" >> $env:GITHUB_OUTPUT
-
-      - name: Build Windows installer
-        run: bun run build:win:release
-
-      - name: Verify Windows installer
-        run: |
-          $installerPath = "${{ steps.metadata.outputs.installer_path }}"
-          if (!(Test-Path $installerPath)) {
-            Write-Host "Installer missing: $installerPath"
-            exit 1
-          }
-
-      - name: Upload installer artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ steps.metadata.outputs.artifact_name }}
-          path: ${{ steps.metadata.outputs.installer_path }}
+          name: BaseDeck-windows-test
+          path: build/native/windows-amd64/basedeck-setup-*.exe
           if-no-files-found: error
           retention-days: 7

@@ -1,0 +1,172 @@
+// Command smoke verifies legacy migration, read-only SQLite and real MCP transport.
+package main
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/zoubingwu/basedeck/internal/connectors"
+	"github.com/zoubingwu/basedeck/internal/mcpserver"
+	"github.com/zoubingwu/basedeck/internal/model"
+	"github.com/zoubingwu/basedeck/internal/storage"
+)
+
+type memorySecrets map[string][]byte
+
+func (m memorySecrets) Get(account string) ([]byte, error) {
+	if b, ok := m[account]; ok {
+		return b, nil
+	}
+	return nil, mygo.ErrSecretNotFound
+}
+func (m memorySecrets) Set(account string, b []byte) error {
+	m[account] = append([]byte(nil), b...)
+	return nil
+}
+func must(err error) {
+	if err != nil {
+		panic(err)
+	}
+}
+func check(ok bool, message string) {
+	if !ok {
+		panic(message)
+	}
+}
+
+type transport struct{ token string }
+
+func (t transport) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.Header.Set("Authorization", "Bearer "+t.token)
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+func main() {
+	dir, err := os.MkdirTemp("", "basedeck-native-smoke-")
+	must(err)
+	defer os.RemoveAll(dir)
+	dbPath := filepath.Join(dir, "preview.sqlite")
+	db, err := sql.Open("sqlite", dbPath)
+	must(err)
+	_, err = db.Exec(`CREATE TABLE inventory(id INTEGER PRIMARY KEY, title TEXT NOT NULL, details TEXT, optional TEXT); INSERT INTO inventory VALUES(1,'中文船舶','{"price":"123.45"}',NULL),(2,'second','',NULL),(3,'third','plain',NULL); CREATE VIEW inventory_view AS SELECT * FROM inventory`)
+	must(err)
+	must(db.Close())
+	// Ciphertext below was generated with the old Bun/node:crypto implementation.
+	legacy := map[string]any{"connections": map[string]any{"old-id": map[string]any{"name": "Migration fixture", "kind": "sqlite", "options": map[string]any{"filePath": dbPath}, "encryptedOptions": map[string]any{"password": model.Envelope{Version: 1, IV: "AwMDAwMDAwMDAwMD", Tag: "/e3334eOUsviMZz045NK3g==", Ciphertext: "SJfEcTtcNy0UbSwyhy7Sf4hfkorA"}}}}, "license": map[string]any{"licenseKey": "fixture-license", "instanceId": "existing-device", "status": "active", "updatesUntil": "2030-01-01"}, "customUnknown": map[string]any{"keep": true}}
+	b, err := json.MarshalIndent(legacy, "", "  ")
+	must(err)
+	must(os.WriteFile(filepath.Join(dir, "config.json"), b, 0600))
+	keys := memorySecrets{"BaseDeck": []byte("BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc="), "BaseDeck Device ID": []byte("original-device-id")}
+	store, err := storage.OpenWithSecrets(dir, keys)
+	must(err)
+	p, err := store.Connection("old-id")
+	must(err)
+	check(p.String("password") == "migration-only-secret", "Bun ciphertext did not decrypt")
+	id, err := store.DeviceID()
+	must(err)
+	check(id == "original-device-id", "device identity changed")
+	data := connectors.New()
+	defer data.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	nodes, err := data.Catalog(ctx, p, "")
+	must(err)
+	check(len(nodes) == 1, "SQLite root missing")
+	tables, err := data.Catalog(ctx, p, nodes[0].ID)
+	must(err)
+	check(len(tables) == 2, "table/view catalog mismatch")
+	entity := model.Entity{Namespace: "main", Name: "inventory", Kind: "table"}
+	schema, err := data.Schema(ctx, p, entity)
+	must(err)
+	check(len(schema.Fields) == 4 && schema.Fields[0].PrimaryKey, "schema fields/primary key missing")
+	page, err := data.Read(ctx, p, entity, 2, 0)
+	must(err)
+	check(len(page.Rows) == 2 && page.HasMore, "preview pagination failed")
+	check(page.Rows[0][1] == "中文船舶" && page.Rows[0][3] == nil, "Unicode/NULL changed")
+	page, err = data.Read(ctx, p, entity, 2, 2)
+	must(err)
+	check(len(page.Rows) == 1 && !page.HasMore, "last-page pagination failed")
+	_, err = data.Read(ctx, p, entity, 501, 0)
+	check(err != nil, "row limit not enforced")
+	escaped, err := data.Schema(ctx, p, model.Entity{Namespace: "main", Name: `inventory"; DROP TABLE inventory; --`})
+	must(err)
+	check(len(escaped.Fields) == 0, "identifier escaping failed")
+	after, err := data.Schema(ctx, p, entity)
+	must(err)
+	check(len(after.Fields) == 4, "identifier changed the database")
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	must(err)
+	port := listener.Addr().(*net.TCPAddr).Port
+	listener.Close()
+	token, err := store.Token(true)
+	must(err)
+	settings := store.Settings()
+	settings.MCPEnabled = true
+	settings.MCPPort = port
+	settings.MCPConnections = []string{"old-id"}
+	must(store.SaveSettings(settings))
+	server := &mcpserver.Server{Store: store, Data: data, Version: "smoke"}
+	must(server.Start())
+	defer server.Stop()
+	endpoint := fmt.Sprintf("http://127.0.0.1:%d/mcp", port)
+	resp, err := http.Get(endpoint)
+	must(err)
+	resp.Body.Close()
+	check(resp.StatusCode == 401, "MCP accepted missing token")
+	req, err := http.NewRequest("POST", endpoint, strings.NewReader("{}"))
+	must(err)
+	req.Header.Set("Origin", "https://attacker.example")
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err = http.DefaultClient.Do(req)
+	must(err)
+	resp.Body.Close()
+	check(resp.StatusCode == 403, "MCP accepted foreign Origin")
+	client := mcp.NewClient(&mcp.Implementation{Name: "smoke", Version: "1"}, nil)
+	session, err := client.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: endpoint, HTTPClient: &http.Client{Transport: transport{token: token}}}, nil)
+	must(err)
+	defer session.Close()
+	tools, err := session.ListTools(ctx, nil)
+	must(err)
+	check(len(tools.Tools) == 5, "unexpected MCP tool surface")
+	for _, tool := range tools.Tools {
+		check(tool.Name != "execute_sql", "arbitrary SQL exposed")
+	}
+	result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "read_entity", Arguments: map[string]any{"connectionId": "old-id", "entity": entity, "limit": 2}})
+	must(err)
+	check(!result.IsError, "MCP read failed")
+	settings.MCPConnections = nil
+	must(store.SaveSettings(settings))
+	result, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "get_entity_schema", Arguments: map[string]any{"connectionId": "old-id", "entity": entity}})
+	must(err)
+	check(result.IsError, "revoked connection remained accessible")
+	check(store.JSON("customUnknown")["keep"] == true, "unknown configuration lost")
+	check(store.JSON("license")["instanceId"] == "existing-device", "license activation lost")
+	backups, err := filepath.Glob(filepath.Join(dir, "config.json.pre-native-*"))
+	must(err)
+	check(len(backups) == 1, "migration backup missing")
+	backup, err := os.ReadFile(backups[0])
+	must(err)
+	check(string(backup) == string(b), "backup differs from original")
+	reopened, err := storage.OpenWithSecrets(dir, keys)
+	must(err)
+	must(reopened.SaveJSON("another", true))
+	backups, _ = filepath.Glob(filepath.Join(dir, "config.json.pre-native-*"))
+	check(len(backups) == 1, "migration repeated on next launch")
+	missing, err := storage.OpenWithSecrets(dir, memorySecrets{})
+	must(err)
+	_, err = missing.Connection("old-id")
+	check(err != nil && !errors.Is(err, mygo.ErrSecretNotFound), "missing legacy key replaced")
+	fmt.Println("PASS: Bun credential migration, original config backup, device/license preservation, SQLite catalog/schema/preview, pagination, Unicode/NULL, identifier quoting, MCP handshake/read/auth/Origin/revocation")
+}

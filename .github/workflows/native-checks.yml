@@ -1,0 +1,27 @@
+name: Native checks
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go run ./cmd/smoke
+      - run: go run ./cmd/smoke-cloud
+      - run: go run ./cmd/smoke-credentials
+        env:
+          BASEDECK_VERIFY_SYSTEM_KEYCHAIN: '1'
+      - run: go build ./cmd/basedeck

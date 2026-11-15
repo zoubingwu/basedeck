@@ -22,3 +22,8 @@ native/auth-prompt-macos/build/
 .wrangler/
 
 docs/
+
+/basedeck
+/basedeck.exe
+/vendor/
+*.key

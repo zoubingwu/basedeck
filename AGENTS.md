@@ -2,103 +2,54 @@
 
 ## Runtime
 
-- Desktop shell: Electrobun (`src/bun/index.ts`)
-- Backend services: Bun + TypeScript (`src/bun/services`, `src/bun/connectors`)
-- Frontend: React + Vite (`src/mainview`)
-- Marketing website: Astro + Cloudflare Workers (`website/`)
-- Shared cross-runtime contracts: `src/shared/`
+- Desktop: Go + MyGo native `ui`, no WebView.
+- Entry point: `cmd/basedeck/`; production builds use `mygo.json`.
+- Domain types: `internal/model/`.
+- Catalog, schema and bounded previews: `internal/connectors/`.
+- Existing config, encrypted credentials and migration: `internal/storage/`.
+- External read-only MCP: `internal/mcpserver/`.
+- Native interface: `internal/desktop/`.
+- Licensing and entitlement-aware native updates: `internal/platform/`.
+- Marketing website and cloud services: Astro + Cloudflare under `website/`.
 
-## Key Boundaries
+## Boundaries
 
-- Bun-side RPC handlers live in `src/bun/rpc.ts`, typed by `src/shared/rpc-schema.ts`
-- Renderer talks through `src/mainview/bridge/index.ts`
-- Shared app identity, contracts, and error helpers live under `src/shared/`
-- Workspace UI state is centered in `src/mainview/stores/workspace-store.ts`
-- Provider adapters are isolated under `src/bun/services/agent-providers/`
+- No built-in AI runtime, SQL workbench or arbitrary SQL tools.
+- Connector-owned metadata SQL and bounded SELECT are allowed; identifiers must be quoted by dialect.
+- Do not add column virtualization in this release. Use MyGo's built-in row-virtualized table.
+- Run I/O off the UI thread and apply state changes through `Window.Update`.
+- Call `Context.Key` before constructing stateful MyGo widgets.
+- Keep MCP connection identity independent of UI selection. Recheck access for every call.
+- MCP tools: `list_connections`, `get_connection_info`, `browse_catalog`, `get_entity_schema`, `read_entity`.
+- Never expose decrypted connection options through MCP or logs.
+- Use on-demand metadata and bounded previews, without automatic exact row counts or full-catalog indexing.
 
-## Persistence and External State
+## Persistence and Migration
 
-- App config: `~/.basedeck/config.json`
-- Saved SQL files: `~/.basedeck/saved-sql/<connectionId>/`
-- Prepared update state: `~/.basedeck/prepared-update.json`
-- Encrypted schema context cache: `~/.basedeck/schema-context/<connectionId>.json.enc`
-- Log file: `~/.basedeck/basedeck.log`
-- Codex managed MCP config: `~/.basedeck/.codex/config.toml`
-- Bundled project skills install to `~/.basedeck/.agents/skills/`
-- Claude-compatible skill symlinks install to `~/.basedeck/.claude/skills/`
-- Claude MCP config is injected at launch with `--mcp-config`
-- macOS Keychain stores the shared master key under service `com.zoubingwu.basedeck` and account `BaseDeck`
-- Windows Credential Manager stores the same shared master key identity for Windows builds through a bundled PowerShell bridge
-- Website application data lives in Cloudflare D1 binding `BASEDECK_DB`
-- Public telemetry writes are protected by Cloudflare binding `TELEMETRY_RATE_LIMITER`
-- AI transcript restore reads local Codex sessions from `~/.codex/sessions` and Claude project logs from `~/.claude/projects`
-
-## Agent and MCP Rules
-
-- MCP transport endpoint: `src/bun/services/agent-mcp-service.ts` (`/mcp`)
-- Normalized tool names outside provider adapters must use canonical BaseDeck names from `src/shared/contracts.ts` (`MCP_TOOL_NAMES`)
-- Renderer, stores, and tests must never hardcode provider-specific MCP prefixes like `mcp__<server>__<tool>`
-- Supported canonical tools:
-  - `get_connection_info`
-  - `browse_catalog`
-  - `get_entity_schema`
-  - `execute_sql`
-  - `present_infographic`
-- `execute_sql` write operations require approval
-- Successful write SQL invalidates the run-scoped MCP discovery cache
-
-## Important Events
-
-- `connection:established`
-- `connection:disconnected`
-- `app:settings:requested`
-- `agent:run:event`
-- `agent:run:status`
-- `agent:sql:approval:requested`
-- `agent:sql:approval:resolved`
-- `app:update:status`
-
-## High-Value Files
-
-- `src/bun/index.ts`: desktop bootstrap and window lifecycle
-- `src/bun/rpc.ts`: Bun-side RPC entrypoints and service wiring
-- `src/bun/services/`: config, sessions, connectors, metadata, updater, agent orchestration
-- `src/bun/services/telemetry-service.ts`: pseudonymous installation and daily active reporting
-- `src/bun/services/bundled-skill-service.ts`: bundled project skill install and Claude symlink sync
-- `src/mainview/components/MainDataView.tsx`: main workspace shell
-- `src/mainview/components/AIPanel.tsx`: AI chat panel and SQL approval UI
-- `src/mainview/components/InfographicToolCallCard.tsx`: infographic tool-call rendering inside the AI panel
-- `src/mainview/bridge/index.ts`: typed renderer bridge
-- `src/mainview/stores/workspace-store.ts`: persisted workspace layout and AI/session state
-- `src/mainview/lib/agent-ui-context.ts`: hidden first-turn explorer context generation
-- `resources/skills/`: bundled project-level agent skills shipped with the app, including the `infographic` skill used by `present_infographic`
-- `src/shared/contracts.ts`: shared contracts and MCP tool names
-- `src/shared/rpc-schema.ts`: RPC source of truth
-- `website/src/pages/api/`: billing, licensing, release sync, and update routes
-- `scripts/package-macos-release.sh`: public macOS release packaging
+- Preserve `~/.basedeck/config.json`, connection IDs, license instances and device identities.
+- Back up legacy config before the first write, retaining unknown settings and legacy files.
+- Master key: service `com.zoubingwu.basedeck`, account `BaseDeck`.
+- Device ID account: `BaseDeck Device ID`.
+- Read old AES-256-GCM envelopes without changing their format.
+- Windows legacy targets are length-prefixed `BaseDeck:…`; MyGo targets use `service/account`. Keep compatibility reads.
+- Never create a replacement master key when existing encrypted values cannot be unlocked.
 
 ## Release Topology
 
-- Source repository: `zoubingwu/basedeck`
-- Public artifact repository: `zoubingwu/basedeck-releases`
-- Source release trigger: `.github/workflows/publish.yml`
-- Public release build: companion repo workflow `.github/workflows/release.yml`
-- Public macOS downloads should publish a versioned `BaseDeck-<version>-macos-<arch>.tar.gz` archive plus the stable updater artifacts used by in-app updates
-- Public Windows downloads should publish a versioned `BaseDeck-<version>-windows-<arch>.exe` installer plus the stable updater artifacts used by in-app updates
-- Paid-update entitlement metadata is synced into `BASEDECK_DB.app_releases`; do not rely on GitHub `/releases/latest` ordering for billing decisions
+- Source: `zoubingwu/basedeck`; public distribution: `zoubingwu/basedeck-releases`.
+- Keep `mygo.json`, `package.json` and release notes at the same version.
+- `cmd/package-release/` verifies native signed updates and produces old Electrobun migration feeds.
+- `cmd/legacy-launcher/` preserves old Windows shortcuts.
+- Preserve stable legacy artifact names alongside native manifests; never publish only one updater format.
+- Paid-update eligibility comes from the existing website, not GitHub latest ordering.
+- Do not publish a release until platform builds and migration artifacts are verified.
 
-## Frontend Testing Convention
+## Verification
 
-- Add `data-testid` to every user-facing UI component's top-level DOM node
-- Tag key DOM structures such as scroll containers, resize handles, virtualized lists, and primary actions
-- Use static literal kebab-case test ids prefixed by component name; do not build `data-testid` values with dynamic concatenation or interpolation
-- For repeated items, reuse one generic `data-testid` and attach stable `data-*` attributes such as `data-tab-id`, `data-node-id`, `data-message-id`, or `data-connection-id`
-
-## Repo Conventions
-
-- `docs/` is for writing plans and specs, it is gitignored and SHOULD NOT be committed
-
-## Quality Gates
-
-- `bun run typecheck` for src/
-- `bun run lint`
+- Never add unit tests. Use meaningful smoke/integration checks and sparing native E2E.
+- `go vet ./...`
+- `go run ./cmd/smoke`
+- `go build ./cmd/basedeck`
+- `bun run typecheck` and `bun run build:website` when changing the website/toolchain.
+- Native UI automation is linked only with the `e2e` tag.
+- `docs/` contains ignored plans and specs; do not commit it.
