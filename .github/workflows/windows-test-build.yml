@@ -18,6 +18,9 @@ jobs:
       - run: go run ./cmd/smoke-cloud
       - run: go run ./cmd/smoke-credentials
       - run: go tool mygo build -platform windows/amd64
+      - name: Verify installed native app and legacy desktop shortcut
+        shell: pwsh
+        run: ./scripts/smoke-windows-install.ps1 -Installer (Get-ChildItem build/native/windows-amd64/basedeck-setup-*.exe).FullName
       - uses: actions/upload-artifact@v6
         with:
           name: BaseDeck-windows-test
