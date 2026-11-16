@@ -503,20 +503,6 @@ func (a *App) exportPage() {
 			return err
 		}
 		defer f.Close()
-		writer := csv.NewWriter(f)
-		if err := writer.Write(page.Columns); err != nil {
-			return err
-		}
-		for _, row := range page.Rows {
-			values := make([]string, len(row))
-			for i, v := range row {
-				values[i] = model.Value(v)
-			}
-			if err := writer.Write(values); err != nil {
-				return err
-			}
-		}
-		writer.Flush()
-		return writer.Error()
+		return page.WriteCSV(f)
 	}, nil)
 }
