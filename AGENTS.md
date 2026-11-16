@@ -53,6 +53,7 @@
 - `go vet ./...`
 - `go run ./cmd/smoke`
 - `go build ./cmd/basedeck`
-- `bun run typecheck` and `bun run build:website` when changing the website/toolchain.
+- Use Node.js from `.node-version` (via fnm) and pnpm from `package.json` for the website/toolchain.
+- `pnpm typecheck`, `pnpm test:website` and `pnpm build:website` when changing the website/toolchain. Keep existing website checks runnable; do not add unit tests.
 - Native UI automation is linked only with the `e2e` tag.
 - `docs/` contains ignored plans and specs; do not commit it.

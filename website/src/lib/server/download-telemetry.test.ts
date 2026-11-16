@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it } from "vitest";
 import type { APIContext } from "astro";
 
 import { GET } from "../../pages/download";
@@ -100,9 +100,9 @@ describe("GET /download telemetry", () => {
     const response = await GET(context);
 
     expect(response.status).toBe(302);
-    expect(response.headers.get("location")).toEndWith(
-      "/BaseDeck-0.33.0-windows-x64.exe",
-    );
+    expect(
+      response.headers.get("location")?.endsWith("/BaseDeck-0.33.0-windows-x64.exe"),
+    ).toBe(true);
     expect(scheduled).toHaveLength(1);
     expect(rateLimitKeys).toEqual(["download"]);
     expect(telemetryBindings).toHaveLength(1);
@@ -165,9 +165,9 @@ describe("GET /download telemetry", () => {
     const response = await GET(context);
 
     expect(response.status).toBe(302);
-    expect(response.headers.get("location")).toEndWith(
-      "/BaseDeck-0.33.0-windows-x64.exe",
-    );
+    expect(
+      response.headers.get("location")?.endsWith("/BaseDeck-0.33.0-windows-x64.exe"),
+    ).toBe(true);
     expect(releaseReadCalls).toBe(1);
     expect(telemetryWriteCalls).toBe(0);
   });

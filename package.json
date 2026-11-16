@@ -14,18 +14,24 @@
     "build:website": "astro build --root website",
     "typecheck": "go vet ./... && tsc --noEmit -p website/tsconfig.json",
     "lint": "go vet ./...",
-    "telemetry:report": "bun website/scripts/telemetry-report.ts --remote"
+    "telemetry:report": "node website/scripts/telemetry-report.ts --remote",
+    "founder:create": "node website/scripts/create-founder-key.ts",
+    "test:website": "vitest run website/src/lib/server"
   },
   "dependencies": {
-    "@astrojs/cloudflare": "^12.6.12",
+    "@astrojs/cloudflare": "12.6.12",
     "astro": "5.18.0",
     "wrangler": "4.80.0",
     "zod": "3.25.76"
   },
   "devDependencies": {
-    "@types/bun": "1.3.10",
-    "@types/node": "22.14.1",
-    "typescript": "5.8.3"
+    "@cloudflare/workers-types": "4.20260401.1",
+    "@types/node": "24.19.2",
+    "typescript": "5.8.3",
+    "vitest": "5.1.0"
   },
-  "packageManager": "bun@1.3.10"
+  "engines": {
+    "node": ">=24.12.0 <25"
+  },
+  "packageManager": "pnpm@12.18.0"
 }

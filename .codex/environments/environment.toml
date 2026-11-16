@@ -8,9 +8,9 @@ script = ""
 [[actions]]
 name = "Run"
 icon = "run"
-command = "bun run dev:hmr"
+command = "go tool mygo dev"
 
 [[actions]]
 name = "Build"
 icon = "run"
-command = "bun run build:mac:stable"
+command = "go tool mygo build"

@@ -1,5 +1,5 @@
-import { Database } from "bun:sqlite";
-import { describe, expect, it } from "bun:test";
+import { DatabaseSync } from "node:sqlite";
+import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import type { APIContext } from "astro";
 
@@ -69,12 +69,12 @@ describe("telemetry migration", () => {
       new URL("../../../migrations/0003_telemetry.sql", import.meta.url),
       "utf8",
     );
-    const sqlite = new Database(":memory:");
+    const sqlite = new DatabaseSync(":memory:");
 
     sqlite.exec(migration);
 
     const tables = sqlite
-      .query<{ name: string }, []>(
+      .prepare(
         "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'telemetry_%' ORDER BY name",
       )
       .all()
@@ -108,7 +108,7 @@ describe("telemetry migration", () => {
 
     expect(
       sqlite
-        .query<{ count: number }, []>(
+        .prepare(
           "SELECT COUNT(*) AS count FROM telemetry_daily_active",
         )
         .get()?.count,

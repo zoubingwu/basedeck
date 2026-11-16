@@ -84,10 +84,17 @@ Current candidate builds use ad-hoc macOS app signatures and an unsigned Windows
 
 ## Website
 
-The Astro + Cloudflare site stays under `website/`, with its existing billing, licensing, telemetry and release APIs. It uses Bun separately from the desktop build:
+The Astro + Cloudflare site stays under `website/`, with its existing billing, licensing, telemetry and release APIs. Only website development and maintenance need Node.js and pnpm; the desktop build needs Go alone. Bun is not required.
 
 ```sh
-bun install
-bun run dev:website
-bun run build:website
+fnm install
+fnm use
+corepack enable
+pnpm install --frozen-lockfile
+pnpm dev:website
+pnpm typecheck
+pnpm test:website
+pnpm build:website
 ```
+
+The existing website checks run with Vitest and Node's SQLite API. Run `pnpm founder:create --help` or `pnpm telemetry:report --help` for maintenance commands. Founder keys default to local D1; telemetry reports default to remote D1. Direct script execution uses `node website/scripts/<script>.ts` and defaults to local D1.
