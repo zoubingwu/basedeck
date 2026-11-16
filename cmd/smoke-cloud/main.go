@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -19,9 +20,9 @@ import (
 	"github.com/zoubingwu/basedeck/internal/model"
 )
 
-type fixtureTransport struct{}
+type fixtureTransport struct{ oversized bool }
 
-func (fixtureTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+func (f fixtureTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	path := r.URL.Path
 	var out string
 	switch {
@@ -46,6 +47,14 @@ func (fixtureTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 		case strings.Contains(in.SQL, "index_list") || strings.Contains(in.SQL, "foreign_key_list"):
 			out = `{"success":true,"result":[{"success":true,"results":{"columns":[],"rows":[]}}]}`
 		case strings.HasPrefix(in.SQL, "SELECT * FROM"):
+			if f.oversized {
+				rows := oversizedRows(queryOffset(in.SQL))
+				b, _ := json.Marshal(map[string]any{"success": true, "result": []any{map[string]any{
+					"success": true, "results": map[string]any{"columns": []string{"id", "title"}, "rows": rows},
+				}}})
+				out = string(b)
+				break
+			}
 			out = `{"success":true,"result":[{"success":true,"results":{"columns":["id","title"],"rows":[[9007199254740993,"中文"],[2,"second"],[3,null]]}}]}`
 		default:
 			return nil, fmt.Errorf("unexpected D1 SQL: %s", in.SQL)
@@ -55,6 +64,11 @@ func (fixtureTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	case path == "/bigquery/v2/projects/project/datasets/dataset/tables":
 		out = `{"tables":[{"tableReference":{"tableId":"inventory"},"type":"TABLE"},{"tableReference":{"tableId":"inventory_view"},"type":"VIEW"}]}`
 	case strings.HasSuffix(path, "/data"):
+		if f.oversized {
+			offset, _ := strconv.Atoi(r.URL.Query().Get("startIndex"))
+			out = oversizedBigQuery(offset)
+			break
+		}
 		out = `{"rows":[{"f":[{"v":"9007199254740993"},{"v":"中文"}]},{"f":[{"v":"2"},{"v":null}]},{"f":[{"v":"3"},{"v":"third"}]}]}`
 	case strings.HasSuffix(path, "/tables/inventory"):
 		out = `{"type":"TABLE","schema":{"fields":[{"name":"id","type":"INTEGER","mode":"REQUIRED"},{"name":"title","type":"STRING","mode":"NULLABLE"}]}}`
@@ -65,6 +79,10 @@ func (fixtureTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			return nil, err
 		}
+		if f.oversized {
+			out = oversizedBigQuery(queryOffset(body["query"].(string)))
+			break
+		}
 		if body["query"] != "SELECT * FROM `project.dataset.inventory_view` LIMIT 3 OFFSET 0" {
 			return nil, fmt.Errorf("unexpected generated BigQuery query")
 		}
@@ -73,6 +91,27 @@ func (fixtureTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 		return nil, fmt.Errorf("unexpected cloud request %s %s", r.Method, r.URL)
 	}
 	return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(strings.NewReader(out)), Request: r}, nil
+}
+func queryOffset(query string) int {
+	_, value, _ := strings.Cut(query, " OFFSET ")
+	offset, _ := strconv.Atoi(value)
+	return offset
+}
+func oversizedRows(offset int) [][]any {
+	large := strings.Repeat("x", connectors.MaxBytes+1)
+	rows := [][]any{{"1", "before"}, {"2", large}, {"3", large}, {"4", "after"}}
+	return rows[offset:min(offset+3, len(rows))]
+}
+func oversizedBigQuery(offset int) string {
+	rows := []any{}
+	for _, values := range oversizedRows(offset) {
+		rows = append(rows, map[string]any{"f": []any{map[string]any{"v": values[0]}, map[string]any{"v": values[1]}}})
+	}
+	b, _ := json.Marshal(map[string]any{
+		"jobComplete": true, "rows": rows,
+		"schema": map[string]any{"fields": []any{map[string]any{"name": "id"}, map[string]any{"name": "title"}}},
+	})
+	return string(b)
 }
 func must(err error) {
 	if err != nil {
@@ -114,8 +153,28 @@ func main() {
 				p.Options["accountId"] = "other-account"
 				_, err = service.Read(ctx, p, *table.Entity, 2, 0)
 				check(err != nil, "D1 account scope bypass")
+				delete(p.Options, "accountId")
 			}
 		}
+		oversized := connectors.NewWithClient(&http.Client{Transport: fixtureTransport{oversized: true}, Timeout: time.Second})
+		for _, table := range tables {
+			for offset := 0; offset < 4; {
+				page, err := oversized.Read(ctx, p, *table.Entity, 2, offset)
+				must(err)
+				check(page.NextOffset == offset+1, "cloud preview did not advance exactly one row")
+				if offset == 1 || offset == 2 {
+					check(page.Truncated && page.HasMore && len(page.Rows) == 0, "cloud oversized row not explicitly skipped")
+				} else {
+					check(len(page.Rows) == 1 && page.Rows[0][0] == fmt.Sprint(offset+1), "cloud preview lost a bounded row")
+					check(page.HasMore == (offset == 0), "cloud last page has incorrect continuation")
+				}
+				encoded, err := json.Marshal(page.Rows)
+				must(err)
+				check(len(encoded) <= connectors.MaxBytes, "cloud preview exceeded byte limit")
+				offset = page.NextOffset
+			}
+		}
+		oversized.Close()
 		fmt.Println("PASS:", p.Kind, "API contract: catalog, schema, preview, pagination, null/text values")
 	}
 }

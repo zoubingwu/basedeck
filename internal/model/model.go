@@ -85,11 +85,12 @@ type Schema struct {
 	Warning     string       `json:"warning,omitempty"`
 }
 type Page struct {
-	Columns   []string `json:"columns"`
-	Rows      [][]any  `json:"rows"`
-	HasMore   bool     `json:"hasMore"`
-	Offset    int      `json:"offset"`
-	Truncated bool     `json:"truncated,omitempty"`
+	Columns    []string `json:"columns"`
+	Rows       [][]any  `json:"rows"`
+	HasMore    bool     `json:"hasMore"`
+	Offset     int      `json:"offset"`
+	NextOffset int      `json:"nextOffset"`
+	Truncated  bool     `json:"truncated,omitempty"`
 }
 
 func Value(v any) string {

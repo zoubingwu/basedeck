@@ -50,6 +50,8 @@ In Settings, enable MCP and explicitly select the connections to share, then sav
 
 Tools: `list_connections`, `get_connection_info`, `browse_catalog`, `get_entity_schema`, `read_entity`. Entity tools require an explicit connection ID. MCP never returns database passwords, private keys or API tokens, and never accepts arbitrary SQL. Disabling sharing revokes access on existing sessions too.
 
+For `read_entity`, follow `nextOffset` while `hasMore` is true. The byte budget may shorten a page; a single row that cannot fit by itself is skipped with `truncated: true` and an advancing `nextOffset`, so later rows remain accessible. The desktop shows a warning for these omissions. The smoke checks cover oversized BLOB/text rows through real SQLite/MCP and D1/BigQuery API fixtures.
+
 ## Existing users
 
 The native app reads the existing `~/.basedeck/config.json` and AES-GCM credential format. Before its first configuration write, it saves an exact `config.json.pre-native-<timestamp>` backup. It preserves connection IDs, license/instance IDs, unknown settings and the original device identity. Windows can read the old Credential Manager target format. Missing encryption keys fail without replacing them.

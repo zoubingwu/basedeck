@@ -62,7 +62,7 @@ func (a *App) activateEntity(entity model.Entity) {
 		}
 	}
 	a.page, a.schema, a.view, a.pageSize = chosen.Page, chosen.Schema, chosen.View, chosen.PageSize
-	a.busy, a.status, a.selected = false, "", -1
+	a.busy, a.status, a.selected = false, previewStatus(a.page), -1
 	a.selection.Clear()
 	a.rowState.ScrollTo(0, ui.Start)
 	if !chosen.Ready {
@@ -322,7 +322,7 @@ func (a *App) statusBar(c *ui.Context) {
 		}
 		if a.entity != nil {
 			label := fmt.Sprintf("%d rows", len(a.page.Rows))
-			if a.page.Offset > 0 {
+			if a.page.Offset > 0 && len(a.page.Rows) > 0 {
 				label = fmt.Sprintf("%d - %d", a.page.Offset+1, a.page.Offset+len(a.page.Rows))
 			}
 			ui.Text(c, label).FontSize(11).TextColor(c.Theme().TextMuted).ContextMenu(func(m *ui.Menu) {
@@ -343,7 +343,7 @@ func (a *App) statusBar(c *ui.Context) {
 				a.loadEntity(*a.entity, max(0, a.page.Offset-a.pageSize))
 			}
 			if iconButton(c, "next", "Go to next page", "next-page", a.busy || !a.page.HasMore) {
-				a.loadEntity(*a.entity, a.page.Offset+len(a.page.Rows))
+				a.loadEntity(*a.entity, a.page.NextOffset)
 			}
 			iconButton(c, "last", "Go to last page", "last-page", true)
 			if iconButton(c, "refresh", "Refresh current page", "refresh-page", a.busy) {

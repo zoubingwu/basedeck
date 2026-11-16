@@ -118,7 +118,7 @@ func (s *Server) Protocol() *mcp.Server {
 		out, err := s.Data.Schema(ctx, p, in.Entity)
 		return nil, out, err
 	})
-	mcp.AddTool(server, tool("read_entity", "Read a bounded page of table data. Default 100, maximum 500 rows and 2 MiB. No exact count. Pagination of changing tables is best effort."), func(ctx context.Context, req *mcp.CallToolRequest, in readInput) (*mcp.CallToolResult, model.Page, error) {
+	mcp.AddTool(server, tool("read_entity", "Read a bounded page of table data. Default 100, maximum 500 rows and 2 MiB. While hasMore is true, pass nextOffset as the next offset. A single oversized row is skipped with truncated=true. No exact count. Pagination of changing tables is best effort."), func(ctx context.Context, req *mcp.CallToolRequest, in readInput) (*mcp.CallToolResult, model.Page, error) {
 		p, err := s.connection(in.ConnectionID)
 		if err != nil {
 			return nil, model.Page{}, err

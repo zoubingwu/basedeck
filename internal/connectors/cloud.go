@@ -422,6 +422,7 @@ func (s *Service) bigQueryView(ctx context.Context, p model.Connection, e model.
 	return page, nil
 }
 func boundPage(page *model.Page) {
+	page.NextOffset = page.Offset + len(page.Rows)
 	size := 0
 	for i, row := range page.Rows {
 		b, _ := json.Marshal(row)
@@ -430,6 +431,7 @@ func boundPage(page *model.Page) {
 			page.Rows = page.Rows[:i]
 			page.Truncated = true
 			page.HasMore = true
+			page.NextOffset = page.Offset + max(i, 1)
 			return
 		}
 	}

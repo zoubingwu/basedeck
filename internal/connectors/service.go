@@ -270,9 +270,13 @@ func queryDB(ctx context.Context, db *sql.DB, query string, args ...any) (model.
 		if size > MaxBytes {
 			page.Truncated = true
 			page.HasMore = true
+			if len(page.Rows) == 0 {
+				page.NextOffset = 1
+			}
 			break
 		}
 		page.Rows = append(page.Rows, values)
+		page.NextOffset = len(page.Rows)
 		if len(page.Rows) >= 10000 {
 			page.HasMore = true
 			break
@@ -432,8 +436,10 @@ func (s *Service) Read(ctx context.Context, p model.Connection, e model.Entity, 
 		return page, err
 	}
 	page.Offset = offset
+	page.NextOffset += offset
 	if len(page.Rows) > limit {
 		page.Rows = page.Rows[:limit]
+		page.NextOffset = offset + limit
 		page.HasMore = true
 	}
 	return page, nil
