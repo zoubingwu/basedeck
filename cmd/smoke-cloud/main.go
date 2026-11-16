@@ -62,8 +62,11 @@ func (f fixtureTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	case path == "/bigquery/v2/projects/project/datasets":
 		out = `{"datasets":[{"datasetReference":{"datasetId":"dataset"}}]}`
 	case path == "/bigquery/v2/projects/project/datasets/dataset/tables":
-		out = `{"tables":[{"tableReference":{"tableId":"inventory"},"type":"TABLE"},{"tableReference":{"tableId":"inventory_view"},"type":"VIEW"}]}`
+		out = `{"tables":[{"tableReference":{"tableId":"inventory"},"type":"TABLE"},{"tableReference":{"tableId":"inventory_view"},"type":"VIEW"},{"tableReference":{"tableId":"inventory_external"},"type":"EXTERNAL"},{"tableReference":{"tableId":"inventory_materialized"},"type":"MATERIALIZED_VIEW"}]}`
 	case strings.HasSuffix(path, "/data"):
+		if strings.Contains(path, "/inventory_external/") || strings.Contains(path, "/inventory_materialized/") {
+			return nil, fmt.Errorf("tabledata.list is unavailable for this table type")
+		}
 		if f.nested {
 			out = `{"rows":` + nestedRows + `}`
 			break
@@ -80,29 +83,55 @@ func (f fixtureTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 			break
 		}
 		out = `{"type":"TABLE","schema":{"fields":[{"name":"id","type":"INTEGER","mode":"REQUIRED"},{"name":"title","type":"STRING","mode":"NULLABLE"}]}}`
-	case strings.HasSuffix(path, "/tables/inventory_view"):
+	case strings.HasSuffix(path, "/tables/inventory_view"), strings.HasSuffix(path, "/tables/inventory_external"), strings.HasSuffix(path, "/tables/inventory_materialized"):
+		kind := "VIEW"
+		if strings.HasSuffix(path, "/inventory_external") {
+			kind = "EXTERNAL"
+		} else if strings.HasSuffix(path, "/inventory_materialized") {
+			kind = "MATERIALIZED_VIEW"
+		}
 		if f.nested {
-			out = `{"type":"VIEW","schema":` + nestedSchema + `}`
+			out = `{"type":"` + kind + `","schema":` + nestedSchema + `}`
 			break
 		}
-		out = `{"type":"VIEW","schema":{"fields":[{"name":"id","type":"INTEGER"},{"name":"title","type":"STRING"}]}}`
+		out = `{"type":"` + kind + `","schema":{"fields":[{"name":"id","type":"INTEGER"},{"name":"title","type":"STRING"}]}}`
 	case strings.HasSuffix(path, "/queries"):
-		var body map[string]any
+		var body struct {
+			Query      string `json:"query"`
+			Legacy     bool   `json:"useLegacySql"`
+			MaxResults int    `json:"maxResults"`
+			MaxBytes   string `json:"maximumBytesBilled"`
+		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			return nil, err
 		}
-		if f.oversized {
-			out = oversizedBigQuery(queryOffset(body["query"].(string)))
-			break
+		offset := queryOffset(body.Query)
+		valid := false
+		for _, name := range []string{"inventory_view", "inventory_external", "inventory_materialized"} {
+			valid = valid || body.Query == fmt.Sprintf("SELECT * FROM `project.dataset.%s` LIMIT 3 OFFSET %d", name, offset)
 		}
-		if body["query"] != "SELECT * FROM `project.dataset.inventory_view` LIMIT 3 OFFSET 0" {
-			return nil, fmt.Errorf("unexpected generated BigQuery query")
+		if !valid || body.Legacy || body.MaxResults != 3 || body.MaxBytes != "1000000000" {
+			return nil, fmt.Errorf("unexpected or unbounded generated BigQuery query")
+		}
+		if f.oversized {
+			out = oversizedBigQuery(offset)
+			break
 		}
 		if f.nested {
 			out = `{"jobComplete":true,"schema":` + nestedSchema + `,"rows":` + nestedRows + `}`
 			break
 		}
 		out = `{"jobComplete":true,"schema":{"fields":[{"name":"id","type":"INTEGER"},{"name":"title","type":"STRING"}]},"rows":[{"f":[{"v":"1"},{"v":"first"}]},{"f":[{"v":"2"},{"v":"second"}]},{"f":[{"v":"3"},{"v":"third"}]}]}`
+		var response map[string]any
+		if err := json.Unmarshal([]byte(out), &response); err != nil {
+			return nil, err
+		}
+		response["rows"] = response["rows"].([]any)[offset:]
+		encoded, err := json.Marshal(response)
+		if err != nil {
+			return nil, err
+		}
+		out = string(encoded)
 	default:
 		return nil, fmt.Errorf("unexpected cloud request %s %s", r.Method, r.URL)
 	}
@@ -164,6 +193,13 @@ func main() {
 			page, err := service.Read(ctx, p, *table.Entity, 2, 0)
 			must(err)
 			check(len(page.Rows) == 2 && page.HasMore, "cloud preview pagination mismatch")
+			if p.Kind == "bigquery" && table.Entity.Kind != "table" {
+				check(page.Rows[0][0] == "1" && page.NextOffset == 2, "query-backed BigQuery first page changed")
+				last, err := service.Read(ctx, p, *table.Entity, 2, page.NextOffset)
+				must(err)
+				check(len(last.Rows) == 1 && last.Rows[0][0] == "3" && !last.HasMore && last.NextOffset == 3,
+					"query-backed BigQuery last page changed")
+			}
 			if p.Kind == "d1" {
 				check(model.Value(page.Rows[0][0]) == "9007199254740993", "D1 bigint precision lost")
 				p.Options["accountId"] = "other-account"
