@@ -46,6 +46,7 @@ func (a *App) connectionModal(c *ui.Context) {
 		}
 		ui.Text(c, title).FontSize(18).FontWeight(600)
 		ui.Text(c, "Configure and save your connection profile.").TextColor(c.Theme().TextMuted)
+		c.Key("connection-fields")
 		ui.Scroll(c).FillWidth().Height(min(contentHeight, windowHeight*.62)).Padding(16, 1).Children(func() {
 			ui.Column(c).FillWidth().Gap(16).Children(func() {
 				a.formRow(c, func() { a.input(c, "name", "Name", false) }, func() {
@@ -55,6 +56,7 @@ func (a *App) connectionModal(c *ui.Context) {
 					for _, k := range model.Kinds {
 						labels = append(labels, connectorLabel(k))
 					}
+					c.Key("connection-type")
 					if ui.Select(c, &kind, labels).Label("Type").FillWidth().Height(36).Changed() {
 						for _, k := range model.Kinds {
 							if connectorLabel(k) == kind {
@@ -77,6 +79,7 @@ func (a *App) connectionModal(c *ui.Context) {
 					ui.Column(c).FillWidth().Gap(8).Children(func() {
 						ui.Text(c, "Database File")
 						ui.Row(c).FillWidth().Gap(8).Children(func() {
+							c.Key("connection-field-filePath")
 							ui.TextInput(c, a.fields["filePath"]).Label("Database file").Grow(1).Height(36)
 							if ui.Button(c, "Choose File").Height(36).Clicked() {
 								a.chooseFile(false)
@@ -86,6 +89,7 @@ func (a *App) connectionModal(c *ui.Context) {
 				case "bigquery":
 					a.formRow(c, func() { a.input(c, "projectId", "Project ID", false) }, func() { a.input(c, "defaultDataset", "Default Dataset", false) })
 					ui.Text(c, "Service Account JSON")
+					c.Key("connection-field-serviceAccountJson")
 					ui.TextArea(c, a.fields["serviceAccountJson"]).Label("Service account JSON").FillWidth().Height(130)
 					if ui.Button(c, "Import JSON…").Clicked() {
 						a.chooseFile(true)
@@ -96,12 +100,12 @@ func (a *App) connectionModal(c *ui.Context) {
 				default:
 					a.formRow(c, func() { a.input(c, "host", "Host", false) }, func() { a.input(c, "port", "Port", false) })
 					a.formRow(c, func() { a.input(c, "user", "User", false) }, func() { a.input(c, "password", "Password", true) })
-					a.formRow(c, func() { a.input(c, "dbName", "Database", false) }, func() { ui.Checkbox(c, a.flags["useTLS"], "TLS") })
-					ui.Checkbox(c, a.flags["sshEnabled"], "SSH Tunnel")
+					a.formRow(c, func() { a.input(c, "dbName", "Database", false) }, func() { a.formCheckbox(c, "useTLS", "TLS") })
+					a.formCheckbox(c, "sshEnabled", "SSH Tunnel")
 					if *a.flags["sshEnabled"] {
 						a.formRow(c, func() { a.input(c, "sshHost", "SSH Host / Alias", false) }, func() { a.input(c, "sshPort", "SSH Port", false) })
 						a.formRow(c, func() { a.input(c, "sshUser", "SSH User", false) }, func() { a.input(c, "sshPassword", "SSH Password", true) })
-						ui.Checkbox(c, a.flags["sshUseKey"], "Private Key")
+						a.formCheckbox(c, "sshUseKey", "Private Key")
 						if *a.flags["sshUseKey"] {
 							a.formRow(c, func() { a.input(c, "sshPrivateKeyPath", "Private Key Path", false) }, func() { a.input(c, "sshPassphrase", "Key Passphrase", true) })
 						}
@@ -116,6 +120,7 @@ func (a *App) connectionModal(c *ui.Context) {
 					a.importOpen = !a.importOpen
 				}
 				ui.Popover(c, anchor, &a.importOpen, func() {
+					c.Key("connection-import-url")
 					ui.TextInput(c, &a.importURL).Label("Connection URL").Placeholder("mysql://user:password@host:3306/dbname").Width(380).Height(36)
 					if ui.Button(c, "Import").FillWidth().Height(36).Clicked() {
 						a.importConnectionURL()
@@ -147,10 +152,15 @@ func (a *App) formRow(c *ui.Context, left, right func()) {
 }
 func (a *App) input(c *ui.Context, key, label string, password bool) {
 	ui.Text(c, label)
+	c.Key("connection-field-" + key)
 	in := ui.TextInput(c, a.fields[key]).Label(label).FillWidth().Height(36)
 	if password {
 		in.Password().Placeholder("Leave blank to keep saved secret")
 	}
+}
+func (a *App) formCheckbox(c *ui.Context, key, label string) {
+	c.Key("connection-flag-" + key)
+	ui.Checkbox(c, a.flags[key], label)
 }
 func (a *App) chooseFile(jsonFile bool) {
 	a.work(func() error {
@@ -268,6 +278,7 @@ func (a *App) settingsModal(c *ui.Context) {
 					}
 				}
 			})
+			c.Key("preferences-content-" + a.settingsTab)
 			ui.Scroll(c).Grow(1).FillHeight().Padding(24).Children(func() {
 				ui.Column(c).FillWidth().Gap(16).Children(func() {
 					ui.Text(c, a.settingsTab).FontSize(18).FontWeight(500)
@@ -332,6 +343,7 @@ func (a *App) licenseSettings(c *ui.Context) {
 	})
 	ui.Column(c).FillWidth().Gap(4).Children(func() {
 		ui.Text(c, "SUPPORTER KEY").FontSize(12).TextColor(c.Theme().TextMuted)
+		c.Key("supporter-key")
 		ui.TextInput(c, &a.licenseKey).Label("Supporter key").Placeholder("XXXX-XXXX-XXXX-XXXX").FillWidth().Height(36)
 	})
 	ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
@@ -354,6 +366,7 @@ func (a *App) licenseSettings(c *ui.Context) {
 	}
 }
 func (a *App) privacySettings(c *ui.Context) {
+	c.Key("usage-statistics")
 	if ui.Checkbox(c, &a.usageEnabled, "Share optional usage statistics").Disabled(a.pending > 0).Changed() {
 		enabled := a.usageEnabled
 		a.work(func() error { return platform.SaveUsageEnabled(a.store, enabled) }, nil)
@@ -391,11 +404,14 @@ func (a *App) installUpdate() {
 }
 func (a *App) mcpSettings(c *ui.Context) {
 	ui.Text(c, "MCP access").FontWeight(500)
+	c.Key("mcp-enabled")
 	ui.Checkbox(c, &a.settings.MCPEnabled, "Enable local MCP server")
 	ui.Text(c, "Port")
+	c.Key("mcp-port")
 	ui.TextInput(c, &a.mcpPort).Label("MCP port").Height(36).Width(120)
 	for _, p := range a.connections {
 		enabled := slices.Contains(a.settings.MCPConnections, p.ID)
+		c.Key("mcp-connection-" + p.ID)
 		if ui.Checkbox(c, &enabled, p.Label()).Changed() {
 			if enabled {
 				a.settings.MCPConnections = append(a.settings.MCPConnections, p.ID)
