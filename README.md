@@ -3,6 +3,7 @@
 A native desktop browser for database structure and bounded data previews, with a read-only MCP server for external agents.
 
 - MyGo native UI written in Go; no WebView or bundled JavaScript runtime.
+- Preserves the existing workspace, connection cards and Preferences layout, including saved appearance themes.
 - MySQL, TiDB, PostgreSQL, SQLite, BigQuery and Cloudflare D1 connectors.
 - Lazy catalog navigation, field/key inspection, paginated previews, cell copying and CSV export.
 - Explicitly shared connections over a local authenticated MCP endpoint.

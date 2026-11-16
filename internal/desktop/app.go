@@ -4,9 +4,9 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/csv"
-	"errors"
 	"fmt"
 	"os"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -67,6 +67,12 @@ type App struct {
 	update               *mygo.Update
 	detailOpen           bool
 	detail               string
+	tabs                 []*workspaceTab
+	activeTab            string
+	settingsTab          string
+	importOpen           bool
+	importURL            string
+	usageEnabled         bool
 }
 
 func Run(store *storage.Store, version string) error {
@@ -74,7 +80,7 @@ func Run(store *storage.Store, version string) error {
 	if err != nil {
 		return err
 	}
-	a := &App{store: store, data: connectors.New(), connections: list, version: version, sidebar: 260, nodes: map[string]model.Node{}, children: map[string][]string{}, loading: map[string]bool{}, outline: &ui.OutlineState[string]{}, treeRow: -1, selected: -1, pageSize: 100, settings: store.Settings()}
+	a := &App{store: store, data: connectors.New(), connections: list, version: version, sidebar: 240, nodes: map[string]model.Node{}, children: map[string][]string{}, loading: map[string]bool{}, outline: &ui.OutlineState[string]{}, treeRow: -1, selected: -1, pageSize: 100, settings: store.Settings(), settingsTab: "Appearance"}
 	a.license = platform.NewLicense(store, version)
 	a.mcp = &mcpserver.Server{Store: store, Data: a.data, Version: version}
 	a.refreshLicense()
@@ -89,9 +95,24 @@ func Run(store *storage.Store, version string) error {
 		}
 	})
 	mygo.App.WhenReady(func() {
-		a.win = mygo.NewWindow(mygo.WindowOptions{Title: "BaseDeck", Width: 1180, Height: 780, MinWidth: 800, MinHeight: 540, StateKey: "main", Content: ui.View(a.viewRoot)})
-		mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{{Role: mygo.RoleAppMenu}, {Role: mygo.RoleEditMenu}, {Role: mygo.RoleViewMenu}, {Role: mygo.RoleWindowMenu}}))
+		options := mygo.WindowOptions{Title: "BaseDeck", Width: 1024, Height: 768, MinWidth: 800, MinHeight: 540, StateKey: "workspace", Content: ui.View(a.viewRoot)}
+		window := store.JSON("window")
+		if width, ok := window["width"].(float64); ok && width >= 800 {
+			options.Width = int(width)
+		}
+		if height, ok := window["height"].(float64); ok && height >= 540 {
+			options.Height = int(height)
+		}
+		if runtime.GOOS == "darwin" {
+			options.TitleBarStyle = mygo.TitleBarHidden
+			options.TrafficLightPosition = &mygo.Point{X: 10, Y: 7}
+		}
+		a.win = mygo.NewWindow(options)
+		a.installMenu()
 		a.work(func() error { return a.mcp.Start() }, nil)
+		if mygo.App.Version() != "" && os.Getenv("MYGO_AUTOMATION") == "" {
+			go platform.ReportUsage(store, version)
+		}
 	})
 	mygo.App.OnQuit(func() {
 		if a.cancel != nil {
@@ -164,6 +185,7 @@ func (a *App) formValue() model.Connection {
 	return p
 }
 func (a *App) connect(p model.Connection) {
+	fromWelcome := a.connectionID == ""
 	if a.cancel != nil {
 		a.cancel()
 	}
@@ -171,7 +193,9 @@ func (a *App) connect(p model.Connection) {
 	a.connectionGeneration++
 	generation := a.generation
 	a.busy = true
-	a.connectionID = p.ID
+	if !fromWelcome {
+		a.connectionID = p.ID
+	}
 	a.connectionName = p.Label()
 	a.roots = nil
 	a.nodes = map[string]model.Node{}
@@ -180,6 +204,8 @@ func (a *App) connect(p model.Connection) {
 	a.outline = &ui.OutlineState[string]{}
 	a.treeRow = -1
 	a.entity = nil
+	a.tabs = nil
+	a.activeTab = ""
 	a.page = model.Page{}
 	a.schema = model.Schema{}
 	a.search = ""
@@ -201,6 +227,10 @@ func (a *App) connect(p model.Connection) {
 				return
 			}
 			a.profile = profile
+			a.connectionID = p.ID
+			a.win.SetTitle("BaseDeck - " + p.Label())
+			p.LastUsed = time.Now().UTC().Format(time.RFC3339)
+			go a.store.SaveConnection(p)
 			for _, n := range nodes {
 				a.roots = append(a.roots, n.ID)
 				a.nodes[n.ID] = n
@@ -241,6 +271,12 @@ func (a *App) loadChildren(id string) {
 	}()
 }
 func (a *App) loadEntity(e model.Entity, offset int) {
+	a.rememberTab()
+	id := e.Namespace + "\x00" + e.Name
+	if a.activeTab != id {
+		a.activateEntity(e)
+		return
+	}
 	if a.cancel != nil {
 		a.cancel()
 	}
@@ -267,6 +303,7 @@ func (a *App) loadEntity(e model.Entity, offset int) {
 			} else {
 				a.schema = schema
 			}
+			a.rememberTab()
 		})
 	}()
 	go func() {
@@ -283,199 +320,26 @@ func (a *App) loadEntity(e model.Entity, offset int) {
 				a.status = ""
 			}
 			a.rowState.ScrollTo(0, ui.Start)
+			a.rememberTab()
 		})
 	}()
-}
-func (a *App) viewRoot(c *ui.Context) {
-	if a.settings.Appearance == "Dark" {
-		c.SetTheme(ui.DarkTheme())
-	} else if a.settings.Appearance == "Light" {
-		c.SetTheme(ui.LightTheme())
-	}
-	t := c.Theme()
-	ui.Column(c).Fill().Background(t.Background).Children(func() {
-		ui.Row(c).Height(48).Padding(8, 14).Gap(10).AlignItems(ui.Center).Background(t.Surface).Children(func() {
-			ui.Text(c, "BaseDeck").Bold()
-			ui.Box(c).Grow(1)
-			if ui.Button(c, "New connection").Key("new-connection").Clicked() {
-				a.newForm(model.Connection{})
-			}
-			if ui.Button(c, "Settings").Key("settings").Clicked() {
-				a.settings = a.store.Settings()
-				a.status = ""
-				a.mcpPort = fmt.Sprint(a.settings.MCPPort)
-				a.refreshLicense()
-				a.settingsOpen = true
-			}
-		})
-		ui.Split(c, &a.sidebar, func() { a.sidebarView(c) }, func() { a.contentView(c) }).Grow(1).FillWidth()
-		ui.Row(c).Height(28).Padding(4, 12).Gap(8).Background(t.Surface).Children(func() {
-			if a.pending > 0 {
-				ui.Text(c, "Working…").TextColor(t.TextMuted)
-			} else if a.busy {
-				ui.Text(c, "Loading…").TextColor(t.TextMuted)
-			}
-			if a.status != "" {
-				ui.Text(c, a.status).SingleLine().TextColor(t.Text).Grow(1)
-			} else {
-				ui.Text(c, a.connectionName).SingleLine().TextColor(t.TextMuted).Grow(1)
-			}
-			ui.Text(c, "v"+a.version).TextColor(t.TextMuted)
-		})
-	})
-	a.connectionModal(c)
-	a.settingsModal(c)
-	ui.Modal(c, &a.detailOpen, func() {
-		ui.Text(c, "Cell value").Bold()
-		ui.Scroll(c).Width(620).Height(340).Children(func() { ui.Text(c, a.detail).Selectable() })
-		if ui.Button(c, "Copy").Clicked() {
-			mygo.Clipboard.WriteText(a.detail)
-		}
-		if ui.Button(c, "Close").Clicked() {
-			a.detailOpen = false
-		}
-	})
-}
-func (a *App) sidebarView(c *ui.Context) {
-	t := c.Theme()
-	ui.Column(c).Fill().Padding(10).Gap(10).Children(func() {
-		ui.Text(c, "Connections").TextColor(t.TextMuted)
-		for _, p := range a.connections {
-			row := ui.Row(c).Gap(6).AlignItems(ui.Center)
-			if p.ID == a.connectionID {
-				row.Background(t.Surface)
-			}
-			row.Children(func() {
-				if ui.Button(c, p.Label()).Key("connection-" + p.ID).Grow(1).Clicked() {
-					a.connect(p)
-				}
-				if ui.Button(c, "Edit").Key("edit-" + p.ID).Clicked() {
-					a.newForm(p)
-				}
-			})
-		}
-		if a.connectionID == "" {
-			ui.Box(c).Grow(1)
-			return
-		}
-		ui.Row(c).Gap(6).Children(func() {
-			if ui.TextInput(c, &a.search).Placeholder("Find loaded tables").Label("Find loaded tables").Grow(1).Changed() {
-				a.outline.Generation++
-			}
-			if ui.Button(c, "Refresh").Clicked() {
-				for _, p := range a.connections {
-					if p.ID == a.connectionID {
-						a.connect(p)
-						break
-					}
-				}
-			}
-		})
-		a.outline.List.Selected = &a.treeRow
-		a.outline.List.Label = func(i int) string {
-			if i >= 0 && i < a.outline.Rows() {
-				return a.nodes[a.outline.Item(i)].Label
-			}
-			return ""
-		}
-		children := func(id string) []string {
-			n := a.nodes[id]
-			if !n.Branch {
-				return nil
-			}
-			ids, loaded := a.children[id]
-			if !loaded {
-				if a.outline.Open.Has(id) {
-					a.loadChildren(id)
-				}
-				placeholder := id + "/loading"
-				a.nodes[placeholder] = model.Node{ID: placeholder, Label: "Loading…"}
-				return []string{placeholder}
-			}
-			if a.search == "" {
-				return ids
-			}
-			filtered := []string{}
-			for _, child := range ids {
-				if strings.Contains(strings.ToLower(a.nodes[child].Label), strings.ToLower(a.search)) {
-					filtered = append(filtered, child)
-				}
-			}
-			return filtered
-		}
-		c.Key("catalog-tree")
-		if ui.Outline(c, a.outline, a.roots, children, func(id string) { ui.Text(c, a.nodes[id].Label).SingleLine() }).Grow(1).Changed() {
-			if a.treeRow >= 0 && a.treeRow < a.outline.Rows() {
-				n := a.nodes[a.outline.Item(a.treeRow)]
-				if n.Entity != nil {
-					a.loadEntity(*n.Entity, 0)
-				}
-			}
-		}
-	})
-}
-func (a *App) contentView(c *ui.Context) {
-	t := c.Theme()
-	ui.Column(c).Fill().Padding(14).Gap(12).Children(func() {
-		if a.connectionID == "" {
-			ui.Column(c).Fill().Center().Gap(12).Children(func() {
-				ui.Text(c, "Your databases, at a glance").FontSize(22).Bold()
-				if ui.PrimaryButton(c, "Add connection").Clicked() {
-					a.newForm(model.Connection{})
-				}
-			})
-			return
-		}
-		if a.entity == nil {
-			ui.Column(c).Fill().Center().Children(func() { ui.Text(c, "Choose a table or view").TextColor(t.TextMuted) })
-			return
-		}
-		e := *a.entity
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, e.Namespace+" / "+e.Name).Bold().Grow(1)
-			if ui.Button(c, "Refresh").Disabled(a.busy).Clicked() {
-				a.loadEntity(e, a.page.Offset)
-			}
-			if ui.Button(c, "Export page").Disabled(len(a.page.Rows) == 0).Clicked() {
-				a.exportPage()
-			}
-		})
-		c.Key("entity-views")
-		ui.Tabs(c, &a.view, "Data", "Structure")
-		if a.view == 1 {
-			a.structureView(c)
-			return
-		}
-		a.dataView(c)
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			if ui.Button(c, "Previous").Disabled(a.busy || a.page.Offset == 0).Clicked() {
-				a.loadEntity(e, max(0, a.page.Offset-a.pageSize))
-			}
-			if ui.Button(c, "Next").Disabled(a.busy || !a.page.HasMore || len(a.page.Rows) == 0).Clicked() {
-				a.loadEntity(e, a.page.Offset+len(a.page.Rows))
-			}
-			ui.Textf(c, "%d–%d", a.page.Offset+min(1, len(a.page.Rows)), a.page.Offset+len(a.page.Rows)).TextColor(t.TextMuted)
-			ui.Box(c).Grow(1)
-			if a.page.Truncated {
-				ui.Text(c, "Preview size limit reached").TextColor(t.TextMuted)
-			}
-			size := fmt.Sprint(a.pageSize)
-			if ui.Select(c, &size, []string{"50", "100", "250", "500"}).Label("Rows per page").Width(90).Changed() {
-				fmt.Sscan(size, &a.pageSize)
-				a.loadEntity(e, 0)
-			}
-		})
-	})
 }
 func (a *App) dataView(c *ui.Context) {
 	cols := make([]ui.TableColumn, len(a.page.Columns))
 	for i, name := range a.page.Columns {
-		cols[i] = ui.TableColumn{ID: fmt.Sprint(i), Title: name, Width: 180, MinWidth: 70, MaxWidth: 640}
+		width := a.columnWidth(i, name)
+		cols[i] = ui.TableColumn{ID: fmt.Sprint(i), Width: width, MinWidth: width, MaxWidth: width, Fixed: true}
 	}
 	a.rowState.Selected = &a.selected
 	a.rowState.Selection = &a.selection
-	a.rowState.RowHeight = 30
+	a.rowState.RowHeight = 36
 	a.rowState.CellSelect = true
+	a.rowState.CellsStyle = ui.CellsStyle{Stripe: ui.Hex(a.palette(c)["muted"]).Alpha(.18), Cell: c.Theme().Accent.Alpha(.14), CellText: c.Theme().Text}
+	a.rowState.HeaderCell = func(cell ui.Element, index int) {
+		name := a.page.Columns[index]
+		cell.Label(name).Padding(0, 8).Background(mix(c.Theme().Background, ui.Hex(a.palette(c)["muted"]), .06))
+		ui.Text(c, name).SingleLine().TextColor(c.Theme().Text).FontWeight(500)
+	}
 	a.rowState.CellMenu = func(m *ui.Menu, row, col int) {
 		if row < 0 || row >= len(a.page.Rows) || col < 0 || col >= len(a.page.Rows[row]) {
 			return
@@ -489,24 +353,47 @@ func (a *App) dataView(c *ui.Context) {
 			a.detailOpen = true
 		}
 	}
-	c.Key("data-grid")
-	table := ui.Table(c, &a.rowState, cols, len(a.page.Rows), func(row, col int) {
-		value := ""
-		if col < len(a.page.Rows[row]) {
-			value = model.Value(a.page.Rows[row][col])
+	theme := *c.Theme()
+	theme.Spacing = 4.5
+	theme.Border = ui.Transparent
+	ui.Themed(c, &theme).Fill().Children(func() {
+		c.Key("data-grid")
+		table := ui.Table(c, &a.rowState, cols, len(a.page.Rows), func(row, col int) {
+			value := ""
+			if col < len(a.page.Rows[row]) {
+				value = model.Value(a.page.Rows[row][col])
+			}
+			display := []rune(value)
+			if len(display) > 160 {
+				value = string(display[:160]) + "…"
+			}
+			if ui.Text(c, value).Margin(0, -3.25).SingleLine().DoubleClicked() {
+				a.detail = model.Value(a.page.Rows[row][col])
+				a.detailOpen = true
+			}
+		}).Grow(1).FillWidth()
+		if table.Shortcut(ui.Cmd, ui.KeyC) {
+			a.copySelection()
 		}
-		display := []rune(value)
-		if len(display) > 160 {
-			value = string(display[:160]) + "…"
+	})
+}
+
+func (a *App) columnWidth(index int, name string) float32 {
+	base := 220
+	if index < len(a.schema.Fields) {
+		kind := strings.ToLower(a.schema.Fields[index].Type)
+		switch {
+		case strings.Contains(kind, "int"), strings.Contains(kind, "decimal"), strings.Contains(kind, "numeric"), strings.Contains(kind, "float"), strings.Contains(kind, "double"), strings.Contains(kind, "real"):
+			base = 140
+		case strings.Contains(kind, "date"), strings.Contains(kind, "time"), strings.Contains(kind, "year"):
+			base = 170
+		case strings.Contains(kind, "bool"), kind == "bit":
+			base = 110
+		case strings.Contains(kind, "json"), strings.Contains(kind, "array"), strings.Contains(kind, "object"), strings.Contains(kind, "map"):
+			base = 280
 		}
-		if ui.Text(c, value).SingleLine().DoubleClicked() {
-			a.detail = model.Value(a.page.Rows[row][col])
-			a.detailOpen = true
-		}
-	}).Grow(1).FillWidth()
-	if table.Shortcut(ui.Cmd, ui.KeyC) {
-		a.copySelection()
 	}
+	return float32(max(base, min(360, max(96, len(strings.TrimSpace(name))*8+48))))
 }
 func (a *App) copySelection() {
 	rows := []int{}
@@ -622,240 +509,4 @@ func (a *App) exportPage() {
 		writer.Flush()
 		return writer.Error()
 	}, nil)
-}
-
-func (a *App) connectionModal(c *ui.Context) {
-	ui.Modal(c, &a.editing, func() {
-		ui.Text(c, "Connection").Bold()
-		oldKind := a.form.Kind
-		if ui.Select(c, &a.form.Kind, model.Kinds).Label("Database type").Width(540).Changed() {
-			if oldKind != a.form.Kind {
-				port := "3306"
-				if a.form.Kind == "postgres" {
-					port = "5432"
-				}
-				if a.form.Kind == "tidb" {
-					port = "4000"
-				}
-				*a.fields["port"] = port
-				*a.flags["useTLS"] = a.form.Kind == "tidb"
-			}
-		}
-		ui.Scroll(c).Width(540).Height(380).Gap(10).Children(func() {
-			a.input(c, "name", "Name", false)
-			switch a.form.Kind {
-			case "sqlite":
-				a.input(c, "filePath", "Database file", false)
-				if ui.Button(c, "Choose file…").Clicked() {
-					a.work(func() error {
-						files, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: a.win})
-						if err == nil && len(files) > 0 {
-							a.win.Update(func() { *a.fields["filePath"] = files[0] })
-						}
-						return err
-					}, nil)
-				}
-			case "bigquery":
-				a.input(c, "projectId", "Project ID", false)
-				a.input(c, "defaultDataset", "Default dataset", false)
-				ui.Text(c, "Service account JSON")
-				ui.TextArea(c, a.fields["serviceAccountJson"]).Label("Service account JSON").Height(110)
-				if ui.Button(c, "Import JSON…").Clicked() {
-					a.work(func() error {
-						files, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: a.win, Filters: []mygo.FileFilter{{Name: "JSON", Extensions: []string{"json"}}}})
-						if err != nil || len(files) == 0 {
-							return err
-						}
-						b, err := os.ReadFile(files[0])
-						if err == nil {
-							a.win.Update(func() { *a.fields["serviceAccountJson"] = string(b) })
-						}
-						return err
-					}, nil)
-				}
-			case "d1":
-				a.input(c, "apiToken", "API token", true)
-				a.input(c, "accountId", "Account ID (optional)", false)
-				a.input(c, "databaseId", "Database ID (optional)", false)
-			default:
-				a.input(c, "host", "Host", false)
-				a.input(c, "port", "Port", false)
-				a.input(c, "user", "User", false)
-				a.input(c, "password", "Password", true)
-				a.input(c, "dbName", "Database (optional)", false)
-				ui.Checkbox(c, a.flags["useTLS"], "TLS")
-				ui.Checkbox(c, a.flags["sshEnabled"], "SSH tunnel")
-				if *a.flags["sshEnabled"] {
-					a.input(c, "sshHost", "SSH host / alias", false)
-					a.input(c, "sshPort", "SSH port (optional)", false)
-					a.input(c, "sshUser", "SSH user (optional)", false)
-					a.input(c, "sshPassword", "SSH password", true)
-					ui.Checkbox(c, a.flags["sshUseKey"], "Private key")
-					if *a.flags["sshUseKey"] {
-						a.input(c, "sshPrivateKeyPath", "Private key path", false)
-						a.input(c, "sshPassphrase", "Key passphrase", true)
-					}
-				}
-			}
-		})
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, "Delete").Clicked() {
-				id := a.form.ID
-				a.work(func() error {
-					result, err := mygo.Dialog.Message(mygo.MessageOptions{Parent: a.win, Type: mygo.MessageWarning, Message: "Delete this saved connection?", Buttons: []string{"Cancel", "Delete"}, CancelButton: 0, DestructiveButtons: []int{1}})
-					if err != nil || result.Button != 1 {
-						return err
-					}
-					return a.store.DeleteConnection(id)
-				}, func() { a.connections, _ = a.store.Connections(); a.editing = false })
-			}
-			if ui.Button(c, "Test").Clicked() {
-				p := a.formValue()
-				a.work(func() error {
-					ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-					defer cancel()
-					if p.ID != "" {
-						stored, err := a.store.Connection(p.ID)
-						if err == nil {
-							for _, key := range model.SecretFields {
-								if p.String(key) == "" {
-									p.Options[key] = stored.String(key)
-								}
-							}
-						}
-					}
-					return a.data.Test(ctx, p)
-				}, func() { a.status = "Connection successful" })
-			}
-			if ui.Button(c, "Cancel").Clicked() {
-				a.editing = false
-			}
-			if ui.PrimaryButton(c, "Save").Clicked() {
-				p := a.formValue()
-				a.work(func() error {
-					if p.Name == "" {
-						return errors.New("connection name is required")
-					}
-					return a.store.SaveConnection(p)
-				}, func() { a.connections, _ = a.store.Connections(); a.editing = false })
-			}
-		})
-		if a.status != "" {
-			ui.Text(c, a.status).TextColor(c.Theme().Danger)
-		}
-	})
-}
-func (a *App) input(c *ui.Context, key, label string, password bool) {
-	ui.Text(c, label)
-	in := ui.TextInput(c, a.fields[key]).Label(label).FillWidth()
-	if password {
-		in.Password().Placeholder("Leave blank to keep saved secret")
-	}
-}
-func (a *App) settingsModal(c *ui.Context) {
-	ui.Modal(c, &a.settingsOpen, func() {
-		ui.Text(c, "Settings").Bold()
-		ui.Scroll(c).Width(570).Height(410).Gap(12).Children(func() {
-			appearance := a.settings.Appearance
-			if appearance == "" {
-				appearance = "System"
-			}
-			if ui.Select(c, &appearance, []string{"System", "Light", "Dark"}).Label("Appearance").Changed() {
-				a.settings.Appearance = appearance
-			}
-			ui.Text(c, "MCP access").Bold()
-			ui.Checkbox(c, &a.settings.MCPEnabled, "Enable local MCP server")
-			ui.TextInput(c, &a.mcpPort).Label("MCP port").Placeholder("MCP port").Width(120)
-			for _, p := range a.connections {
-				enabled := slices.Contains(a.settings.MCPConnections, p.ID)
-				if ui.Checkbox(c, &enabled, p.Label()).Changed() {
-					if enabled {
-						a.settings.MCPConnections = append(a.settings.MCPConnections, p.ID)
-					} else {
-						a.settings.MCPConnections = slices.DeleteFunc(a.settings.MCPConnections, func(id string) bool { return id == p.ID })
-					}
-				}
-			}
-			if ui.Button(c, "Copy MCP configuration").Clicked() {
-				a.work(func() error {
-					config, err := a.mcp.ClientConfig()
-					if err == nil {
-						mygo.Clipboard.WriteText(config)
-					}
-					return err
-				}, nil)
-			}
-			ui.Text(c, "License · "+a.licenseStatus).Bold()
-			ui.TextInput(c, &a.licenseKey).Label("License key").Placeholder("License key").Password().FillWidth()
-			ui.Row(c).Gap(8).Children(func() {
-				if ui.Button(c, "Activate").Clicked() {
-					key := a.licenseKey
-					a.work(func() error { return a.license.Activate(context.Background(), key) }, func() { a.licenseKey = ""; a.refreshLicense() })
-				}
-				if ui.Button(c, "Validate").Clicked() {
-					a.work(func() error { return a.license.Validate(context.Background()) }, func() { a.refreshLicense() })
-				}
-				if ui.Button(c, "Deactivate").Clicked() {
-					a.work(func() error { return a.license.Deactivate(context.Background()) }, func() { a.refreshLicense() })
-				}
-			})
-			if ui.Button(c, "Check for updates").Clicked() {
-				var next *mygo.Update
-				a.work(func() error {
-					update, err := a.license.Check(context.Background())
-					next = update
-					return err
-				}, func() {
-					a.update = next
-					if next == nil {
-						a.status = "You're up to date"
-					}
-				})
-			}
-			if a.update != nil {
-				if ui.PrimaryButton(c, "Install "+a.update.Version+" and restart").Disabled(a.pending > 0).Clicked() {
-					update := a.update
-					a.work(func() error {
-						if err := update.Install(context.Background(), nil); err != nil {
-							return err
-						}
-						mygo.App.Relaunch()
-						return nil
-					}, nil)
-				}
-			}
-		})
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, "Close").Clicked() {
-				a.settingsOpen = false
-			}
-			if ui.PrimaryButton(c, "Save settings").Clicked() {
-				settings := a.settings
-				port, err := strconv.Atoi(a.mcpPort)
-				if err != nil || port < 1024 || port > 65535 {
-					a.status = "MCP port must be 1024–65535"
-					return
-				}
-				settings.MCPPort = port
-				a.work(func() error {
-					if settings.MCPEnabled {
-						if _, err := a.store.Token(true); err != nil {
-							return err
-						}
-						settings.MCPToken = a.store.Settings().MCPToken
-					}
-					if err := a.store.SaveSettings(settings); err != nil {
-						return err
-					}
-					a.mcp.Stop()
-					return a.mcp.Start()
-				}, func() { a.settings = settings; a.settingsOpen = false })
-			}
-		})
-		if a.pending > 0 {
-			ui.Text(c, "Working…").TextColor(c.Theme().TextMuted)
-		} else if a.status != "" {
-			ui.Text(c, a.status).TextColor(c.Theme().Text)
-		}
-	})
 }

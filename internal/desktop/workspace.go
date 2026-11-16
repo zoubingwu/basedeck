@@ -1,0 +1,486 @@
+package desktop
+
+import (
+	"encoding/base64"
+	"fmt"
+	"math"
+	"runtime"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+	"github.com/zoubingwu/basedeck/internal/model"
+	"github.com/zoubingwu/basedeck/internal/platform"
+)
+
+type workspaceTab struct {
+	ID             string
+	Entity         model.Entity
+	Page           model.Page
+	Schema         model.Schema
+	View, PageSize int
+	Ready          bool
+}
+
+func (a *App) rememberTab() {
+	for _, tab := range a.tabs {
+		if tab.ID != a.activeTab {
+			continue
+		}
+		tab.Page, tab.Schema, tab.View, tab.PageSize = a.page, a.schema, a.view, a.pageSize
+		tab.Ready = len(a.page.Columns) > 0 && len(a.schema.Fields) > 0
+		return
+	}
+}
+func (a *App) activateEntity(entity model.Entity) {
+	a.rememberTab()
+	if a.cancel != nil {
+		a.cancel()
+	}
+	a.generation++
+	id := entity.Namespace + "\x00" + entity.Name
+	var chosen *workspaceTab
+	for _, tab := range a.tabs {
+		if tab.ID == id {
+			chosen = tab
+			break
+		}
+	}
+	if chosen == nil {
+		chosen = &workspaceTab{ID: id, Entity: entity, PageSize: 100}
+		a.tabs = append(a.tabs, chosen)
+	}
+	a.activeTab, a.entity = id, &chosen.Entity
+	for index := 0; index < a.outline.Rows(); index++ {
+		node := a.nodes[a.outline.Item(index)]
+		if node.Entity != nil && node.Entity.Namespace == entity.Namespace && node.Entity.Name == entity.Name {
+			a.treeRow = index
+			a.outline.List.Choose(index)
+			break
+		}
+	}
+	a.page, a.schema, a.view, a.pageSize = chosen.Page, chosen.Schema, chosen.View, chosen.PageSize
+	a.busy, a.status, a.selected = false, "", -1
+	a.selection.Clear()
+	a.rowState.ScrollTo(0, ui.Start)
+	if !chosen.Ready {
+		a.loadEntity(entity, chosen.Page.Offset)
+	}
+}
+func (a *App) closeTab(id string) {
+	index := slices.IndexFunc(a.tabs, func(tab *workspaceTab) bool { return tab.ID == id })
+	if index < 0 {
+		return
+	}
+	a.tabs = slices.Delete(a.tabs, index, index+1)
+	if a.activeTab != id {
+		return
+	}
+	if a.cancel != nil {
+		a.cancel()
+	}
+	a.generation++
+	a.activeTab = ""
+	a.entity = nil
+	a.page = model.Page{}
+	a.schema = model.Schema{}
+	a.busy = false
+	if len(a.tabs) > 0 {
+		a.activateEntity(a.tabs[min(index, len(a.tabs)-1)].Entity)
+	}
+}
+func (a *App) disconnect() {
+	if a.cancel != nil {
+		a.cancel()
+	}
+	a.generation++
+	a.connectionGeneration++
+	a.connectionID, a.connectionName, a.activeTab, a.status = "", "", "", ""
+	a.tabs = nil
+	a.entity = nil
+	a.busy = false
+	a.win.SetTitle("BaseDeck")
+	a.connections, _ = a.store.Connections()
+}
+func (a *App) openSettings() {
+	a.settings = a.store.Settings()
+	if a.settings.Appearance == "" {
+		a.settings.Appearance = "System"
+	}
+	a.status = ""
+	a.mcpPort = fmt.Sprint(a.settings.MCPPort)
+	a.refreshLicense()
+	a.usageEnabled = platform.UsageEnabled(a.store)
+	a.settingsOpen = true
+}
+func (a *App) viewRoot(c *ui.Context) {
+	a.applyTheme(c)
+	t := c.Theme()
+	ui.Column(c).Fill().Background(t.Background).Children(func() {
+		if runtime.GOOS == "darwin" {
+			title := "BaseDeck"
+			if a.connectionID != "" {
+				title += " - " + a.connectionName
+			}
+			bar := ui.Row(c).Height(28).FillWidth().AlignItems(ui.Center).Justify(ui.Center).Background(t.Surface).BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(.7)).DragWindow()
+			bar.Children(func() { ui.Text(c, title).FontSize(12).FontWeight(500) })
+			if bar.DoubleClicked() {
+				if a.win.IsMaximized() {
+					a.win.Unmaximize()
+				} else {
+					a.win.Maximize()
+				}
+			}
+		}
+		if a.connectionID == "" {
+			a.welcomeView(c)
+		} else {
+			ui.Split(c, &a.sidebar, func() { a.sidebarView(c) }, func() { a.contentView(c) }).Grow(1).FillWidth()
+			a.statusBar(c)
+		}
+	})
+	a.connectionModal(c)
+	a.settingsModal(c)
+	ui.Modal(c, &a.detailOpen, func() {
+		ui.Text(c, "Cell value").Bold()
+		ui.Scroll(c).Width(620).Height(340).Children(func() { ui.Text(c, a.detail).Selectable() })
+		ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
+			if ui.Button(c, "Copy").Clicked() {
+				mygo.Clipboard.WriteText(a.detail)
+			}
+			if ui.Button(c, "Close").Clicked() {
+				a.detailOpen = false
+			}
+		})
+	})
+}
+func (a *App) sidebarView(c *ui.Context) {
+	colors := a.palette(c)
+	background := mix(ui.Hex(colors["sidebar"]), c.Theme().Background, .08)
+	treeTheme := *c.Theme()
+	treeTheme.Accent, treeTheme.InactiveAccent = ui.Hex(colors["muted"]), ui.Hex(colors["muted"])
+	treeTheme.AccentText = treeTheme.Text
+	ui.Themed(c, &treeTheme).Fill().Padding(8).Background(background).Children(func() {
+		a.outline.List.Selected = &a.treeRow
+		a.outline.List.RowHeight = 24
+		a.outline.Prefix = func(row ui.OutlineRow) {
+			ui.Box(c).Width(12 + float32(row.Depth)*20)
+			if row.Branch {
+				icon := "folder"
+				if row.Open {
+					icon = "folder-open"
+				}
+				row.Arrow().Size(16, 16).Children(func() { ui.Icon(c, icons[icon]).Size(16, 16) })
+			} else {
+				ui.Icon(c, icons["table"]).Size(16, 16)
+			}
+			ui.Box(c).Width(4)
+		}
+		a.outline.List.Label = func(i int) string {
+			if i >= 0 && i < a.outline.Rows() {
+				return a.nodes[a.outline.Item(i)].Label
+			}
+			return ""
+		}
+		children := func(id string) []string {
+			n := a.nodes[id]
+			if !n.Branch {
+				return nil
+			}
+			ids, loaded := a.children[id]
+			if loaded {
+				return ids
+			}
+			if a.outline.Open.Has(id) {
+				a.loadChildren(id)
+			}
+			placeholder := id + "/loading"
+			a.nodes[placeholder] = model.Node{ID: placeholder, Label: "Loading..."}
+			return []string{placeholder}
+		}
+		c.Key("catalog-tree")
+		tree := ui.Outline(c, a.outline, a.roots, children, func(id string) {
+			n := a.nodes[id]
+			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, n.Label).SingleLine()
+			})
+		}).Grow(1).FillWidth()
+		if tree.Changed() && a.treeRow >= 0 && a.treeRow < a.outline.Rows() {
+			n := a.nodes[a.outline.Item(a.treeRow)]
+			if n.Entity != nil {
+				a.loadEntity(*n.Entity, 0)
+			} else if n.Branch {
+				id := a.outline.Item(a.treeRow)
+				if a.outline.Open.Has(id) {
+					a.outline.Open.Remove(id)
+				} else {
+					a.outline.Open.Add(id)
+				}
+			}
+		}
+		tree.ContextMenu(func(m *ui.Menu) {
+			if m.Item("Refresh explorer").Chosen() {
+				a.connect(a.profile)
+			}
+			if a.entity != nil && m.Item("View structure").Chosen() {
+				a.view = 1
+			}
+		})
+	})
+}
+func (a *App) contentView(c *ui.Context) {
+	ui.Column(c).Fill().Children(func() {
+		a.tabStrip(c)
+		if a.entity == nil {
+			ui.Column(c).Fill().Center().Gap(4).Children(func() {
+				ui.Text(c, "Nothing selected").FontSize(14).FontWeight(500)
+				ui.Text(c, "Open a table from the workspace.").FontSize(12).TextColor(c.Theme().TextMuted)
+			})
+			return
+		}
+		if a.view == 1 {
+			a.structureView(c)
+			return
+		}
+		a.dataView(c)
+	})
+}
+func (a *App) tabStrip(c *ui.Context) {
+	if len(a.tabs) == 0 {
+		return
+	}
+	background := mix(ui.Hex(a.palette(c)["sidebar"]), c.Theme().Background, .12)
+	ui.Row(c).Height(40).FillWidth().Background(background).Children(func() {
+		ui.ScrollHorizontal(c).Grow(1).FillHeight().Children(func() {
+			ui.Row(c).Height(39).Children(func() {
+				for _, tab := range a.tabs {
+					tab := tab
+					key := base64.RawURLEncoding.EncodeToString([]byte(tab.ID))
+					active := tab.ID == a.activeTab
+					e := ui.Row(c).Key("workspace-tab-" + key).MinWidth(112).MaxWidth(220).Height(39).Padding(8).Gap(4).AlignItems(ui.Center)
+					if active {
+						e.Background(c.Theme().Background)
+					}
+					e.ContextMenu(func(m *ui.Menu) {
+						if m.Item("View data").Chosen() {
+							a.activateEntity(tab.Entity)
+							a.view = 0
+						}
+						if m.Item("View structure").Chosen() {
+							a.activateEntity(tab.Entity)
+							a.view = 1
+						}
+						if m.Item("Export page…").Chosen() {
+							a.activateEntity(tab.Entity)
+							a.exportPage()
+						}
+						m.Separator()
+						if m.Item("Close").Chosen() {
+							a.closeTab(tab.ID)
+						}
+					})
+					e.Children(func() {
+						button := ui.ButtonBase(c).Key("tab-"+key).Label(tab.Entity.Name).Grow(1).FillHeight().Padding(0, 4).Justify(ui.Start)
+						button.Children(func() { ui.Text(c, tab.Entity.Name).FontSize(12).FontWeight(500).SingleLine() })
+						if button.Clicked() {
+							a.activateEntity(tab.Entity)
+						}
+						close := ui.ButtonBase(c).Key("close-tab-"+key).Label("Close "+tab.Entity.Name).Size(20, 20)
+						if e.Hovered() || close.Focused() {
+							close.Children(func() { ui.Icon(c, icons["close"]).Size(14, 14) })
+						}
+						if close.Clicked() {
+							a.closeTab(tab.ID)
+						}
+					})
+				}
+			})
+		})
+	})
+}
+func (a *App) statusBar(c *ui.Context) {
+	background := mix(ui.Hex(a.palette(c)["sidebar"]), c.Theme().Background, .14)
+	ui.Row(c).Height(28).FillWidth().Padding(0, 8).Gap(6).AlignItems(ui.Center).Background(background).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.7)).Children(func() {
+		message := a.status
+		if a.busy {
+			message = "Loading..."
+		} else if a.pending > 0 {
+			message = "Working..."
+		}
+		if a.update != nil {
+			button := ui.ButtonBase(c).Label(message).Grow(1)
+			button.Children(func() { ui.Text(c, message).FontSize(11).SingleLine() })
+			if button.Clicked() {
+				a.installUpdate()
+			}
+		} else {
+			ui.Text(c, message).FontSize(11).SingleLine().Grow(1)
+		}
+		if a.entity != nil {
+			label := fmt.Sprintf("%d rows", len(a.page.Rows))
+			if a.page.Offset > 0 {
+				label = fmt.Sprintf("%d - %d", a.page.Offset+1, a.page.Offset+len(a.page.Rows))
+			}
+			ui.Text(c, label).FontSize(11).TextColor(c.Theme().TextMuted).ContextMenu(func(m *ui.Menu) {
+				if m.Item("View data").Chosen() {
+					a.view = 0
+				}
+				if m.Item("View structure").Chosen() {
+					a.view = 1
+				}
+				if m.Item("Export page…").Chosen() {
+					a.exportPage()
+				}
+			})
+			if iconButton(c, "first", "Go to first page", "first-page", a.busy || a.page.Offset == 0) {
+				a.loadEntity(*a.entity, 0)
+			}
+			if iconButton(c, "previous", "Go to previous page", "previous-page", a.busy || a.page.Offset == 0) {
+				a.loadEntity(*a.entity, max(0, a.page.Offset-a.pageSize))
+			}
+			if iconButton(c, "next", "Go to next page", "next-page", a.busy || !a.page.HasMore) {
+				a.loadEntity(*a.entity, a.page.Offset+len(a.page.Rows))
+			}
+			iconButton(c, "last", "Go to last page", "last-page", true)
+			if iconButton(c, "refresh", "Refresh current page", "refresh-page", a.busy) {
+				a.loadEntity(*a.entity, a.page.Offset)
+			}
+		}
+		if iconButton(c, "settings", "Preferences", "settings", false) {
+			a.openSettings()
+		}
+		if iconButton(c, "disconnect", "Disconnect", "disconnect", a.busy) {
+			a.disconnect()
+		}
+	})
+}
+func (a *App) welcomeView(c *ui.Context) {
+	background := mix(c.Theme().Background, ui.Hex(a.palette(c)["muted"]), .5)
+	ui.Scroll(c).Fill().Background(background).Padding(40).Children(func() {
+		ui.Column(c).FillWidth().Gap(32).Children(func() {
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+				ui.Column(c).Grow(1).Gap(6).Children(func() {
+					ui.Text(c, "Welcome to BaseDeck").FontSize(30).Bold()
+					ui.Text(c, "Connect and browse data across connectors.").FontSize(16).TextColor(c.Theme().TextMuted)
+				})
+				add := ui.PrimaryButton(c, "").Key("new-connection").Label("Add New Connection").Height(36).Gap(8)
+				add.Children(func() { ui.Icon(c, icons["plus"]).Size(16, 16); ui.Text(c, "Add New Connection") })
+				if add.Clicked() {
+					a.newForm(model.Connection{})
+				}
+				preferences := ui.ButtonBase(c).Key("settings").Label("Preferences").Size(36, 36).Border(1, c.Theme().Border).Radius(6).Background(c.Theme().Background)
+				preferences.Children(func() { ui.Icon(c, icons["settings"]).Size(16, 16) })
+				if preferences.Clicked() {
+					a.openSettings()
+				}
+			})
+			if len(a.connections) == 0 {
+				ui.Column(c).FillWidth().Padding(40).Gap(12).AlignItems(ui.Center).Border(1, c.Theme().Border).Radius(8).Children(func() {
+					ui.Text(c, "No connections yet").FontSize(18).Bold()
+					ui.Text(c, "Add a connection to get started.").TextColor(c.Theme().TextMuted)
+					if ui.PrimaryButton(c, "Add New Connection").Clicked() {
+						a.newForm(model.Connection{})
+					}
+				})
+			} else {
+				width, _ := c.Size()
+				columns := 1
+				if width >= 1536 {
+					columns = 5
+				} else if width >= 1280 {
+					columns = 4
+				} else if width >= 1024 {
+					columns = 3
+				} else if width >= 640 {
+					columns = 2
+				}
+				items := slices.Clone(a.connections)
+				slices.SortStableFunc(items, func(x, y model.Connection) int { return strings.Compare(y.LastUsed, x.LastUsed) })
+				ui.Column(c).FillWidth().Gap(24).Children(func() {
+					for start := 0; start < len(items); start += columns {
+						ui.Row(c).FillWidth().Gap(24).Children(func() {
+							for index := 0; index < columns; index++ {
+								if start+index >= len(items) {
+									ui.Box(c).Grow(1)
+									continue
+								}
+								a.connectionCard(c, items[start+index])
+							}
+						})
+					}
+				})
+			}
+			if a.status != "" {
+				ui.Text(c, a.status).TextColor(c.Theme().Danger)
+			}
+		})
+	})
+}
+func (a *App) connectionCard(c *ui.Context, p model.Connection) {
+	ui.Column(c).Key("connection-card-"+p.ID).Grow(1).Basis(0).Padding(24).Gap(16).Background(c.Theme().Surface).Border(1, c.Theme().Border).Radius(12).Children(func() {
+		ui.Text(c, p.Label()).FontSize(18).FontWeight(600)
+		meta := p.String("host")
+		if meta != "" {
+			if port := p.String("port"); port != "" {
+				meta += ":" + port
+			}
+			if user := p.String("user"); user != "" {
+				meta += " (" + user + ")"
+			}
+		}
+		if p.Kind == "sqlite" {
+			meta = p.String("filePath")
+		}
+		if p.Kind == "bigquery" {
+			meta = p.String("projectId")
+		}
+		if p.Kind == "d1" {
+			meta = p.String("databaseId")
+			if meta == "" {
+				meta = p.String("accountId")
+			}
+		}
+		ui.Column(c).FillWidth().Gap(8).Children(func() {
+			for _, line := range []struct{ icon, text string }{{"server", meta}, {"database", connectorLabel(p.Kind)}, {"clock", "Last used: " + lastUsed(p.LastUsed)}} {
+				ui.Row(c).Gap(8).AlignItems(ui.Center).TextColor(c.Theme().TextMuted).Children(func() { ui.Icon(c, icons[line.icon]).Size(16, 16); ui.Text(c, line.text).SingleLine().Grow(1) })
+			}
+		})
+		ui.Row(c).Gap(8).FillWidth().Children(func() {
+			if ui.PrimaryButton(c, "Connect").Key("connection-" + p.ID).Grow(1).Height(36).Disabled(a.busy).Clicked() {
+				a.connect(p)
+			}
+			button := ui.ButtonBase(c).Key("edit-"+p.ID).Label("More options for "+p.Label()).Size(32, 36)
+			button.Children(func() { ui.Icon(c, icons["more"]).Size(16, 16) })
+			button.PopoverMenuButton(func(m *ui.Menu) {
+				if m.Item("Edit").Chosen() {
+					a.newForm(p)
+				}
+				if m.Item("Delete").Danger().Chosen() {
+					a.deleteConnection(p)
+				}
+			})
+		})
+	})
+}
+func connectorLabel(kind string) string {
+	return map[string]string{"mysql": "MySQL", "tidb": "TiDB", "postgres": "PostgreSQL", "sqlite": "SQLite", "bigquery": "BigQuery", "d1": "Cloudflare D1"}[kind]
+}
+func lastUsed(value string) string {
+	stamp, err := time.Parse(time.RFC3339, value)
+	if err != nil {
+		return "Never"
+	}
+	minutes := int(math.Max(0, time.Since(stamp).Minutes()))
+	if minutes < 1 {
+		return "less than a minute ago"
+	}
+	if minutes < 60 {
+		return fmt.Sprintf("%d minutes ago", minutes)
+	}
+	if minutes < 1440 {
+		return fmt.Sprintf("%d hours ago", minutes/60)
+	}
+	return fmt.Sprintf("%d days ago", minutes/1440)
+}
