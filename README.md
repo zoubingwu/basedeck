@@ -3,7 +3,7 @@
 A native desktop browser for database structure and bounded data previews, with a read-only MCP server for external agents.
 
 - MyGo native UI written in Go; no WebView or bundled JavaScript runtime.
-- Preserves the existing workspace, connection cards and Preferences layout, including saved appearance themes.
+- Preserves the existing workspace, connection cards and Preferences layout, with restrained light/dark palettes and automatic system appearance.
 - MySQL, TiDB, PostgreSQL, SQLite, BigQuery and Cloudflare D1 connectors.
 - Lazy catalog navigation, field/key inspection, paginated previews, cell copying and CSV export.
 - Explicitly shared connections over a local authenticated MCP endpoint.
@@ -28,7 +28,7 @@ go run ./cmd/smoke
 
 The smoke command uses a disposable directory, a real SQLite database, a legacy Bun-generated encrypted fixture, an in-memory credential store and a real HTTP MCP client/server. It never reads the user's system credentials. The repository does not add unit tests.
 
-`go run ./cmd/smoke-credentials` also verifies the old Windows Credential Manager format in an isolated service. On macOS, opt in with `BASEDECK_VERIFY_SYSTEM_KEYCHAIN=1` from an unlocked interactive login session; system authorization may be required. Legacy macOS users may likewise need to allow the newly signed native app to access their original key once. Ciphertext/config migration runs without Keychain access in the main smoke check.
+`go run ./cmd/smoke-credentials` also verifies the old Windows Credential Manager format in an isolated service. On macOS, opt in with `BASEDECK_VERIFY_SYSTEM_KEYCHAIN=1` from an unlocked interactive login session. It verifies legacy decryption, migration to app-owned native Keychain items and reads from a fresh process after removing the disposable legacy items. Ciphertext/config migration runs without Keychain access in the main smoke check.
 
 Cloud API contract fixtures run with `go run ./cmd/smoke-cloud`; they use an injected HTTP transport and do not claim live cloud validation. For a disposable SQL database with at least three fixture rows, use `cmd/smoke-database`. `go run ./cmd/smoke-ssh -connection <fixture.json>` verifies real SQL forwarding through an isolated SSH server, password/encrypted-key authentication, config aliases and changed-host-key rejection. SSH ProxyJump and ProxyCommand are not supported in this version.
 
@@ -49,6 +49,12 @@ Tools: `list_connections`, `get_connection_info`, `browse_catalog`, `get_entity_
 ## Existing users
 
 The native app reads the existing `~/.basedeck/config.json` and AES-GCM credential format. Before its first configuration write, it saves an exact `config.json.pre-native-<timestamp>` backup. It preserves connection IDs, license/instance IDs, unknown settings and the original device identity. Windows can read the old Credential Manager target format. Missing encryption keys fail without replacing them.
+
+macOS reads each legacy Keychain item once through the compatibility path, then copies the same value into `com.zoubingwu.basedeck.native`, owned by the native app. Subsequent reads and all new writes use MyGo's native Security.framework API. Original items stay in `com.zoubingwu.basedeck` for rollback. The AES-GCM format stays unchanged; the master key and device ID are cached in memory during the app session.
+
+The first legacy read or a locked login keychain may still require macOS authorization. A stable Developer ID signature is required for macOS to recognize updated builds as the same app; an ad-hoc signature changes with the executable and can trigger another prompt after rebuilding. Configure `macos.signingIdentity` in `mygo.json` with the same Developer ID for release builds, and use MyGo's `-sign` option for local signed builds. This does not bypass Keychain access controls.
+
+Appearance now uses only light and dark palettes, with an optional System selector. Existing light/dark/system preferences carry over; old named themes no longer affect the interface.
 
 Existing saved SQL and agent history are left on disk, but are not part of the native workspace. To roll back, quit BaseDeck, reinstall the previous release and restore the backup if needed. Do not run the old and native app against the same configuration concurrently.
 

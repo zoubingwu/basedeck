@@ -4,6 +4,8 @@
 
 - Rebuilt the desktop app in Go with MyGo native UI, without a WebView.
 - Retained the existing title bar, catalog sidebar, entity tabs, table/status-bar layout, connection cards and Preferences panes.
+- Replaced named themes with restrained light/dark palettes and optional system appearance.
+- Migrated macOS keys once into app-owned native Keychain items; retain old items for rollback and avoid helper processes on subsequent reads or writes.
 - Focused the workspace on browsing catalogs, inspecting table structure and previewing bounded pages of data.
 - Added a standalone read-only MCP integration with explicit connection access.
 - Removed the built-in AI chat, agent processes, infographic renderer and SQL workbench.
