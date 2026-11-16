@@ -42,6 +42,8 @@ go tool mygo-automation open --socket /tmp/basedeck.sock
 
 For the connection-card layout check, copy `fixture/native/connection-layout.json` to an isolated config directory as `config.json`, launch the E2E build with that directory, and attach automation. The fixture contains seven synthetic profiles; no database access is needed. With the window at 1374px wide (four columns), run `python3 scripts/smoke-connection-layout.py --session default --columns 4 --count 7`. The same check covers 800px/two columns, 1024px/three columns and 1600px/five columns. It asserts equal button widths, shared column positions and aligned footer rows, including the incomplete final row.
 
+From the welcome screen of an isolated E2E build, run `python3 scripts/smoke-connection-form.py --session default` to check distinct editor identities and retained values across all six connector types, TLS/SSH controls and Preferences tabs. It uses synthetic values without saving connections, activating licenses or starting MCP.
+
 ## MCP
 
 In Settings, enable MCP and explicitly select the connections to share, then save and copy the client configuration. Keep BaseDeck running. The default endpoint is `http://127.0.0.1:46867/mcp`, authenticated with a token encrypted using the app's system-managed key.
