@@ -14,6 +14,7 @@
 
 ## Boundaries
 
+- Preserve the pre-native UI layout: 28px macOS title bar, catalog-only sidebar, entity tab strip, edge-to-edge table and 28px bottom status bar. Keep the connection card welcome screen and two-pane Preferences dialog. Do not redesign navigation or introduce a new toolbar during this rewrite.
 - No built-in AI runtime, SQL workbench or arbitrary SQL tools.
 - Connector-owned metadata SQL and bounded SELECT are allowed; identifiers must be quoted by dialect.
 - Do not add column virtualization in this release. Use MyGo's built-in row-virtualized table.
