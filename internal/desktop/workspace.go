@@ -164,7 +164,6 @@ func (a *App) sidebarView(c *ui.Context) {
 	treeTheme.AccentText = treeTheme.Text
 	ui.Themed(c, &treeTheme).Fill().Padding(8).Background(background).Children(func() {
 		a.outline.List.Selected = &a.treeRow
-		a.outline.List.RowHeight = 24
 		a.outline.Prefix = func(row ui.OutlineRow) {
 			ui.Box(c).Width(12 + float32(row.Depth)*20)
 			if row.Branch {
@@ -203,10 +202,10 @@ func (a *App) sidebarView(c *ui.Context) {
 		c.Key("catalog-tree")
 		tree := ui.Outline(c, a.outline, a.roots, children, func(id string) {
 			n := a.nodes[id]
-			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Height(20).Gap(4).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, n.Label).SingleLine()
 			})
-		}).Grow(1).FillWidth()
+		}).Grow(1).FillWidth().Gap(4)
 		if tree.Changed() && a.treeRow >= 0 && a.treeRow < a.outline.Rows() {
 			n := a.nodes[a.outline.Item(a.treeRow)]
 			if n.Entity != nil {
