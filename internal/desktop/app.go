@@ -334,7 +334,7 @@ func (a *App) dataView(c *ui.Context) {
 	a.rowState.Selection = &a.selection
 	a.rowState.RowHeight = 36
 	a.rowState.CellSelect = true
-	a.rowState.CellsStyle = ui.CellsStyle{Stripe: ui.Hex(a.palette(c)["muted"]).Alpha(.18), Cell: c.Theme().Accent.Alpha(.14), CellText: c.Theme().Text}
+	a.rowState.CellsStyle = ui.CellsStyle{Stripe: ui.Hex(a.palette(c)["muted"]).Alpha(.18), Cell: c.Theme().Selection, CellText: c.Theme().Text}
 	a.rowState.HeaderCell = func(cell ui.Element, index int) {
 		name := a.page.Columns[index]
 		cell.Label(name).Padding(0, 8).Background(mix(c.Theme().Background, ui.Hex(a.palette(c)["muted"]), .06))

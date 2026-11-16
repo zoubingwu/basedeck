@@ -297,37 +297,14 @@ func (a *App) settingsModal(c *ui.Context) {
 	}).Width(720).Height(600).Padding(0).Gap(0).Radius(8)
 }
 func (a *App) appearanceSettings(c *ui.Context) {
-	ui.Text(c, "Mode")
 	ui.Row(c).Gap(16).Children(func() {
 		for _, mode := range []string{"Light", "Dark", "System"} {
+			c.Key("appearance-" + strings.ToLower(mode))
 			if ui.Radio(c, &a.settings.Appearance, mode, mode).Disabled(a.pending > 0).Changed() {
 				a.saveSettings(false)
 			}
 		}
 	})
-	ui.Text(c, "Theme Color")
-	name := themeLabel(a.settings.BaseTheme)
-	labels := make([]string, len(themeNames))
-	for index, theme := range themeNames {
-		labels[index] = themeLabel(theme)
-	}
-	if ui.Select(c, &name, labels).Label("Theme Color").Height(36).FillWidth().Disabled(a.pending > 0).Changed() {
-		for _, theme := range themeNames {
-			if themeLabel(theme) == name {
-				a.settings.BaseTheme = theme
-			}
-		}
-		a.saveSettings(false)
-	}
-}
-func themeLabel(name string) string {
-	parts := strings.Split(name, "-")
-	for index, part := range parts {
-		if part != "" {
-			parts[index] = strings.ToUpper(part[:1]) + part[1:]
-		}
-	}
-	return strings.Join(parts, " ")
 }
 func (a *App) licenseSettings(c *ui.Context) {
 	license := a.store.JSON("license")

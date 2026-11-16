@@ -72,7 +72,7 @@ func main() {
 	keys := memorySecrets{"BaseDeck": []byte("BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc="), "BaseDeck Device ID": []byte("original-device-id")}
 	store, err := storage.OpenWithSecrets(dir, keys)
 	must(err)
-	check(store.Settings().Appearance == "Dark" && store.Settings().BaseTheme == "elegant-luxury", "existing appearance was not preserved")
+	check(store.Settings().Appearance == "Dark", "existing dark appearance was not preserved")
 	p, err := store.Connection("old-id")
 	must(err)
 	check(p.String("password") == "migration-only-secret", "Bun ciphertext did not decrypt")
