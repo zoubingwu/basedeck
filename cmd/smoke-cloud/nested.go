@@ -65,7 +65,7 @@ func checkNestedBigQuery(ctx context.Context, p model.Connection) {
 	must(json.Unmarshal([]byte(decodedNestedRows), &expected))
 	want, err := json.Marshal(expected)
 	must(err)
-	for _, name := range []string{"inventory", "inventory_view"} {
+	for _, name := range []string{"inventory", "inventory_view", "inventory_external", "inventory_materialized"} {
 		page, err := service.Read(ctx, p, model.Entity{Namespace: "dataset", Name: name}, 2, 0)
 		must(err)
 		got, err := json.Marshal(page.Rows)
@@ -95,5 +95,5 @@ func checkNestedBigQuery(ctx context.Context, p model.Connection) {
 		}
 		check(records[1][4] == expected[0][4], "BigQuery JSON scalar was interpreted as API wrappers")
 	}
-	fmt.Println("PASS: BigQuery table/view nested records, repeated values, NULL/empty arrays, scalar precision and JSON/CSV round-trip")
+	fmt.Println("PASS: BigQuery stored/external tables and views: nested values, scalar precision, JSON/CSV round-trip")
 }

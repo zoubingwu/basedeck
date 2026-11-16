@@ -324,8 +324,9 @@ func (s *Service) bigQueryRead(ctx context.Context, p model.Connection, e model.
 	if err != nil {
 		return model.Page{}, err
 	}
-	if t.Type == "VIEW" || t.Type == "MATERIALIZED_VIEW" {
-		return s.bigQueryView(ctx, p, e, limit, offset)
+	switch t.Type {
+	case "VIEW", "MATERIALIZED_VIEW", "EXTERNAL":
+		return s.bigQueryQuery(ctx, p, e, limit, offset)
 	}
 	var response struct {
 		Rows  []bqRow `json:"rows"`
@@ -353,7 +354,7 @@ func (s *Service) bigQueryRead(ctx context.Context, p model.Connection, e model.
 	boundPage(&page)
 	return page, nil
 }
-func (s *Service) bigQueryView(ctx context.Context, p model.Connection, e model.Entity, limit, offset int) (model.Page, error) {
+func (s *Service) bigQueryQuery(ctx context.Context, p model.Connection, e model.Entity, limit, offset int) (model.Page, error) {
 	for _, id := range []string{p.String("projectId"), e.Namespace, e.Name} {
 		if strings.ContainsAny(id, "`\\\r\n") {
 			return model.Page{}, errors.New("unsupported BigQuery identifier")
