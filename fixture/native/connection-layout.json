@@ -1,0 +1,13 @@
+{
+  "connections": {
+    "a": {"name": "Development", "kind": "mysql", "options": {"host": "localhost", "port": "3306", "user": "dev"}},
+    "b": {"name": "Production analytics database with a deliberately long connection name", "kind": "postgres", "options": {"host": "analytics.cluster.us-east-1.example.invalid", "port": "5432", "user": "reporting_readonly"}},
+    "c": {"name": "Local", "kind": "sqlite", "options": {"filePath": "/Users/demo/Projects/analytics/development/data/local-cache.sqlite"}},
+    "d": {"name": "Metrics", "kind": "tidb", "options": {"host": "gateway.eu-central-1.example.invalid", "port": "4000"}},
+    "e": {"name": "Warehouse", "kind": "bigquery", "options": {"projectId": "customer-analytics-production-warehouse"}},
+    "f": {"name": "Edge", "kind": "d1", "options": {"databaseId": "a0000000-b000-4000-8000-c00000000000"}},
+    "g": {"name": "Staging", "kind": "mysql", "options": {"host": "staging.example.invalid", "port": "3306"}}
+  },
+  "window": {"width": 1374, "height": 886},
+  "native": {"version": 1, "appearance": "Light"}
+}
