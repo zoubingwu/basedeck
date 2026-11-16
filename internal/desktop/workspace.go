@@ -400,17 +400,9 @@ func (a *App) welcomeView(c *ui.Context) {
 				}
 				items := slices.Clone(a.connections)
 				slices.SortStableFunc(items, func(x, y model.Connection) int { return strings.Compare(y.LastUsed, x.LastUsed) })
-				ui.Column(c).FillWidth().Gap(24).Children(func() {
-					for start := 0; start < len(items); start += columns {
-						ui.Row(c).FillWidth().Gap(24).Children(func() {
-							for index := 0; index < columns; index++ {
-								if start+index >= len(items) {
-									ui.Box(c).Grow(1)
-									continue
-								}
-								a.connectionCard(c, items[start+index])
-							}
-						})
+				ui.Grid(c).Columns(columns).FillWidth().Gap(24).Children(func() {
+					for _, item := range items {
+						a.connectionCard(c, item)
 					}
 				})
 			}
@@ -421,8 +413,8 @@ func (a *App) welcomeView(c *ui.Context) {
 	})
 }
 func (a *App) connectionCard(c *ui.Context, p model.Connection) {
-	ui.Column(c).Key("connection-card-"+p.ID).Grow(1).Basis(0).Padding(24).Gap(16).Background(c.Theme().Surface).Border(1, c.Theme().Border).Radius(12).Children(func() {
-		ui.Text(c, p.Label()).FontSize(18).FontWeight(600)
+	ui.Column(c).Key("connection-card-"+p.ID).MinWidth(0).Padding(24).Gap(16).Background(c.Theme().Surface).Border(1, c.Theme().Border).Radius(12).Children(func() {
+		ui.Text(c, p.Label()).FontSize(18).FontWeight(600).SingleLine().Tooltip(p.Label())
 		meta := p.String("host")
 		if meta != "" {
 			if port := p.String("port"); port != "" {
