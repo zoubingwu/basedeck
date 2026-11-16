@@ -20,7 +20,7 @@ import (
 	"github.com/zoubingwu/basedeck/internal/model"
 )
 
-type fixtureTransport struct{ oversized bool }
+type fixtureTransport struct{ oversized, nested bool }
 
 func (f fixtureTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	path := r.URL.Path
@@ -64,6 +64,10 @@ func (f fixtureTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	case path == "/bigquery/v2/projects/project/datasets/dataset/tables":
 		out = `{"tables":[{"tableReference":{"tableId":"inventory"},"type":"TABLE"},{"tableReference":{"tableId":"inventory_view"},"type":"VIEW"}]}`
 	case strings.HasSuffix(path, "/data"):
+		if f.nested {
+			out = `{"rows":` + nestedRows + `}`
+			break
+		}
 		if f.oversized {
 			offset, _ := strconv.Atoi(r.URL.Query().Get("startIndex"))
 			out = oversizedBigQuery(offset)
@@ -71,8 +75,16 @@ func (f fixtureTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 		}
 		out = `{"rows":[{"f":[{"v":"9007199254740993"},{"v":"中文"}]},{"f":[{"v":"2"},{"v":null}]},{"f":[{"v":"3"},{"v":"third"}]}]}`
 	case strings.HasSuffix(path, "/tables/inventory"):
+		if f.nested {
+			out = `{"type":"TABLE","schema":` + nestedSchema + `}`
+			break
+		}
 		out = `{"type":"TABLE","schema":{"fields":[{"name":"id","type":"INTEGER","mode":"REQUIRED"},{"name":"title","type":"STRING","mode":"NULLABLE"}]}}`
 	case strings.HasSuffix(path, "/tables/inventory_view"):
+		if f.nested {
+			out = `{"type":"VIEW","schema":` + nestedSchema + `}`
+			break
+		}
 		out = `{"type":"VIEW","schema":{"fields":[{"name":"id","type":"INTEGER"},{"name":"title","type":"STRING"}]}}`
 	case strings.HasSuffix(path, "/queries"):
 		var body map[string]any
@@ -85,6 +97,10 @@ func (f fixtureTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 		}
 		if body["query"] != "SELECT * FROM `project.dataset.inventory_view` LIMIT 3 OFFSET 0" {
 			return nil, fmt.Errorf("unexpected generated BigQuery query")
+		}
+		if f.nested {
+			out = `{"jobComplete":true,"schema":` + nestedSchema + `,"rows":` + nestedRows + `}`
+			break
 		}
 		out = `{"jobComplete":true,"schema":{"fields":[{"name":"id","type":"INTEGER"},{"name":"title","type":"STRING"}]},"rows":[{"f":[{"v":"1"},{"v":"first"}]},{"f":[{"v":"2"},{"v":"second"}]},{"f":[{"v":"3"},{"v":"third"}]}]}`
 	default:
@@ -175,6 +191,9 @@ func main() {
 			}
 		}
 		oversized.Close()
+		if p.Kind == "bigquery" {
+			checkNestedBigQuery(ctx, p)
+		}
 		fmt.Println("PASS:", p.Kind, "API contract: catalog, schema, preview, pagination, null/text values")
 	}
 }
