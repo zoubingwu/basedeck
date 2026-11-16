@@ -30,8 +30,8 @@ const MaxRows = 500
 const MaxBytes = 2 << 20
 
 type handle struct {
-	db          *sql.DB
-	closeTunnel func()
+	db     *sql.DB
+	tunnel *sshTunnel
 }
 type Service struct {
 	mu     sync.Mutex
@@ -51,8 +51,8 @@ func (s *Service) Close() {
 	defer s.mu.Unlock()
 	for key, h := range s.pools {
 		h.db.Close()
-		if h.closeTunnel != nil {
-			h.closeTunnel()
+		if h.tunnel != nil {
+			h.tunnel.close()
 		}
 		delete(s.pools, key)
 	}
@@ -67,21 +67,28 @@ func (s *Service) database(ctx context.Context, p model.Connection) (*sql.DB, er
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if h := s.pools[key]; h != nil {
-		return h.db, nil
+		if h.tunnel == nil {
+			return h.db, nil
+		}
+		select {
+		case <-h.tunnel.done:
+			delete(s.pools, key)
+		default:
+			return h.db, nil
+		}
 	}
 	var db *sql.DB
 	var err error
-	var closeTunnel func()
+	var forwarding *sshTunnel
 	originalHost := p.String("host")
 	if p.Bool("sshEnabled") {
-		host, port, closeFn, tunnelErr := tunnel(ctx, p)
-		if tunnelErr != nil {
-			return nil, tunnelErr
+		forwarding, err = tunnel(ctx, p)
+		if err != nil {
+			return nil, err
 		}
-		closeTunnel = closeFn
 		p.Options = cloneOptions(p.Options)
-		p.Options["host"] = host
-		p.Options["port"] = port
+		p.Options["host"] = "127.0.0.1"
+		p.Options["port"] = forwarding.port
 	}
 	switch p.Kind {
 	case "mysql", "tidb":
@@ -130,7 +137,8 @@ func (s *Service) database(ctx context.Context, p model.Connection) (*sql.DB, er
 	case "sqlite":
 		path := p.String("filePath")
 		if path == "" {
-			return nil, errors.New("SQLite file path is required")
+			err = errors.New("SQLite file path is required")
+			break
 		}
 		path = expandHome(path)
 		path, err = filepath.Abs(path)
@@ -151,8 +159,8 @@ func (s *Service) database(ctx context.Context, p model.Connection) (*sql.DB, er
 		err = errors.New("not a SQL connection")
 	}
 	if err != nil {
-		if closeTunnel != nil {
-			closeTunnel()
+		if forwarding != nil {
+			forwarding.close()
 		}
 		return nil, err
 	}
@@ -162,14 +170,29 @@ func (s *Service) database(ctx context.Context, p model.Connection) (*sql.DB, er
 	db.SetConnMaxLifetime(10 * time.Minute)
 	if err = db.PingContext(ctx); err != nil {
 		db.Close()
-		if closeTunnel != nil {
-			closeTunnel()
+		if forwarding != nil {
+			forwarding.close()
 		}
 		return nil, err
 	}
-	s.pools[key] = &handle{db: db, closeTunnel: closeTunnel}
+	h := &handle{db: db, tunnel: forwarding}
+	s.pools[key] = h
+	if forwarding != nil {
+		go s.watchTunnel(key, h)
+	}
 	return db, nil
 }
+func (s *Service) watchTunnel(key [32]byte, h *handle) {
+	<-h.tunnel.done
+	s.mu.Lock()
+	// A retry may have already cached a replacement for this profile.
+	if s.pools[key] == h {
+		delete(s.pools, key)
+	}
+	s.mu.Unlock()
+	h.db.Close()
+}
+
 func cloneOptions(src map[string]any) map[string]any {
 	dst := map[string]any{}
 	for k, v := range src {

@@ -24,7 +24,7 @@ import (
 )
 
 func main() {
-	file := flag.String("connection", "", "Disposable MySQL/PostgreSQL/TiDB connection JSON")
+	file := flag.String("connection", "", "Disposable MySQL/PostgreSQL/TiDB connection JSON with the SSH widgets fixture")
 	flag.Parse()
 	if err := run(*file); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -107,13 +107,14 @@ func run(file string) error {
 	if err := os.WriteFile(filepath.Join(sshDir, "config"), []byte(config), 0600); err != nil {
 		return err
 	}
+	fixture := &sshFixture{connections: map[net.Conn]struct{}{}}
 	go func() {
 		for {
 			raw, err := listener.Accept()
 			if err != nil {
 				return
 			}
-			go serve(raw, cfg)
+			go fixture.serve(raw, cfg)
 		}
 	}()
 	p.Options["sshEnabled"] = true
@@ -131,11 +132,14 @@ func run(file string) error {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		err := data.Test(ctx, p)
 		cancel()
+		if err == nil {
+			err = checkReconnect(data, p, fixture)
+		}
 		data.Close()
 		if err != nil {
 			return err
 		}
-		fmt.Println("PASS: SSH config alias, known host, " + method + " and real SQL forwarding")
+		fmt.Println("PASS: SSH config alias, known host, " + method + " and real SQL forwarding after three drops with eight concurrent reconnects each")
 	}
 	_, other, _ := ed25519.GenerateKey(rand.Reader)
 	otherSigner, _ := ssh.NewSignerFromKey(other)

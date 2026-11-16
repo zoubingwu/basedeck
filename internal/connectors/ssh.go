@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/kevinburke/ssh_config"
@@ -26,22 +27,27 @@ func expandHome(path string) string {
 	return path
 }
 
-func tunnel(ctx context.Context, p model.Connection) (string, int, func(), error) {
-	fail := func(err error) (string, int, func(), error) { return "", 0, nil, err }
+type sshTunnel struct {
+	port  int
+	done  <-chan struct{}
+	close func()
+}
+
+func tunnel(ctx context.Context, p model.Connection) (*sshTunnel, error) {
 	alias := p.String("sshHost")
 	host := alias
 	user := p.String("sshUser")
 	port := p.Int("sshPort", 0)
 	identity := p.String("sshPrivateKeyPath")
 	if alias == "" {
-		return fail(errors.New("SSH host is required"))
+		return nil, errors.New("SSH host is required")
 	}
 	home, _ := os.UserHomeDir()
 	if f, err := os.Open(filepath.Join(home, ".ssh", "config")); err == nil {
 		cfg, err := ssh_config.Decode(f)
 		f.Close()
 		if err != nil {
-			return fail(err)
+			return nil, err
 		}
 		get := func(key string) string { v, _ := cfg.Get(alias, key); return v }
 		if h := get("HostName"); h != "" {
@@ -57,10 +63,10 @@ func tunnel(ctx context.Context, p model.Connection) (string, int, func(), error
 			identity = get("IdentityFile")
 		}
 		if proxy := get("ProxyCommand"); proxy != "" && proxy != "none" {
-			return fail(errors.New("SSH ProxyCommand is not supported; configure a directly reachable SSH host"))
+			return nil, errors.New("SSH ProxyCommand is not supported; configure a directly reachable SSH host")
 		}
 		if proxy := get("ProxyJump"); proxy != "" && proxy != "none" {
-			return fail(errors.New("SSH ProxyJump is not supported; configure a directly reachable SSH host"))
+			return nil, errors.New("SSH ProxyJump is not supported; configure a directly reachable SSH host")
 		}
 	}
 	if user == "" {
@@ -81,7 +87,7 @@ func tunnel(ctx context.Context, p model.Connection) (string, int, func(), error
 		identity = strings.ReplaceAll(identity, "%d", home)
 		b, err := os.ReadFile(expandHome(identity))
 		if err != nil {
-			return fail(err)
+			return nil, err
 		}
 		var signer ssh.Signer
 		if pass := p.String("sshPassphrase"); pass != "" {
@@ -90,7 +96,7 @@ func tunnel(ctx context.Context, p model.Connection) (string, int, func(), error
 			signer, err = ssh.ParsePrivateKey(b)
 		}
 		if err != nil {
-			return fail(err)
+			return nil, err
 		}
 		auth = append(auth, ssh.PublicKeys(signer))
 	}
@@ -108,20 +114,20 @@ func tunnel(ctx context.Context, p model.Connection) (string, int, func(), error
 	known, err := knownhosts.New(filepath.Join(home, ".ssh", "known_hosts"))
 	if err != nil {
 		cleanupAgent()
-		return fail(fmt.Errorf("SSH needs ~/.ssh/known_hosts: connect once with ssh to trust this host: %w", err))
+		return nil, fmt.Errorf("SSH needs ~/.ssh/known_hosts: connect once with ssh to trust this host: %w", err)
 	}
 	address := net.JoinHostPort(host, fmt.Sprint(port))
 	raw, err := (&net.Dialer{Timeout: 15 * time.Second}).DialContext(ctx, "tcp", address)
 	if err != nil {
 		cleanupAgent()
-		return fail(err)
+		return nil, err
 	}
 	raw.SetDeadline(time.Now().Add(15 * time.Second))
 	conn, chans, reqs, err := ssh.NewClientConn(raw, address, &ssh.ClientConfig{User: user, Auth: auth, HostKeyCallback: known, Timeout: 15 * time.Second})
 	if err != nil {
 		raw.Close()
 		cleanupAgent()
-		return fail(err)
+		return nil, err
 	}
 	raw.SetDeadline(time.Time{})
 	client := ssh.NewClient(conn, chans, reqs)
@@ -129,8 +135,19 @@ func tunnel(ctx context.Context, p model.Connection) (string, int, func(), error
 	if err != nil {
 		client.Close()
 		cleanupAgent()
-		return fail(err)
+		return nil, err
 	}
+	done := make(chan struct{})
+	closeTunnel := sync.OnceFunc(func() {
+		listener.Close()
+		client.Close()
+		cleanupAgent()
+		close(done)
+	})
+	go func() {
+		client.Wait()
+		closeTunnel()
+	}()
 	target := net.JoinHostPort(p.String("host"), fmt.Sprint(databasePort(p)))
 	go func() {
 		for {
@@ -151,5 +168,5 @@ func tunnel(ctx context.Context, p model.Connection) (string, int, func(), error
 			}()
 		}
 	}()
-	return "127.0.0.1", listener.Addr().(*net.TCPAddr).Port, func() { listener.Close(); client.Close(); cleanupAgent() }, nil
+	return &sshTunnel{port: listener.Addr().(*net.TCPAddr).Port, done: done, close: closeTunnel}, nil
 }
