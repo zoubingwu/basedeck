@@ -328,12 +328,8 @@ func (s *Service) bigQueryRead(ctx context.Context, p model.Connection, e model.
 		return s.bigQueryView(ctx, p, e, limit, offset)
 	}
 	var response struct {
-		Rows []struct {
-			F []struct {
-				V any `json:"v"`
-			} `json:"f"`
-		} `json:"rows"`
-		Token string `json:"pageToken"`
+		Rows  []bqRow `json:"rows"`
+		Token string  `json:"pageToken"`
 	}
 	q := url.Values{"maxResults": {fmt.Sprint(limit + 1)}, "startIndex": {fmt.Sprint(offset)}}
 	if err := s.request(ctx, p, "GET", bqBase(p)+"/datasets/"+esc(e.Namespace)+"/tables/"+esc(e.Name)+"/data?"+q.Encode(), nil, &response); err != nil {
@@ -344,9 +340,9 @@ func (s *Service) bigQueryRead(ctx context.Context, p model.Connection, e model.
 		page.Columns = append(page.Columns, f.Name)
 	}
 	for _, row := range response.Rows {
-		values := []any{}
-		for _, cell := range row.F {
-			values = append(values, cell.V)
+		values, err := decodeBQRow(row, t.Schema.Fields)
+		if err != nil {
+			return model.Page{}, err
 		}
 		page.Rows = append(page.Rows, values)
 	}
@@ -368,12 +364,8 @@ func (s *Service) bigQueryView(ctx context.Context, p model.Connection, e model.
 		Schema   struct {
 			Fields []bqField `json:"fields"`
 		} `json:"schema"`
-		Rows []struct {
-			F []struct {
-				V any `json:"v"`
-			} `json:"f"`
-		} `json:"rows"`
-		Job struct {
+		Rows []bqRow `json:"rows"`
+		Job  struct {
 			ID       string `json:"jobId"`
 			Location string `json:"location"`
 		} `json:"jobReference"`
@@ -408,9 +400,9 @@ func (s *Service) bigQueryView(ctx context.Context, p model.Connection, e model.
 		page.Columns = append(page.Columns, f.Name)
 	}
 	for _, row := range result.Rows {
-		values := []any{}
-		for _, v := range row.F {
-			values = append(values, v.V)
+		values, err := decodeBQRow(row, result.Schema.Fields)
+		if err != nil {
+			return model.Page{}, err
 		}
 		page.Rows = append(page.Rows, values)
 	}
