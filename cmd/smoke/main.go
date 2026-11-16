@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/csv"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -109,6 +110,7 @@ func main() {
 	must(err)
 	check(len(after.Fields) == 4, "identifier changed the database")
 	checkOversizedPreview(ctx, dbPath, data, p)
+	checkCSVExport(ctx, dbPath, data, p)
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	must(err)
 	port := listener.Addr().(*net.TCPAddr).Port
@@ -189,7 +191,32 @@ func main() {
 	must(err)
 	_, err = missing.Connection("old-id")
 	check(err != nil && !errors.Is(err, mygo.ErrSecretNotFound), "missing legacy key replaced")
-	fmt.Println("PASS: Bun credential migration, original config backup, device/license preservation, SQLite catalog/schema/preview, pagination, Unicode/NULL, identifier quoting, MCP handshake/read/auth/Origin/revocation")
+	fmt.Println("PASS: Bun credential migration, original config backup, device/license preservation, SQLite catalog/schema/preview, pagination, Unicode/NULL, CSV text round-trip, identifier quoting, MCP handshake/read/auth/Origin/revocation")
+}
+
+func checkCSVExport(ctx context.Context, path string, data *connectors.Service, p model.Connection) {
+	db, err := sql.Open("sqlite", path)
+	must(err)
+	defer db.Close()
+	_, err = db.Exec(`CREATE TABLE csv_values(id INTEGER PRIMARY KEY, value TEXT, optional TEXT)`)
+	must(err)
+	values := []string{"", `""`, "NULL", "comma,\"quote\"\n中文"}
+	for i, value := range values {
+		_, err = db.Exec("INSERT INTO csv_values VALUES(?,?,NULL)", i+1, value)
+		must(err)
+	}
+	page, err := data.Read(ctx, p, model.Entity{Namespace: "main", Name: "csv_values"}, 10, 0)
+	must(err)
+	var out strings.Builder
+	must(page.WriteCSV(&out))
+	records, err := csv.NewReader(strings.NewReader(out.String())).ReadAll()
+	must(err)
+	check(len(records) == len(values)+1 && strings.Join(records[0], ",") == "id,value,optional", "CSV header or row count changed")
+	for i, value := range values {
+		check(records[i+1][0] == fmt.Sprint(i+1), "CSV row identity changed")
+		check(records[i+1][1] == value, fmt.Sprintf("CSV changed SQLite text at row %d: got %q, want %q", i+1, records[i+1][1], value))
+		check(records[i+1][2] == "NULL", "CSV NULL marker changed")
+	}
 }
 
 func checkOversizedPreview(ctx context.Context, path string, data *connectors.Service, p model.Connection) {
