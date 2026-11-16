@@ -95,11 +95,11 @@ func main() {
 	check(len(schema.Fields) == 4 && schema.Fields[0].PrimaryKey, "schema fields/primary key missing")
 	page, err := data.Read(ctx, p, entity, 2, 0)
 	must(err)
-	check(len(page.Rows) == 2 && page.HasMore, "preview pagination failed")
+	check(len(page.Rows) == 2 && page.HasMore && page.NextOffset == 2, "preview pagination failed")
 	check(page.Rows[0][1] == "中文船舶" && page.Rows[0][3] == nil, "Unicode/NULL changed")
 	page, err = data.Read(ctx, p, entity, 2, 2)
 	must(err)
-	check(len(page.Rows) == 1 && !page.HasMore, "last-page pagination failed")
+	check(len(page.Rows) == 1 && !page.HasMore && page.NextOffset == 3, "last-page pagination failed")
 	_, err = data.Read(ctx, p, entity, 501, 0)
 	check(err != nil, "row limit not enforced")
 	escaped, err := data.Schema(ctx, p, model.Entity{Namespace: "main", Name: `inventory"; DROP TABLE inventory; --`})
@@ -108,6 +108,7 @@ func main() {
 	after, err := data.Schema(ctx, p, entity)
 	must(err)
 	check(len(after.Fields) == 4, "identifier changed the database")
+	checkOversizedPreview(ctx, dbPath, data, p)
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	must(err)
 	port := listener.Addr().(*net.TCPAddr).Port
@@ -148,6 +149,24 @@ func main() {
 	result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "read_entity", Arguments: map[string]any{"connectionId": "old-id", "entity": entity, "limit": 2}})
 	must(err)
 	check(!result.IsError, "MCP read failed")
+	for offset := 1; offset < 4; {
+		result, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "read_entity", Arguments: map[string]any{
+			"connectionId": "old-id", "entity": model.Entity{Namespace: "main", Name: "oversized"}, "limit": 2, "offset": offset,
+		}})
+		must(err)
+		check(!result.IsError, "MCP oversized preview failed")
+		encoded, err := json.Marshal(result.StructuredContent)
+		must(err)
+		var next model.Page
+		must(json.Unmarshal(encoded, &next))
+		check(next.NextOffset > offset, "MCP continuation did not advance")
+		if offset < 3 {
+			check(len(next.Rows) == 0 && next.Truncated && next.HasMore, "MCP oversized row was not explicitly skipped")
+		} else {
+			check(len(next.Rows) == 1 && next.Rows[0][0] == "4" && !next.HasMore, "MCP lost the row after oversized values")
+		}
+		offset = next.NextOffset
+	}
 	settings.MCPConnections = nil
 	must(store.SaveSettings(settings))
 	result, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "get_entity_schema", Arguments: map[string]any{"connectionId": "old-id", "entity": entity}})
@@ -171,4 +190,33 @@ func main() {
 	_, err = missing.Connection("old-id")
 	check(err != nil && !errors.Is(err, mygo.ErrSecretNotFound), "missing legacy key replaced")
 	fmt.Println("PASS: Bun credential migration, original config backup, device/license preservation, SQLite catalog/schema/preview, pagination, Unicode/NULL, identifier quoting, MCP handshake/read/auth/Origin/revocation")
+}
+
+func checkOversizedPreview(ctx context.Context, path string, data *connectors.Service, p model.Connection) {
+	db, err := sql.Open("sqlite", path)
+	must(err)
+	defer db.Close()
+	_, err = db.Exec(`CREATE TABLE oversized(id INTEGER PRIMARY KEY, payload BLOB);
+		INSERT INTO oversized VALUES(1,'before'),(2,zeroblob(2097152)),(4,'after')`)
+	must(err)
+	_, err = db.Exec("INSERT INTO oversized VALUES(3,?)", strings.Repeat("界\"\\\n", connectors.MaxBytes/6))
+	must(err)
+	entity := model.Entity{Namespace: "main", Name: "oversized", Kind: "table"}
+	page, err := data.Read(ctx, p, entity, 2, 0)
+	must(err)
+	check(len(page.Rows) == 1 && page.HasMore && page.Truncated && page.NextOffset == 1, "byte-limited page lost its first row")
+	for offset := page.NextOffset; offset < 4; {
+		page, err = data.Read(ctx, p, entity, 2, offset)
+		must(err)
+		check(page.NextOffset > offset, "oversized row traps pagination on an empty page")
+		encoded, err := json.Marshal(page.Rows)
+		must(err)
+		check(len(encoded) <= connectors.MaxBytes, "preview exceeded the byte limit")
+		if offset < 3 {
+			check(page.Truncated && page.HasMore && len(page.Rows) == 0, "oversized row not reported as skipped")
+		} else {
+			check(len(page.Rows) == 1 && page.Rows[0][0] == "4" && !page.HasMore, "row after oversized BLOB/text is inaccessible")
+		}
+		offset = page.NextOffset
+	}
 }

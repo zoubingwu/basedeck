@@ -317,12 +317,22 @@ func (a *App) loadEntity(e model.Entity, offset int) {
 				a.status = err.Error()
 			} else {
 				a.page = page
-				a.status = ""
+				a.status = previewStatus(page)
 			}
 			a.rowState.ScrollTo(0, ui.Start)
 			a.rememberTab()
 		})
 	}()
+}
+
+func previewStatus(page model.Page) string {
+	if page.NextOffset > page.Offset+len(page.Rows) {
+		return "Row exceeds 2 MiB preview limit; skipped. Use Next to continue."
+	}
+	if page.Truncated {
+		return "Preview limited to 2 MiB. Use Next to continue."
+	}
+	return ""
 }
 func (a *App) dataView(c *ui.Context) {
 	cols := make([]ui.TableColumn, len(a.page.Columns))
