@@ -1,4 +1,9 @@
+import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
 import { resolve } from "node:path";
+
+const require = createRequire(import.meta.url);
+const WRANGLER_PATH = require.resolve("wrangler/bin/wrangler.js");
 
 const WEBSITE_CONFIG_PATH = resolve("website", "wrangler.jsonc");
 const DATABASE_BINDING = "BASEDECK_DB";
@@ -7,11 +12,11 @@ function printUsage(): void {
   console.log(
     `
 Usage:
-  bun website/scripts/telemetry-report.ts [--remote] [--days <1-365>]
+  node website/scripts/telemetry-report.ts [--remote] [--days <1-365>]
 
 Examples:
-  bun website/scripts/telemetry-report.ts
-  bun website/scripts/telemetry-report.ts --remote --days 30
+  node website/scripts/telemetry-report.ts
+  node website/scripts/telemetry-report.ts --remote --days 30
 
 Options:
   --remote       Read from the production Cloudflare D1 database.
@@ -39,7 +44,7 @@ function readDays(args: string[]): number {
   return days;
 }
 
-const args = Bun.argv.slice(2);
+const args = process.argv.slice(2);
 if (args.includes("--help")) {
   printUsage();
   process.exit(0);
@@ -131,11 +136,10 @@ const reports = [
 
 for (const report of reports) {
   console.log(`\n${report.title}`);
-  const result = Bun.spawnSync(
+  const result = spawnSync(
+    process.execPath,
     [
-      process.execPath,
-      "x",
-      "wrangler",
+      WRANGLER_PATH,
       "d1",
       "execute",
       DATABASE_BINDING,
@@ -146,12 +150,12 @@ for (const report of reports) {
       report.sql,
     ],
     {
-      stdout: "inherit",
-      stderr: "inherit",
+      stdio: "inherit",
     },
   );
 
-  if (result.exitCode !== 0) {
-    process.exit(result.exitCode ?? 1);
+  if (result.error) throw result.error;
+  if (result.status !== 0) {
+    process.exit(result.status ?? 1);
   }
 }

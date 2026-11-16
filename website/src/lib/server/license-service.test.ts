@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 type MockLicenseRecord = {
   lemon_license_id: number;
@@ -102,7 +102,7 @@ class MockHttpError extends Error {
   }
 }
 
-mock.module("./billing-db", () => ({
+vi.doMock("./billing-db", () => ({
   countActiveFounderKeyActivations: async () =>
     founderActivations.filter((item) => item.deactivated_at === null).length,
   findLatestActiveFounderKeyActivationByFingerprint: async () =>
@@ -204,7 +204,7 @@ mock.module("./billing-db", () => ({
   upsertLicenseRecord: async () => {},
 }));
 
-mock.module("./lemonsqueezy", () => ({
+vi.doMock("./lemonsqueezy", () => ({
   activateRemoteLicense: async (config: unknown, input: { licenseKey: string; instanceName: string }) => {
     void config;
     activateCalls.push(input);
@@ -245,7 +245,7 @@ mock.module("./lemonsqueezy", () => ({
   verifyWebhookSignature: async () => true,
 }));
 
-mock.module("./releases", () => ({
+vi.doMock("./releases", () => ({
   findReleaseByVersion: async () => null,
   getReleaseSnapshot: async () => ({
     latestAllowed: null,
@@ -255,7 +255,7 @@ mock.module("./releases", () => ({
   resolveUpdateManifestAsset: () => null,
 }));
 
-mock.module("./runtime", () => ({
+vi.doMock("./runtime", () => ({
   HttpError: MockHttpError,
   getBillingConfig: () => ({
     apiKey: "test-key",

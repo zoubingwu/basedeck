@@ -1,3 +1,5 @@
+import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
 /* =========================
@@ -7,9 +9,9 @@ import { resolve } from "node:path";
  * Creates one founder key and inserts it into Cloudflare D1.
  *
  * Examples:
- *   bun website/scripts/create-founder-key.ts
- *   bun website/scripts/create-founder-key.ts --granted-to "Alice"
- *   bun website/scripts/create-founder-key.ts --remote --granted-to "Alice" --notes "gift"
+ *   node website/scripts/create-founder-key.ts
+ *   node website/scripts/create-founder-key.ts --granted-to "Alice"
+ *   node website/scripts/create-founder-key.ts --remote --granted-to "Alice" --notes "gift"
  *
  * Notes:
  * - Default target is local D1 (`--local` behavior).
@@ -20,12 +22,12 @@ import { resolve } from "node:path";
 function printUsage(): void {
   console.log(`
 Usage:
-  bun website/scripts/create-founder-key.ts [--remote] [--granted-to "<name>"] [--notes "<text>"]
+  node website/scripts/create-founder-key.ts [--remote] [--granted-to "<name>"] [--notes "<text>"]
 
 Examples:
-  bun website/scripts/create-founder-key.ts
-  bun website/scripts/create-founder-key.ts --granted-to "Alice"
-  bun website/scripts/create-founder-key.ts --remote --granted-to "Alice" --notes "gift"
+  node website/scripts/create-founder-key.ts
+  node website/scripts/create-founder-key.ts --granted-to "Alice"
+  node website/scripts/create-founder-key.ts --remote --granted-to "Alice" --notes "gift"
 
 Options:
   --remote              Write to the remote Cloudflare D1 database.
@@ -52,10 +54,13 @@ function toSqlString(value: string | null): string {
   return value ? `'${escapeSql(value)}'` : "NULL";
 }
 
+const require = createRequire(import.meta.url);
+const WRANGLER_PATH = require.resolve("wrangler/bin/wrangler.js");
+
 const WEBSITE_CONFIG_PATH = resolve("website", "wrangler.jsonc");
 const DATABASE_BINDING = "BASEDECK_DB";
 
-const args = Bun.argv.slice(2);
+const args = process.argv.slice(2);
 if (args.includes("--help")) {
   printUsage();
   process.exit(0);
@@ -102,11 +107,10 @@ INSERT INTO founder_keys (
  * Delegate the actual write to Wrangler so the script can target
  * either local or remote D1 with the same code path.
  * ========================= */
-const result = Bun.spawnSync(
+const result = spawnSync(
+  process.execPath,
   [
-    process.execPath,
-    "x",
-    "wrangler",
+    WRANGLER_PATH,
     "d1",
     "execute",
     DATABASE_BINDING,
@@ -117,13 +121,13 @@ const result = Bun.spawnSync(
     sql,
   ],
   {
-    stdout: "inherit",
-    stderr: "inherit",
+    stdio: "inherit",
   },
 );
 
-if (result.exitCode !== 0) {
-  process.exit(result.exitCode ?? 1);
+if (result.error) throw result.error;
+if (result.status !== 0) {
+  process.exit(result.status ?? 1);
 }
 
 console.log(
