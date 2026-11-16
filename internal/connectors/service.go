@@ -59,7 +59,10 @@ func (s *Service) Close() {
 }
 
 func (s *Service) database(ctx context.Context, p model.Connection) (*sql.DB, error) {
-	encoded, _ := json.Marshal(p)
+	encoded, _ := json.Marshal(struct {
+		Kind    string
+		Options map[string]any
+	}{Kind: p.Kind, Options: p.Options})
 	key := sha256.Sum256(encoded)
 	s.mu.Lock()
 	defer s.mu.Unlock()
