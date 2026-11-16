@@ -7,7 +7,9 @@ import (
 	"io"
 	"net"
 	"os"
+	osuser "os/user"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -70,7 +72,18 @@ func tunnel(ctx context.Context, p model.Connection) (*sshTunnel, error) {
 		}
 	}
 	if user == "" {
-		user = os.Getenv("USER")
+		current, err := osuser.Current()
+		if err != nil {
+			return nil, fmt.Errorf("resolve SSH username: set an SSH user explicitly: %w", err)
+		}
+		user = current.Username
+		if runtime.GOOS == "windows" {
+			// Match the legacy default: account name without the Windows domain.
+			user = user[strings.LastIndex(user, `\`)+1:]
+		}
+		if user == "" {
+			return nil, errors.New("SSH username is unavailable; set an SSH user explicitly")
+		}
 	}
 	if port == 0 {
 		port = 22

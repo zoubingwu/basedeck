@@ -64,6 +64,7 @@ func main() {
 	_, err = db.Exec(`CREATE TABLE inventory(id INTEGER PRIMARY KEY, title TEXT NOT NULL, details TEXT, optional TEXT); INSERT INTO inventory VALUES(1,'中文船舶','{"price":"123.45"}',NULL),(2,'second','',NULL),(3,'third','plain',NULL); CREATE VIEW inventory_view AS SELECT * FROM inventory`)
 	must(err)
 	must(db.Close())
+	must(checkSSHUsers(dbPath))
 	// Ciphertext below was generated with the old Bun/node:crypto implementation.
 	legacy := map[string]any{"connections": map[string]any{"old-id": map[string]any{"name": "Migration fixture", "kind": "sqlite", "options": map[string]any{"filePath": dbPath}, "encryptedOptions": map[string]any{"password": model.Envelope{Version: 1, IV: "AwMDAwMDAwMDAwMD", Tag: "/e3334eOUsviMZz045NK3g==", Ciphertext: "SJfEcTtcNy0UbSwyhy7Sf4hfkorA"}}}}, "license": map[string]any{"licenseKey": "fixture-license", "instanceId": "existing-device", "status": "active", "updatesUntil": "2030-01-01"}, "customUnknown": map[string]any{"keep": true}}
 	legacy["appearance"] = map[string]any{"mode": "dark", "baseTheme": "elegant-luxury"}
