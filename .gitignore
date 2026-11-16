@@ -17,6 +17,7 @@ native/keychain-macos/build/
 native/auth-prompt-macos/build/
 
 .astro/
+.mygo/
 .tmp/
 .alma-snapshots/
 .wrangler/
