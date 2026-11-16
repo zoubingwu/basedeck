@@ -26,7 +26,6 @@ type Settings struct {
 	MCPConnections []string        `json:"mcpConnections"`
 	MCPToken       *model.Envelope `json:"mcpToken,omitempty"`
 	Appearance     string          `json:"appearance,omitempty"`
-	BaseTheme      string          `json:"baseTheme,omitempty"`
 }
 
 type Store struct {
@@ -258,15 +257,8 @@ func (s *Store) Settings() Settings {
 			result.Appearance = "Light"
 		}
 	}
-	if result.BaseTheme == "" {
-		var old struct {
-			BaseTheme string `json:"baseTheme"`
-		}
-		_ = s.read("appearance", &old)
-		result.BaseTheme = old.BaseTheme
-		if result.BaseTheme == "" {
-			result.BaseTheme = "solar-dusk"
-		}
+	if result.Appearance != "Light" && result.Appearance != "Dark" {
+		result.Appearance = "System"
 	}
 	return result
 }

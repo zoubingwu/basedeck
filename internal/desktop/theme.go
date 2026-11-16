@@ -1,38 +1,37 @@
 package desktop
 
-import (
-	_ "embed"
-	"encoding/json"
-	"github.com/egoist/mygo/ui"
-)
+import "github.com/egoist/mygo/ui"
 
-//go:embed legacy-themes.json
-var legacyThemeJSON []byte
+var lightPalette = map[string]string{
+	"background": "#FFFFFF", "card": "#FFFFFF", "sidebar": "#F7F8FA",
+	"foreground": "#24262D", "muted-foreground": "#696D78", "border": "#E5E7EB",
+	"muted": "#F0F1F4", "accent": "#E6E8ED", "selection": "#E9ECF3",
+	"primary": "#2E3038", "primary-foreground": "#FFFFFF", "focus": "#6B72CF",
+}
 
-var themeNames = []string{"solar-dusk", "claude", "nature", "elegant-luxury", "neo-brutalism", "quantum-rose", "sunset-horizon", "twitter", "bubblegum", "retro-arcade"}
-var legacyThemes = func() map[string]map[string]map[string]string {
-	var result map[string]map[string]map[string]string
-	if err := json.Unmarshal(legacyThemeJSON, &result); err != nil {
-		panic(err)
-	}
-	return result
-}()
+var darkPalette = map[string]string{
+	"background": "#141518", "card": "#1B1C20", "sidebar": "#101113",
+	"foreground": "#E8E9ED", "muted-foreground": "#9699A4", "border": "#2A2C32",
+	"muted": "#24262C", "accent": "#30323A", "selection": "#2B2F3B",
+	"primary": "#DADCE3", "primary-foreground": "#17181C", "focus": "#9298F0",
+}
+
+func (a *App) darkMode(c *ui.Context) bool {
+	return a.settings.Appearance == "Dark" || a.settings.Appearance != "Light" && c.Theme().Dark
+}
 
 func (a *App) palette(c *ui.Context) map[string]string {
-	mode := "light"
-	if a.settings.Appearance == "Dark" || a.settings.Appearance != "Light" && c.Theme().Dark {
-		mode = "dark"
+	if a.darkMode(c) {
+		return darkPalette
 	}
-	name := a.settings.BaseTheme
-	if legacyThemes[name] == nil {
-		name = "solar-dusk"
-	}
-	return legacyThemes[name][mode]
+	return lightPalette
 }
 func (a *App) applyTheme(c *ui.Context) {
 	colors := a.palette(c)
 	t := *ui.LightTheme()
-	t.Dark = a.settings.Appearance == "Dark" || a.settings.Appearance != "Light" && c.Theme().Dark
+	if a.darkMode(c) {
+		t = *ui.DarkTheme()
+	}
 	t.Background = ui.Hex(colors["background"])
 	t.Surface = ui.Hex(colors["card"])
 	t.SurfaceHover = ui.Hex(colors["muted"])
@@ -41,10 +40,13 @@ func (a *App) applyTheme(c *ui.Context) {
 	t.TextMuted = ui.Hex(colors["muted-foreground"])
 	t.Border = ui.Hex(colors["border"])
 	t.Accent = ui.Hex(colors["primary"])
-	t.AccentHover, t.AccentPressed = t.Accent, t.Accent
+	t.AccentHover = mix(t.Accent, t.Background, .12)
+	t.AccentPressed = mix(t.Accent, t.Background, .22)
 	t.AccentText = ui.Hex(colors["primary-foreground"])
-	t.Focus, t.InactiveAccent = t.Accent, t.Accent
-	t.FontSize, t.Spacing, t.Radius = 14, 4, 4
+	t.Focus = ui.Hex(colors["focus"])
+	t.Selection = ui.Hex(colors["selection"])
+	t.InactiveAccent = t.Accent
+	t.FontSize, t.Spacing, t.Radius = 14, 4, 6
 	c.SetTheme(&t)
 }
 func mix(a, b ui.Color, fraction float32) ui.Color {

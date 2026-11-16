@@ -203,7 +203,10 @@ func (a *App) sidebarView(c *ui.Context) {
 		tree := ui.Outline(c, a.outline, a.roots, children, func(id string) {
 			n := a.nodes[id]
 			ui.Row(c).Height(20).Gap(4).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, n.Label).SingleLine()
+				label := ui.Text(c, n.Label).SingleLine().TextColor(c.Theme().TextMuted)
+				if a.treeRow >= 0 && a.treeRow < a.outline.Rows() && a.outline.Item(a.treeRow) == id {
+					label.TextColor(c.Theme().Text)
+				}
 			})
 		}).Grow(1).FillWidth().Gap(4)
 		if tree.Changed() && a.treeRow >= 0 && a.treeRow < a.outline.Rows() {
