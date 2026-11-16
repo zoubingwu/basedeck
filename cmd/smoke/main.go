@@ -65,12 +65,14 @@ func main() {
 	must(db.Close())
 	// Ciphertext below was generated with the old Bun/node:crypto implementation.
 	legacy := map[string]any{"connections": map[string]any{"old-id": map[string]any{"name": "Migration fixture", "kind": "sqlite", "options": map[string]any{"filePath": dbPath}, "encryptedOptions": map[string]any{"password": model.Envelope{Version: 1, IV: "AwMDAwMDAwMDAwMD", Tag: "/e3334eOUsviMZz045NK3g==", Ciphertext: "SJfEcTtcNy0UbSwyhy7Sf4hfkorA"}}}}, "license": map[string]any{"licenseKey": "fixture-license", "instanceId": "existing-device", "status": "active", "updatesUntil": "2030-01-01"}, "customUnknown": map[string]any{"keep": true}}
+	legacy["appearance"] = map[string]any{"mode": "dark", "baseTheme": "elegant-luxury"}
 	b, err := json.MarshalIndent(legacy, "", "  ")
 	must(err)
 	must(os.WriteFile(filepath.Join(dir, "config.json"), b, 0600))
 	keys := memorySecrets{"BaseDeck": []byte("BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc="), "BaseDeck Device ID": []byte("original-device-id")}
 	store, err := storage.OpenWithSecrets(dir, keys)
 	must(err)
+	check(store.Settings().Appearance == "Dark" && store.Settings().BaseTheme == "elegant-luxury", "existing appearance was not preserved")
 	p, err := store.Connection("old-id")
 	must(err)
 	check(p.String("password") == "migration-only-secret", "Bun ciphertext did not decrypt")
