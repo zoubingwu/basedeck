@@ -25,3 +25,42 @@ jobs:
         env:
           BASEDECK_VERIFY_SYSTEM_KEYCHAIN: '1'
       - run: go build ./cmd/basedeck
+
+  ssh-reconnect:
+    name: SSH reconnect
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: basedeck
+          POSTGRES_USER: basedeck
+          POSTGRES_PASSWORD: basedeck
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U basedeck -d basedeck"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Prepare isolated database fixture
+        env:
+          POSTGRES_PORT: ${{ job.services.postgres.ports[5432] }}
+        run: |
+          docker exec -i "${{ job.services.postgres.id }}" psql -U basedeck -d basedeck < fixture/ssh-integration/postgres-init.sql
+          mkdir -p .tmp
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          profile = {"kind": "postgres", "options": {
+              "host": "127.0.0.1", "port": int(os.environ["POSTGRES_PORT"]),
+              "user": "basedeck", "password": "basedeck", "dbName": "basedeck",
+          }}
+          Path(".tmp/ssh-postgres.json").write_text(json.dumps(profile))
+          PY
+      - run: go run -race ./cmd/smoke-ssh -connection .tmp/ssh-postgres.json
