@@ -26,6 +26,7 @@ type Settings struct {
 	MCPConnections []string        `json:"mcpConnections"`
 	MCPToken       *model.Envelope `json:"mcpToken,omitempty"`
 	Appearance     string          `json:"appearance,omitempty"`
+	BaseTheme      string          `json:"baseTheme,omitempty"`
 }
 
 type Store struct {
@@ -256,6 +257,16 @@ func (s *Store) Settings() Settings {
 			result.Appearance = "Light"
 		}
 	}
+	if result.BaseTheme == "" {
+		var old struct {
+			BaseTheme string `json:"baseTheme"`
+		}
+		_ = s.read("appearance", &old)
+		result.BaseTheme = old.BaseTheme
+		if result.BaseTheme == "" {
+			result.BaseTheme = "solar-dusk"
+		}
+	}
 	return result
 }
 func (s *Store) SaveSettings(settings Settings) error {
@@ -273,6 +284,22 @@ func (s *Store) JSON(key string) map[string]any {
 func (s *Store) SaveJSON(key string, value any) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.write(key, value)
+}
+
+func (s *Store) UpdateJSON(key string, update func(map[string]any) bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	value := map[string]any{}
+	if err := s.read(key, &value); err != nil {
+		return err
+	}
+	if value == nil {
+		value = map[string]any{}
+	}
+	if !update(value) {
+		return nil
+	}
 	return s.write(key, value)
 }
 
