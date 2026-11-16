@@ -34,6 +34,7 @@ type Store struct {
 	Dir      string
 	data     map[string]json.RawMessage
 	key      []byte
+	deviceID string
 	backedUp bool
 	secrets  Secrets
 }

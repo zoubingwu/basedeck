@@ -17,10 +17,14 @@ import (
 func (s *Store) DeviceID() (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.deviceID != "" {
+		return s.deviceID, nil
+	}
 	const account = "BaseDeck Device ID"
 	b, err := s.secrets.Get(account)
 	if err == nil && len(b) > 0 {
-		return strings.TrimSpace(string(b)), nil
+		s.deviceID = strings.TrimSpace(string(b))
+		return s.deviceID, nil
 	}
 	if err != nil && !errors.Is(err, mygo.ErrSecretNotFound) {
 		return "", err
@@ -39,5 +43,6 @@ func (s *Store) DeviceID() (string, error) {
 	if err := s.secrets.Set(account, []byte(id)); err != nil {
 		return "", err
 	}
+	s.deviceID = id
 	return id, nil
 }

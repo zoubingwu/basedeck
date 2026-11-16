@@ -6,14 +6,35 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
 )
 
+const nativeKeychainSuffix = ".native"
+
 func platformSecretGet(service, account string) ([]byte, error) {
+	native := mygo.Secrets.Service(service + nativeKeychainSuffix)
+	value, err := native.Get(account)
+	if !errors.Is(err, mygo.ErrSecretNotFound) {
+		return value, err
+	}
+	value, err = legacySecretGet(service, account)
+	if err != nil {
+		return nil, err
+	}
+	// Keep the old item for rollback; the native app owns the new item's access.
+	if err := native.Set(account, value); err != nil {
+		return nil, fmt.Errorf("migrate system credential: %w", err)
+	}
+	return value, nil
+}
+
+func platformSecretSet(service, account string, value []byte) error {
+	return mygo.Secrets.Service(service+nativeKeychainSuffix).Set(account, value)
+}
+
+func legacySecretGet(service, account string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "/usr/bin/security", "find-generic-password", "-s", service, "-a", account, "-w")
@@ -29,29 +50,4 @@ func platformSecretGet(service, account string) ([]byte, error) {
 		return nil, errors.New("system Keychain access was denied or cancelled")
 	}
 	return bytes.TrimSuffix(value, []byte("\n")), nil
-}
-
-func platformSecretSet(service, account string, value []byte) error {
-	for _, v := range []string{service, account, string(value)} {
-		if strings.ContainsAny(v, "\r\n\x00") {
-			return errors.New("invalid system credential value")
-		}
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	// The secret goes through stdin, never through process arguments or logs.
-	input := fmt.Sprintf("add-generic-password -U -s %s -a %s -w %s\n", strconv.Quote(service), strconv.Quote(account), strconv.Quote(string(value)))
-	cmd := exec.CommandContext(ctx, "/usr/bin/security", "-i")
-	cmd.Stdin = strings.NewReader(input)
-	if err := cmd.Run(); err != nil {
-		return errors.New("could not save the system credential")
-	}
-	stored, err := platformSecretGet(service, account)
-	if err != nil {
-		return err
-	}
-	if !bytes.Equal(stored, value) {
-		return errors.New("system credential write could not be verified")
-	}
-	return nil
 }

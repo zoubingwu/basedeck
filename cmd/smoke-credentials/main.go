@@ -2,8 +2,10 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -17,6 +19,13 @@ import (
 )
 
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == "--native-read" {
+		if err := nativeRead(os.Args[2]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if runtime.GOOS == "darwin" && os.Getenv("BASEDECK_VERIFY_SYSTEM_KEYCHAIN") != "1" {
 		fmt.Println("SKIP: macOS Keychain requires an interactive unlocked session; set BASEDECK_VERIFY_SYSTEM_KEYCHAIN=1 to verify")
 		return
@@ -36,7 +45,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, result)
 		os.Exit(1)
 	}
-	fmt.Println("PASS: original OS credential format, native decryption and existing device ID (isolated service)")
+	fmt.Println("PASS: original OS credentials, native decryption, device identity and native access after relaunch (isolated service)")
 }
 func legacy(action, service, account, value string) error {
 	var cmd *exec.Cmd
@@ -57,6 +66,13 @@ func legacy(action, service, account, value string) error {
 }
 func verify() error {
 	service := "com.zoubingwu.basedeck.migration-check." + rand.Text()
+	if runtime.GOOS == "darwin" {
+		defer func() {
+			for _, account := range []string{"BaseDeck", "BaseDeck Device ID", "Native roundtrip"} {
+				_ = mygo.Secrets.Service(service + ".native").Delete(account)
+			}
+		}()
+	}
 	done := make(chan struct{})
 	defer close(done)
 	go func() {
@@ -66,6 +82,11 @@ func verify() error {
 		case <-time.After(25 * time.Second):
 			_ = legacy("delete", service, "BaseDeck", "")
 			_ = legacy("delete", service, "BaseDeck Device ID", "")
+			if runtime.GOOS == "darwin" {
+				for _, account := range []string{"BaseDeck", "BaseDeck Device ID", "Native roundtrip"} {
+					_ = legacy("delete", service+".native", account, "")
+				}
+			}
 			fmt.Fprintln(os.Stderr, "OS credential verification timed out waiting for system authorization")
 			os.Exit(1)
 		}
@@ -92,6 +113,7 @@ func verify() error {
 	if err != nil {
 		return err
 	}
+	fmt.Println("Checking legacy credential read")
 	p, err := store.Connection("legacy")
 	if err != nil {
 		return err
@@ -99,6 +121,7 @@ func verify() error {
 	if p.String("password") != "migration-only-secret" {
 		return fmt.Errorf("decrypted credential mismatch")
 	}
+	fmt.Println("Checking original device identity")
 	device, err := store.DeviceID()
 	if err != nil {
 		return err
@@ -108,21 +131,57 @@ func verify() error {
 	}
 	secrets := storage.SystemSecrets(service)
 	defer func() {
-		if runtime.GOOS == "darwin" {
-			_ = legacy("delete", service, "Native roundtrip", "")
-		} else {
+		if runtime.GOOS == "windows" {
 			_ = mygo.Secrets.Service(service).Delete("Native roundtrip")
 		}
 	}()
+	fmt.Println("Checking native credential write")
 	if err := secrets.Set("Native roundtrip", []byte(key)); err != nil {
 		return err
 	}
+	fmt.Println("Checking native credential read")
 	roundtrip, err := secrets.Get("Native roundtrip")
 	if err != nil {
 		return err
 	}
 	if string(roundtrip) != key {
 		return fmt.Errorf("native system credential round trip failed")
+	}
+	if runtime.GOOS == "darwin" {
+		// Prove a new process can use native items without the legacy fallback.
+		if err := legacy("delete", service, "BaseDeck", ""); err != nil {
+			return err
+		}
+		if err := legacy("delete", service, "BaseDeck Device ID", ""); err != nil {
+			return err
+		}
+		executable, err := os.Executable()
+		if err != nil {
+			return err
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := exec.CommandContext(ctx, executable, "--native-read", service).Run(); err != nil {
+			return fmt.Errorf("native credential access after relaunch: %w", err)
+		}
+	}
+	return nil
+}
+
+func nativeRead(service string) error {
+	secrets := storage.SystemSecrets(service)
+	for account, want := range map[string]string{
+		"BaseDeck":           "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
+		"BaseDeck Device ID": "legacy-device-fixture",
+		"Native roundtrip":   "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
+	} {
+		got, err := secrets.Get(account)
+		if err != nil {
+			return err
+		}
+		if string(got) != want {
+			return errors.New("native credential mismatch after relaunch")
+		}
 	}
 	return nil
 }
