@@ -15,6 +15,7 @@
 ## Boundaries
 
 - Preserve the pre-native UI layout: 28px macOS title bar, catalog-only sidebar, entity tab strip, edge-to-edge table and 28px bottom status bar. Keep the connection card welcome screen and two-pane Preferences dialog. Do not redesign navigation or introduce a new toolbar during this rewrite.
+- Use only restrained light/dark palettes inspired by Linear: neutral surfaces, subtle borders and quieter navigation. System appearance selects between these two palettes; do not restore named themes.
 - No built-in AI runtime, SQL workbench or arbitrary SQL tools.
 - Connector-owned metadata SQL and bounded SELECT are allowed; identifiers must be quoted by dialect.
 - Do not add column virtualization in this release. Use MyGo's built-in row-virtualized table.
@@ -29,7 +30,8 @@
 
 - Preserve `~/.basedeck/config.json`, connection IDs, license instances and device identities.
 - Back up legacy config before the first write, retaining unknown settings and legacy files.
-- Master key: service `com.zoubingwu.basedeck`, account `BaseDeck`.
+- Legacy master key: service `com.zoubingwu.basedeck`, account `BaseDeck`.
+- macOS copies legacy values once to service `com.zoubingwu.basedeck.native`; native Security.framework reads/writes own those items. Keep original items for rollback. Do not broaden Keychain ACLs or store the master key on disk.
 - Device ID account: `BaseDeck Device ID`.
 - Read old AES-256-GCM envelopes without changing their format.
 - Windows legacy targets are length-prefixed `BaseDeck:…`; MyGo targets use `service/account`. Keep compatibility reads.
