@@ -26,7 +26,7 @@ go vet ./...
 go run ./cmd/smoke
 ```
 
-The smoke command uses a disposable directory, a real SQLite database, a legacy Bun-generated encrypted fixture, an in-memory credential store and a real HTTP MCP client/server. It never reads the user's system credentials. The repository does not add unit tests.
+The smoke command uses a disposable directory, a real SQLite database, a legacy Bun-generated encrypted fixture, an in-memory credential store and a real HTTP MCP client/server. Real SSH handshakes verify the current-account fallback with username environment variables cleared, SSH config users and profile overrides on all three CI platforms; this authentication fixture does not test remote SQL forwarding. It never reads the user's system credentials. The repository does not add unit tests.
 
 `go run ./cmd/smoke-credentials` also verifies the old Windows Credential Manager format in an isolated service. On macOS, opt in with `BASEDECK_VERIFY_SYSTEM_KEYCHAIN=1` from an unlocked interactive login session. It verifies legacy decryption, migration to app-owned native Keychain items and reads from a fresh process after removing the disposable legacy items. Ciphertext/config migration runs without Keychain access in the main smoke check.
 
