@@ -46,7 +46,14 @@ From the welcome screen of an isolated E2E build, run `python3 scripts/smoke-con
 
 ## MCP
 
-In Settings, enable MCP and explicitly select the connections to share, then save and copy the client configuration. Keep BaseDeck running. The default endpoint is `http://127.0.0.1:46867/mcp`, authenticated with a token encrypted using the app's system-managed key.
+In Preferences → MCP, turn on the local server. Select the connections to share and save your changes. Choose **Add to Codex** or **Add to Claude Code** for a detected CLI, or **Copy configuration** for other HTTP MCP clients. Add buttons write to your user configuration when clicked. Keep BaseDeck running. Turning the server off immediately stops access.
+
+| Client | User configuration | BaseDeck entry |
+| --- | --- | --- |
+| Codex | `$CODEX_HOME/config.toml` (default `~/.codex/config.toml`) | `[mcp_servers.basedeck]` with `url` and `http_headers.Authorization` |
+| Claude Code | `~/.claude.json` by default, via `claude mcp add-json --scope user basedeck -` | `mcpServers.basedeck` with `type: "http"`, `url` and `headers.Authorization` |
+
+The default URL is `http://127.0.0.1:46867/mcp`. The selected client stores a bearer token in its user configuration. Reload the client if it was already open. Codex and Claude Code each document their own MCP configuration locations. Codex uses `~/.agents/skills` for skills. [Codex MCP](https://developers.openai.com/codex/mcp/) · [Claude Code MCP scopes](https://code.claude.com/docs/en/mcp#mcp-installation-scopes) · [Codex skills](https://developers.openai.com/codex/skills/)
 
 Tools: `list_connections`, `get_connection_info`, `browse_catalog`, `get_entity_schema`, `read_entity`. Entity tools require an explicit connection ID. MCP never returns database passwords, private keys or API tokens, and never accepts arbitrary SQL. Disabling sharing revokes access on existing sessions too.
 

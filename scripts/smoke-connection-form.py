@@ -72,11 +72,11 @@ def main():
     run("press", "key=connection-close", "--settle")
     run("press", "key=settings", "--settle")
     run("press", "key=preferences-mcp", "--settle")
-    fill("MCP port", "48000")
+    nodes = json.loads(run("snapshot", "--full", "--json"))["nodes"]
+    assert any(n.get("key") == "mcp-enabled" for n in nodes)
+    assert not any(n.get("key") == "mcp-port" for n in nodes)
     run("press", "key=preferences-privacy", "--settle")
     node("checkBox", "Share optional usage statistics")
-    run("press", "key=preferences-mcp", "--settle")
-    assert node("textField", "MCP port")["value"] == "48000"
     run("press", "key=preferences-done", "--settle")
     print("PASS: six connector types, distinct field identities, preserved values, TLS/SSH controls and Preferences tabs")
 

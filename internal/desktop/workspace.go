@@ -11,6 +11,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/zoubingwu/basedeck/internal/mcpclient"
 	"github.com/zoubingwu/basedeck/internal/model"
 	"github.com/zoubingwu/basedeck/internal/platform"
 )
@@ -112,7 +113,13 @@ func (a *App) openSettings() {
 	a.status = ""
 	a.mcpPort = fmt.Sprint(a.settings.MCPPort)
 	a.usageEnabled = platform.UsageEnabled(a.store)
+	a.appliedMCP = a.settings
+	a.settings.MCPConnections = slices.Clone(a.settings.MCPConnections)
 	a.settingsOpen = true
+	go func() {
+		clients := mcpclient.Installed()
+		a.win.Update(func() { a.mcpClients = clients })
+	}()
 }
 func (a *App) viewRoot(c *ui.Context) {
 	a.applyTheme(c)

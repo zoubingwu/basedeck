@@ -15,6 +15,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/zoubingwu/basedeck/internal/connectors"
+	"github.com/zoubingwu/basedeck/internal/mcpclient"
 	"github.com/zoubingwu/basedeck/internal/model"
 	"github.com/zoubingwu/basedeck/internal/storage"
 )
@@ -159,7 +160,7 @@ func (s *Server) Start() error {
 	s.token = token
 	protocol := s.Protocol()
 	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return protocol }, nil)
-	s.http = &http.Server{ReadHeaderTimeout: 5 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 16 << 10, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	s.http = &http.Server{Addr: address, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 16 << 10, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/mcp" {
 			http.NotFound(w, r)
 			return
@@ -196,10 +197,14 @@ func (s *Server) Stop() {
 		s.token = ""
 	}
 }
-func (s *Server) ClientConfig() (string, error) {
-	token, err := s.Store.Token(false)
-	if err != nil {
-		return "", err
+func (s *Server) ClientConfig() (mcpclient.Connection, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.http == nil || !s.Store.Settings().MCPEnabled {
+		return mcpclient.Connection{}, errors.New("Start the local MCP server first")
 	}
-	return fmt.Sprintf(`{"mcpServers":{"basedeck":{"type":"http","url":"http://127.0.0.1:%d/mcp","headers":{"Authorization":"Bearer %s"}}}}`, s.Store.Settings().MCPPort, token), nil
+	return mcpclient.Connection{
+		Type: "http", URL: "http://" + s.http.Addr + "/mcp",
+		Headers: map[string]string{"Authorization": "Bearer " + s.token},
+	}, nil
 }

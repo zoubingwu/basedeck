@@ -15,6 +15,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/zoubingwu/basedeck/internal/connectors"
+	"github.com/zoubingwu/basedeck/internal/mcpclient"
 	"github.com/zoubingwu/basedeck/internal/mcpserver"
 	"github.com/zoubingwu/basedeck/internal/model"
 	"github.com/zoubingwu/basedeck/internal/platform"
@@ -60,6 +61,8 @@ type App struct {
 	settingsOpen         bool
 	settings             storage.Settings
 	mcpPort              string
+	mcpClients           []mcpclient.Client
+	appliedMCP           storage.Settings
 	update               *mygo.Update
 	detailOpen           bool
 	detail               string
