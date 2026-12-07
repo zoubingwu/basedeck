@@ -464,7 +464,9 @@ func (a *App) connectionCard(c *ui.Context, p model.Connection) {
 			connect := ui.PrimaryButton(c, buttonLabel).Grow(1).Height(36)
 			if loading {
 				connect.Label("Connecting to " + p.Label()).Busy(true).Children(func() {
-					ui.Spinner(c).TextColor(c.Theme().AccentText)
+					c.Key("loader-" + p.ID)
+					loader := ui.Icon(c, icons["loader"]).Size(16, 16).TextColor(c.Theme().AccentText)
+					loader.Rotate(360 * loader.Loop("spin", time.Second, ui.Linear))
 				})
 			}
 			if connect.Clicked() {
