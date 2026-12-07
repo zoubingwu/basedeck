@@ -67,6 +67,7 @@ func main() {
 	must(checkSSHUsers(dbPath))
 	// Ciphertext below was generated with the old Bun/node:crypto implementation.
 	legacy := map[string]any{"connections": map[string]any{"old-id": map[string]any{"name": "Migration fixture", "kind": "sqlite", "options": map[string]any{"filePath": dbPath}, "encryptedOptions": map[string]any{"password": model.Envelope{Version: 1, IV: "AwMDAwMDAwMDAwMD", Tag: "/e3334eOUsviMZz045NK3g==", Ciphertext: "SJfEcTtcNy0UbSwyhy7Sf4hfkorA"}}}}, "license": map[string]any{"licenseKey": "fixture-license", "instanceId": "existing-device", "status": "active", "updatesUntil": "2030-01-01"}, "customUnknown": map[string]any{"keep": true}}
+	legacy["native"] = map[string]any{"mcpConnections": []string{"previous-selection"}}
 	legacy["appearance"] = map[string]any{"mode": "dark", "baseTheme": "elegant-luxury"}
 	b, err := json.MarshalIndent(legacy, "", "  ")
 	must(err)
@@ -118,7 +119,6 @@ func main() {
 	settings := store.Settings()
 	settings.MCPEnabled = true
 	settings.MCPPort = port
-	settings.MCPConnections = []string{"old-id"}
 	must(store.SaveSettings(settings))
 	server := &mcpserver.Server{Store: store, Data: data, Version: "smoke"}
 	must(server.Start())
@@ -167,11 +167,24 @@ func main() {
 		}
 		offset = next.NextOffset
 	}
-	settings.MCPConnections = nil
-	must(store.SaveSettings(settings))
-	result, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "get_entity_schema", Arguments: map[string]any{"connectionId": "old-id", "entity": entity}})
+	added := model.Connection{ID: "new-id", Name: "New fixture", Kind: "sqlite", Options: map[string]any{"filePath": dbPath}}
+	must(store.SaveConnection(added))
+	list, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "list_connections", Arguments: map[string]any{}})
 	must(err)
-	check(result.IsError, "revoked connection remained accessible")
+	listed, err := json.Marshal(list.StructuredContent)
+	must(err)
+	check(!list.IsError && strings.Contains(string(listed), `"id":"old-id"`) && strings.Contains(string(listed), `"id":"new-id"`), "MCP did not list all saved connections")
+	result, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "get_entity_schema", Arguments: map[string]any{"connectionId": added.ID, "entity": entity}})
+	must(err)
+	check(!result.IsError, "new connection missing from running MCP server")
+	must(store.DeleteConnection(added.ID))
+	result, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "get_entity_schema", Arguments: map[string]any{"connectionId": added.ID, "entity": entity}})
+	must(err)
+	check(result.IsError, "deleted connection remained accessible")
+	settings.MCPEnabled = false
+	must(store.SaveSettings(settings))
+	result, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "list_connections", Arguments: map[string]any{}})
+	check(err != nil || result.IsError, "disabled MCP allowed an existing session to list connections")
 	check(store.JSON("customUnknown")["keep"] == true, "unknown configuration lost")
 	check(store.JSON("license")["instanceId"] == "existing-device", "license activation lost")
 	backups, err := filepath.Glob(filepath.Join(dir, "config.json.pre-native-*"))

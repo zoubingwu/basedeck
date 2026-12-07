@@ -61,10 +61,8 @@ type App struct {
 	flags                map[string]*bool
 	settingsOpen         bool
 	settings             storage.Settings
-	mcpPort              string
 	mcpClientName        string
 	mcpClients           []mcpclient.Client
-	appliedMCP           storage.Settings
 	update               *mygo.Update
 	failure              errorDialog
 	detailOpen           bool

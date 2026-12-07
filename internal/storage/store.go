@@ -20,12 +20,11 @@ import (
 )
 
 type Settings struct {
-	Version        int             `json:"version"`
-	MCPEnabled     bool            `json:"mcpEnabled"`
-	MCPPort        int             `json:"mcpPort"`
-	MCPConnections []string        `json:"mcpConnections"`
-	MCPToken       *model.Envelope `json:"mcpToken,omitempty"`
-	Appearance     string          `json:"appearance,omitempty"`
+	Version    int             `json:"version"`
+	MCPEnabled bool            `json:"mcpEnabled"`
+	MCPPort    int             `json:"mcpPort"`
+	MCPToken   *model.Envelope `json:"mcpToken,omitempty"`
+	Appearance string          `json:"appearance,omitempty"`
 }
 
 type Store struct {
