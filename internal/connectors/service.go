@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"net"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/go-sql-driver/mysql"
@@ -81,6 +83,7 @@ func (s *Service) database(ctx context.Context, p model.Connection) (*sql.DB, er
 	var err error
 	var forwarding *sshTunnel
 	originalHost := p.String("host")
+	originalPort := databasePort(p)
 	if p.Bool("sshEnabled") {
 		forwarding, err = tunnel(ctx, p)
 		if err != nil {
@@ -168,7 +171,14 @@ func (s *Service) database(ctx context.Context, p model.Connection) (*sql.DB, er
 	db.SetMaxIdleConns(2)
 	db.SetConnMaxIdleTime(time.Minute)
 	db.SetConnMaxLifetime(10 * time.Minute)
-	if err = db.PingContext(ctx); err != nil {
+	err = db.PingContext(ctx)
+	if (p.Kind == "mysql" || p.Kind == "tidb") && interruptedMySQL(err) && ctx.Err() == nil {
+		err = db.PingContext(ctx)
+		if interruptedMySQL(err) {
+			err = fmt.Errorf("Connection to %s closed during MySQL connection setup. Check network access to this host and port: %w", net.JoinHostPort(originalHost, fmt.Sprint(originalPort)), err)
+		}
+	}
+	if err != nil {
 		db.Close()
 		if forwarding != nil {
 			forwarding.close()
@@ -182,6 +192,14 @@ func (s *Service) database(ctx context.Context, p model.Connection) (*sql.DB, er
 	}
 	return db, nil
 }
+func interruptedConnection(err error) bool {
+	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET)
+}
+
+func interruptedMySQL(err error) bool {
+	return errors.Is(err, mysql.ErrInvalidConn) || interruptedConnection(err)
+}
+
 func (s *Service) watchTunnel(key [32]byte, h *handle) {
 	<-h.tunnel.done
 	s.mu.Lock()

@@ -44,6 +44,12 @@ func (s *Service) request(ctx context.Context, p model.Connection, method, path 
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := s.client.Do(req)
+	if method == http.MethodGet && body == nil && interruptedConnection(err) && ctx.Err() == nil {
+		resp, err = s.client.Do(req.Clone(ctx))
+		if interruptedConnection(err) {
+			return fmt.Errorf("Connection to %s closed before the API responded. Check your network or HTTPS proxy: %w", req.URL.Hostname(), err)
+		}
+	}
 	if err != nil {
 		return err
 	}
