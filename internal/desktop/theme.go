@@ -1,6 +1,9 @@
 package desktop
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/ui"
+	"time"
+)
 
 var lightPalette = map[string]string{
 	"background": "#FFFFFF", "card": "#FFFFFF", "sidebar": "#F7F8FA",
@@ -78,6 +81,7 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 */
 var icons = map[string]*ui.SVG{
+	"check":       svgIcon(`<path d="M20 6 9 17l-5-5" />`),
 	"loader":      svgIcon(`<path d="M12 2v4" /><path d="m16.2 7.8 2.9-2.9" /><path d="M18 12h4" /><path d="m16.2 16.2 2.9 2.9" /><path d="M12 18v4" /><path d="m4.9 19.1 2.9-2.9" /><path d="M2 12h4" /><path d="m4.9 4.9 2.9 2.9" />`),
 	"folder":      svgIcon(`<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />`),
 	"folder-open": svgIcon(`<path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" />`),
@@ -101,10 +105,43 @@ var icons = map[string]*ui.SVG{
 }
 
 func iconButton(c *ui.Context, icon, label, key string, disabled bool) bool {
+	e := toolbarButton(c, label, key, disabled)
+	e.Children(func() { ui.Icon(c, icons[icon]).Size(14, 14) })
+	return e.Clicked()
+}
+
+func toolbarButton(c *ui.Context, label, key string, disabled bool) ui.Element {
 	e := ui.ButtonBase(c).Key(key).Label(label).Tooltip(label).Size(28, 28).Radius(3).Disabled(disabled)
 	if e.Hovered() {
 		e.Background(c.Theme().SurfaceHover)
 	}
-	e.Children(func() { ui.Icon(c, icons[icon]).Size(14, 14) })
-	return e.Clicked()
+	return e
+}
+
+var feedbackEase = ui.CubicBezier(.23, 1, .32, 1)
+
+const copyHold = 1200 * time.Millisecond
+
+func copyButton(c *ui.Context, label, key string, disabled bool, until time.Time) bool {
+	c.Key(key)
+	button := toolbarButton(c, label, key, disabled)
+	var check float32
+	if remaining := until.Sub(c.Now()); remaining > 0 {
+		check = 1
+		c.After(remaining)
+	}
+	if !c.Preferences().ReduceMotion {
+		check = button.AnimateTo("copied", check, ui.Animation{Duration: 100 * time.Millisecond, Ease: feedbackEase})
+	}
+	button.Children(func() {
+		ui.Box(c).Size(14, 14).Children(func() {
+			if check < 1 {
+				ui.Icon(c, icons["copy"]).Absolute().Size(14, 14).Opacity(1 - check)
+			}
+			if check > 0 {
+				ui.Icon(c, icons["check"]).Absolute().Size(14, 14).Opacity(check)
+			}
+		})
+	})
+	return button.Clicked()
 }
