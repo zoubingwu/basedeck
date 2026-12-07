@@ -15,7 +15,6 @@
     "typecheck": "go vet ./... && tsc --noEmit -p website/tsconfig.json",
     "lint": "go vet ./...",
     "telemetry:report": "node website/scripts/telemetry-report.ts --remote",
-    "founder:create": "node website/scripts/create-founder-key.ts",
     "test:website": "vitest run website/src/lib/server"
   },
   "dependencies": {

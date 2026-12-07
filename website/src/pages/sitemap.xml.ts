@@ -4,7 +4,6 @@ export const prerender = true;
 
 const urls = [
   "/",
-  "/pricing",
   "/privacy",
   "/guides",
   ...guides.map((guide) => guide.href),

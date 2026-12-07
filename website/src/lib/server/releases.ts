@@ -1,12 +1,9 @@
 import {
-  getLatestAllowedRelease,
-  getLatestRelease,
-  getReleaseByVersion,
   type AppReleaseRecord,
   type ReleaseAssetRecord,
   type StoredRelease,
   upsertAppReleases,
-} from "./billing-db";
+} from "./release-db";
 
 export interface GitHubReleaseAsset {
   name?: string;
@@ -95,32 +92,6 @@ export async function syncReleasePayloads(
 
   await upsertAppReleases(db, records);
   return records.length;
-}
-
-export async function getReleaseSnapshot(
-  db: D1Database,
-  channel: string,
-  updatesUntil: string,
-): Promise<{
-  latestOverall: StoredRelease | null;
-  latestAllowed: StoredRelease | null;
-}> {
-  const [latestOverall, latestAllowed] = await Promise.all([
-    getLatestRelease(db, channel),
-    getLatestAllowedRelease(db, channel, updatesUntil),
-  ]);
-
-  return {
-    latestOverall,
-    latestAllowed,
-  };
-}
-
-export async function findReleaseByVersion(
-  db: D1Database,
-  version: string,
-): Promise<StoredRelease | null> {
-  return getReleaseByVersion(db, normalizeVersion(version));
 }
 
 export function resolveUpdateManifestAsset(

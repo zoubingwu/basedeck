@@ -39,13 +39,6 @@ export function createBreadcrumbList(
 export function createSoftwareApplicationSchema(input: {
   description: string;
   path?: string;
-  offers?: Array<{
-    name: string;
-    price: string;
-    priceCurrency: string;
-    category: string;
-    availability?: string;
-  }>;
 }): StructuredData {
   return {
     "@context": "https://schema.org",
@@ -64,15 +57,7 @@ export function createSoftwareApplicationSchema(input: {
       "Explicit approval before write SQL executes",
       `Supports ${supportedDatabases.join(", ")}`,
     ],
-    offers: input.offers?.map((offer) => ({
-      "@type": "Offer",
-      name: offer.name,
-      price: offer.price,
-      priceCurrency: offer.priceCurrency,
-      category: offer.category,
-      availability:
-        offer.availability ?? "https://schema.org/InStock",
-    })),
+    isAccessibleForFree: true,
   };
 }
 

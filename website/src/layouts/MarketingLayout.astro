@@ -6,7 +6,7 @@ import "../styles/marketing.css";
 interface Props {
   title: string;
   description: string;
-  activePage?: "home" | "pricing" | "guides";
+  activePage?: "home" | "guides";
   robots?: "index,follow" | "noindex,follow";
   socialImagePath?: string;
   structuredData?: StructuredData | StructuredData[];
@@ -95,12 +95,6 @@ const structuredDataEntries = (
               class:list={["nav-link", activePage === "home" && "active"]}
             >
               Home
-            </a>
-            <a
-              href="/pricing"
-              class:list={["nav-link", activePage === "pricing" && "active"]}
-            >
-              Pricing
             </a>
             <a
               href="/guides"

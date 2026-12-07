@@ -45,7 +45,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, result)
 		os.Exit(1)
 	}
-	fmt.Println("PASS: original OS credentials, native decryption, device identity and native access after relaunch (isolated service)")
+	fmt.Println("PASS: original OS credentials, native decryption and native access after relaunch (isolated service)")
 }
 func legacy(action, service, account, value string) error {
 	var cmd *exec.Cmd
@@ -68,7 +68,7 @@ func verify() error {
 	service := "com.zoubingwu.basedeck.migration-check." + rand.Text()
 	if runtime.GOOS == "darwin" {
 		defer func() {
-			for _, account := range []string{"BaseDeck", "BaseDeck Device ID", "Native roundtrip"} {
+			for _, account := range []string{"BaseDeck", "Native roundtrip"} {
 				_ = mygo.Secrets.Service(service + ".native").Delete(account)
 			}
 		}()
@@ -81,9 +81,8 @@ func verify() error {
 			return
 		case <-time.After(25 * time.Second):
 			_ = legacy("delete", service, "BaseDeck", "")
-			_ = legacy("delete", service, "BaseDeck Device ID", "")
 			if runtime.GOOS == "darwin" {
-				for _, account := range []string{"BaseDeck", "BaseDeck Device ID", "Native roundtrip"} {
+				for _, account := range []string{"BaseDeck", "Native roundtrip"} {
 					_ = legacy("delete", service+".native", account, "")
 				}
 			}
@@ -96,10 +95,6 @@ func verify() error {
 		return err
 	}
 	defer legacy("delete", service, "BaseDeck", "")
-	if err := legacy("set", service, "BaseDeck Device ID", "legacy-device-fixture"); err != nil {
-		return err
-	}
-	defer legacy("delete", service, "BaseDeck Device ID", "")
 	dir, err := os.MkdirTemp("", "basedeck-credential-check-")
 	if err != nil {
 		return err
@@ -120,14 +115,6 @@ func verify() error {
 	}
 	if p.String("password") != "migration-only-secret" {
 		return fmt.Errorf("decrypted credential mismatch")
-	}
-	fmt.Println("Checking original device identity")
-	device, err := store.DeviceID()
-	if err != nil {
-		return err
-	}
-	if device != "legacy-device-fixture" {
-		return fmt.Errorf("device identity changed")
 	}
 	secrets := storage.SystemSecrets(service)
 	defer func() {
@@ -152,9 +139,6 @@ func verify() error {
 		if err := legacy("delete", service, "BaseDeck", ""); err != nil {
 			return err
 		}
-		if err := legacy("delete", service, "BaseDeck Device ID", ""); err != nil {
-			return err
-		}
 		executable, err := os.Executable()
 		if err != nil {
 			return err
@@ -171,9 +155,8 @@ func verify() error {
 func nativeRead(service string) error {
 	secrets := storage.SystemSecrets(service)
 	for account, want := range map[string]string{
-		"BaseDeck":           "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
-		"BaseDeck Device ID": "legacy-device-fixture",
-		"Native roundtrip":   "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
+		"BaseDeck":         "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
+		"Native roundtrip": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
 	} {
 		got, err := secrets.Get(account)
 		if err != nil {

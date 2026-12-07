@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import {
   errorResponse,
-  getBillingDb,
+  getReleaseDb,
   jsonResponse,
 } from "../../../../lib/server/runtime";
 import { syncReleasePayloads } from "../../../../lib/server/releases";
@@ -62,7 +62,7 @@ export const POST: APIRoute = async (context) => {
 
     const payload = syncSchema.parse(await context.request.json());
     const stored = await syncReleasePayloads(
-      getBillingDb(context),
+      getReleaseDb(context),
       payload.releases,
     );
 

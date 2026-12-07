@@ -281,10 +281,7 @@ img {
 
 .hero h1,
 .section-header h2,
-.cta-panel h2,
-.plan-card h3,
-.comparison h2,
-.faq-header h2 {
+.cta-panel h2 {
   margin: 0;
   font-family:
     "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
@@ -352,10 +349,7 @@ img {
 
 .feature-card,
 .proof-card,
-.plan-card,
-.comparison-table,
-.cta-panel,
-.faq-item {
+.cta-panel {
   border-radius: var(--radius-md);
   border: 1px solid var(--border);
   background: var(--surface);
@@ -367,38 +361,24 @@ img {
 }
 
 .section-header h2,
-.comparison h2,
-.faq-header h2,
 .cta-panel h2 {
   font-size: clamp(2rem, 4vw, 3.2rem);
 }
 
 .section-header p,
-.comparison-intro,
-.faq-header p,
 .cta-panel p {
   color: var(--muted);
   font-size: 1.02rem;
 }
 
 .feature-grid,
-.proof-grid,
-.plan-grid,
-.faq-grid {
+.proof-grid {
   display: grid;
   gap: 1rem;
 }
 
 .proof-grid {
   grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.plan-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.faq-grid {
-  grid-template-columns: minmax(0, 1fr);
 }
 
 .proof-card {
@@ -445,9 +425,7 @@ img {
 }
 
 .landing-feature-story .section-header p:last-child,
-.proof-card p,
-.plan-description,
-.plan-note {
+.proof-card p {
   margin: 0;
   color: var(--muted);
 }
@@ -475,168 +453,6 @@ img {
 
 .cta-panel h2 {
   margin-bottom: 0.9rem;
-}
-
-.pricing-hero {
-  max-width: 48rem;
-  margin: 0 auto;
-}
-
-.plan-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  padding: 1.6rem;
-}
-
-.plan-card.featured {
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--accent) 12%, var(--surface)),
-    var(--surface)
-  );
-}
-
-.plan-badge {
-  align-self: flex-start;
-  padding: 0.32rem 0.65rem;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--accent) 14%, var(--surface-strong));
-  color: var(--accent-strong);
-  font-size: 0.8rem;
-  font-weight: 800;
-}
-
-.plan-title-row {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  margin-bottom: 0.35rem;
-}
-
-.plan-title-row h3 {
-  margin: 0;
-}
-
-.plan-price {
-  display: flex;
-  align-items: baseline;
-  gap: 0.7rem;
-  margin: 0;
-}
-
-.plan-price-current {
-  font-size: 3rem;
-  letter-spacing: -0.05em;
-  line-height: 1;
-}
-
-.plan-price-original {
-  color: var(--muted);
-  font-size: 1.15rem;
-  font-weight: 700;
-  text-decoration: line-through;
-  text-decoration-thickness: 2px;
-}
-
-.plan-price-note {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.16rem 0.5rem;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
-  color: var(--accent-strong);
-  font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  line-height: 1;
-  text-transform: uppercase;
-}
-
-.plan-list {
-  display: grid;
-  gap: 0.75rem;
-  padding: 0;
-  margin: 0;
-  list-style: none;
-}
-
-.plan-list li {
-  display: flex;
-  gap: 0.6rem;
-  align-items: flex-start;
-}
-
-.plan-list li::before {
-  content: "+";
-  color: var(--accent-strong);
-  font-weight: 800;
-  line-height: 1.3;
-}
-
-.comparison {
-  display: grid;
-  gap: 1rem;
-}
-
-.comparison-table {
-  overflow: hidden;
-}
-
-.comparison-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(120px, 0.7fr) minmax(
-      120px,
-      0.7fr
-    );
-  gap: 1rem;
-  padding: 1rem 1.2rem;
-  border-top: 1px solid var(--border);
-}
-
-.comparison-row:first-child {
-  border-top: 0;
-  color: var(--muted);
-  font-size: 0.84rem;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-
-.comparison-cell {
-  font-size: 0.96rem;
-}
-
-.faq-header {
-  max-width: 44rem;
-  margin-bottom: 1.4rem;
-}
-
-.faq-item {
-  padding: 0;
-  overflow: hidden;
-}
-
-.faq-item + .faq-item {
-  margin-top: 0.9rem;
-}
-
-.faq-question {
-  list-style: none;
-  cursor: pointer;
-  padding: 1.15rem 1.2rem;
-  font-size: 1rem;
-  font-weight: 700;
-}
-
-.faq-question::-webkit-details-marker {
-  display: none;
-}
-
-.faq-answer {
-  padding: 0 1.2rem 1.15rem;
-  color: var(--muted);
 }
 
 .guide-grid {
@@ -752,7 +568,6 @@ img {
 
 @media (max-width: 900px) {
   .proof-grid,
-  .plan-grid,
   .guide-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -828,8 +643,7 @@ img {
   }
 
   .hero,
-  .cta-panel,
-  .pricing-hero {
+  .cta-panel {
     text-align: left;
   }
 
@@ -898,16 +712,12 @@ img {
   }
 
   .proof-grid,
-  .plan-grid,
-  .faq-grid,
   .guide-grid {
     gap: 0.8rem;
   }
 
   .proof-card,
-  .plan-card,
   .cta-panel,
-  .faq-item,
   .guide-step,
   .guide-callout,
   .guide-note {
@@ -926,17 +736,13 @@ img {
   }
 
   .section-header h2,
-  .faq-header h2,
-  .cta-panel h2,
-  .pricing-hero h1 {
+  .cta-panel h2 {
     font-size: clamp(1.8rem, 9vw, 2.5rem);
     line-height: 1.03;
   }
 
   .section-header p,
-  .faq-header p,
-  .cta-panel p,
-  .comparison-intro {
+  .cta-panel p {
     font-size: 0.96rem;
   }
 
@@ -948,54 +754,6 @@ img {
   .token {
     padding: 0.38rem 0.6rem;
     font-size: 0.78rem;
-  }
-
-  .plan-card {
-    gap: 0.85rem;
-    padding: 1.2rem;
-  }
-
-  .plan-price {
-    gap: 0.5rem;
-  }
-
-  .plan-price-current {
-    font-size: 2.35rem;
-  }
-
-  .plan-price-original {
-    font-size: 1rem;
-  }
-
-  .plan-price-note {
-    font-size: 0.68rem;
-  }
-
-  .plan-list {
-    gap: 0.6rem;
-  }
-
-  .faq-header {
-    margin-bottom: 1rem;
-  }
-
-  .faq-question {
-    padding: 1rem;
-    font-size: 0.96rem;
-  }
-
-  .faq-answer {
-    padding: 0 1rem 1rem;
-    font-size: 0.94rem;
-  }
-
-  .comparison-row {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.45rem;
-  }
-
-  .comparison-row:first-child {
-    display: none;
   }
 
   .hero h1,
@@ -1042,21 +800,8 @@ img {
 
   .feature-card,
   .proof-card,
-  .plan-card,
   .cta-panel {
     padding: 0.92rem;
-  }
-
-  .plan-price {
-    gap: 0.45rem;
-  }
-
-  .plan-price-current {
-    font-size: 2.1rem;
-  }
-
-  .plan-price-original {
-    font-size: 0.95rem;
   }
 
   .btn {

@@ -1,6 +1,6 @@
 # BaseDeck
 
-A native desktop browser for database structure and bounded data previews, with a read-only MCP server for external agents.
+A free native desktop browser for database structure and bounded data previews, with a read-only MCP server for external agents.
 
 - MyGo native UI written in Go; no WebView or bundled JavaScript runtime.
 - Preserves the existing workspace, connection cards and Preferences layout, with restrained light/dark palettes and automatic system appearance.
@@ -42,7 +42,7 @@ go tool mygo-automation open --socket /tmp/basedeck.sock
 
 For the connection-card layout check, copy `fixture/native/connection-layout.json` to an isolated config directory as `config.json`, launch the E2E build with that directory, and attach automation. The fixture contains seven synthetic profiles; no database access is needed. With the window at 1374px wide (four columns), run `python3 scripts/smoke-connection-layout.py --session default --columns 4 --count 7`. The same check covers 800px/two columns, 1024px/three columns and 1600px/five columns. It asserts equal button widths, shared column positions and aligned footer rows, including the incomplete final row.
 
-From the welcome screen of an isolated E2E build, run `python3 scripts/smoke-connection-form.py --session default` to check distinct editor identities and retained values across all six connector types, TLS/SSH controls and Preferences tabs. It uses synthetic values without saving connections, activating licenses or starting MCP.
+From the welcome screen of an isolated E2E build, run `python3 scripts/smoke-connection-form.py --session default` to check distinct editor identities and retained values across all six connector types, TLS/SSH controls and Preferences tabs. It uses synthetic values without saving connections or starting MCP.
 
 ## MCP
 
@@ -54,9 +54,9 @@ For `read_entity`, follow `nextOffset` while `hasMore` is true. The byte budget 
 
 ## Existing users
 
-The native app reads the existing `~/.basedeck/config.json` and AES-GCM credential format. Before its first configuration write, it saves an exact `config.json.pre-native-<timestamp>` backup. It preserves connection IDs, license/instance IDs, unknown settings and the original device identity. Windows can read the old Credential Manager target format. Missing encryption keys fail without replacing them.
+The native app reads the existing `~/.basedeck/config.json` and AES-GCM credential format. Before its first configuration write, it saves an exact `config.json.pre-native-<timestamp>` backup. It preserves connection IDs and unknown settings. Windows can read the old Credential Manager target format. Missing encryption keys fail without replacing them.
 
-macOS reads each legacy Keychain item once through the compatibility path, then copies the same value into `com.zoubingwu.basedeck.native`, owned by the native app. Subsequent reads and all new writes use MyGo's native Security.framework API. Original items stay in `com.zoubingwu.basedeck` for rollback. The AES-GCM format stays unchanged; the master key and device ID are cached in memory during the app session.
+macOS reads each legacy Keychain item once through the compatibility path, then copies the same value into `com.zoubingwu.basedeck.native`, owned by the native app. Subsequent reads and all new writes use MyGo's native Security.framework API. Original items stay in `com.zoubingwu.basedeck` for rollback. The AES-GCM format stays unchanged; the master key is cached in memory during the app session.
 
 The first legacy read or a locked login keychain may still require macOS authorization. A stable Developer ID signature is required for macOS to recognize updated builds as the same app; an ad-hoc signature changes with the executable and can trigger another prompt after rebuilding. Configure `macos.signingIdentity` in `mygo.json` with the same Developer ID for release builds, and use MyGo's `-sign` option for local signed builds. This does not bypass Keychain access controls.
 
@@ -80,7 +80,7 @@ Packaging verifies the native archive signature before producing public artifact
 
 The Windows installer also closes the old stable installation before installing and updates an existing desktop shortcut. Prefer the in-app update path to preserve pinned shortcuts pointing directly at the old launcher.
 
-Native update checks continue to ask the website for the newest release allowed by the existing license. They resolve the native manifest within that exact release, rather than silently upgrading to GitHub's latest paid release. The original archive signature remains verified by MyGo.
+Native builds use MyGo to check the public GitHub Releases feed and verify signed updates. The website serves public update metadata for older Electrobun clients.
 
 The private source repository and public `basedeck-releases` repository remain separate. Build and verify both platform artifacts before publishing the release. Public workflows create drafts; publication is a separate step.
 
@@ -88,7 +88,7 @@ Current candidate builds use ad-hoc macOS app signatures and an unsigned Windows
 
 ## Website
 
-The Astro + Cloudflare site stays under `website/`, with its existing billing, licensing, telemetry and release APIs. Only website development and maintenance need Node.js and pnpm; the desktop build needs Go alone. Bun is not required.
+The Astro + Cloudflare site stays under `website/`, with telemetry and release APIs. Only website development and maintenance need Node.js and pnpm; the desktop build needs Go alone. Bun is not required.
 
 ```sh
 fnm install
@@ -101,4 +101,4 @@ pnpm test:website
 pnpm build:website
 ```
 
-The existing website checks run with Vitest and Node's SQLite API. Run `pnpm founder:create --help` or `pnpm telemetry:report --help` for maintenance commands. Founder keys default to local D1; telemetry reports default to remote D1. Direct script execution uses `node website/scripts/<script>.ts` and defaults to local D1.
+The existing website checks run with Vitest and Node's SQLite API. Run `pnpm telemetry:report --help` for report options. Telemetry reports default to remote D1. Direct script execution uses `node website/scripts/<script>.ts` and defaults to local D1.

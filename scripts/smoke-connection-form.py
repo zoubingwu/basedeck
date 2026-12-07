@@ -71,15 +71,12 @@ def main():
     assert node("textField", "Private Key Path")["value"] == "/tmp/fixture-key"
     run("press", "key=connection-close", "--settle")
     run("press", "key=settings", "--settle")
-    run("press", "key=preferences-license", "--settle")
-    fill("Supporter key", "fixture-supporter-key")
-    supporter = node("textField", "Supporter key")
     run("press", "key=preferences-mcp", "--settle")
-    port = node("textField", "MCP port")
-    assert port["id"] != supporter["id"]
     fill("MCP port", "48000")
-    run("press", "key=preferences-license", "--settle")
-    assert node("textField", "Supporter key")["value"] == "fixture-supporter-key"
+    run("press", "key=preferences-privacy", "--settle")
+    node("checkBox", "Share optional usage statistics")
+    run("press", "key=preferences-mcp", "--settle")
+    assert node("textField", "MCP port")["value"] == "48000"
     run("press", "key=preferences-done", "--settle")
     print("PASS: six connector types, distinct field identities, preserved values, TLS/SSH controls and Preferences tabs")
 
