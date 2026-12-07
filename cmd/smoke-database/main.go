@@ -36,7 +36,7 @@ func run(file, namespace, name string) error {
 	defer service.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	roots, err := service.Catalog(ctx, p, "")
+	roots, err := service.OpenCatalog(ctx, p)
 	if err != nil {
 		return err
 	}

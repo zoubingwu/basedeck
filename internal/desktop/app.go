@@ -213,7 +213,7 @@ func (a *App) connect(p model.Connection) {
 		profile, err := a.store.Connection(p.ID)
 		var nodes []model.Node
 		if err == nil {
-			nodes, err = a.data.Catalog(ctx, profile, "")
+			nodes, err = a.data.OpenCatalog(ctx, profile)
 		}
 		a.win.Update(func() {
 			if generation != a.generation {
@@ -222,6 +222,9 @@ func (a *App) connect(p model.Connection) {
 			a.busy = false
 			a.connectingID = ""
 			if err != nil {
+				if !fromWelcome {
+					a.disconnect()
+				}
 				a.showError(a.win, "Couldn’t connect to "+p.Label(), err)
 				return
 			}
@@ -256,7 +259,9 @@ func (a *App) loadChildren(id string) {
 			}
 			delete(a.loading, id)
 			if err != nil {
-				a.status = err.Error()
+				a.outline.Open.Remove(id)
+				a.outline.Generation++
+				a.showError(a.win, "Couldn’t browse "+a.nodes[id].Label, err)
 				return
 			}
 			ids := []string{}
@@ -291,6 +296,14 @@ func (a *App) loadEntity(e model.Entity, offset int) {
 	limit := a.pageSize
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	a.cancel = cancel
+	a.status = ""
+	reported := false
+	report := func(err error) {
+		if !reported {
+			a.showError(a.win, "Couldn’t open "+e.Name, err)
+			reported = true
+		}
+	}
 	go func() {
 		schema, err := a.data.Schema(ctx, p, e)
 		a.win.Update(func() {
@@ -298,7 +311,7 @@ func (a *App) loadEntity(e model.Entity, offset int) {
 				return
 			}
 			if err != nil {
-				a.status = err.Error()
+				report(err)
 			} else {
 				a.schema = schema
 			}
@@ -313,7 +326,7 @@ func (a *App) loadEntity(e model.Entity, offset int) {
 			}
 			a.busy = false
 			if err != nil {
-				a.status = err.Error()
+				report(err)
 			} else {
 				a.page = page
 				a.status = previewStatus(page)

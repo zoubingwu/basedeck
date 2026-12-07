@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"crypto/tls"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -32,8 +33,9 @@ const MaxRows = 500
 const MaxBytes = 2 << 20
 
 type handle struct {
-	db     *sql.DB
-	tunnel *sshTunnel
+	connector driver.Connector
+	db        *sql.DB
+	tunnel    *sshTunnel
 }
 type Service struct {
 	mu     sync.Mutex
@@ -60,7 +62,7 @@ func (s *Service) Close() {
 	}
 }
 
-func (s *Service) database(ctx context.Context, p model.Connection) (*sql.DB, error) {
+func (s *Service) database(ctx context.Context, p model.Connection) (*handle, error) {
 	encoded, _ := json.Marshal(struct {
 		Kind    string
 		Options map[string]any
@@ -70,15 +72,16 @@ func (s *Service) database(ctx context.Context, p model.Connection) (*sql.DB, er
 	defer s.mu.Unlock()
 	if h := s.pools[key]; h != nil {
 		if h.tunnel == nil {
-			return h.db, nil
+			return h, nil
 		}
 		select {
 		case <-h.tunnel.done:
 			delete(s.pools, key)
 		default:
-			return h.db, nil
+			return h, nil
 		}
 	}
+	var connector driver.Connector
 	var db *sql.DB
 	var err error
 	var forwarding *sshTunnel
@@ -113,6 +116,7 @@ func (s *Service) database(ctx context.Context, p model.Connection) (*sql.DB, er
 		if e != nil {
 			err = e
 		} else {
+			connector = conn
 			db = sql.OpenDB(conn)
 		}
 	case "postgres":
@@ -135,7 +139,8 @@ func (s *Service) database(ctx context.Context, p model.Connection) (*sql.DB, er
 			if cfg.TLSConfig != nil {
 				cfg.TLSConfig.ServerName = originalHost
 			}
-			db = stdlib.OpenDB(*cfg)
+			connector = stdlib.GetConnector(*cfg)
+			db = sql.OpenDB(connector)
 		}
 	case "sqlite":
 		path := p.String("filePath")
@@ -185,12 +190,12 @@ func (s *Service) database(ctx context.Context, p model.Connection) (*sql.DB, er
 		}
 		return nil, err
 	}
-	h := &handle{db: db, tunnel: forwarding}
+	h := &handle{connector: connector, db: db, tunnel: forwarding}
 	s.pools[key] = h
 	if forwarding != nil {
 		go s.watchTunnel(key, h)
 	}
-	return db, nil
+	return h, nil
 }
 func interruptedConnection(err error) bool {
 	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET)
@@ -228,11 +233,7 @@ func databasePort(p model.Connection) int {
 	return p.Int("port", port)
 }
 func (s *Service) Test(ctx context.Context, p model.Connection) error {
-	if p.Kind == "bigquery" || p.Kind == "d1" {
-		_, err := s.Catalog(ctx, p, "")
-		return err
-	}
-	_, err := s.database(ctx, p)
+	_, err := s.OpenCatalog(ctx, p)
 	return err
 }
 
@@ -259,11 +260,11 @@ func (s *Service) query(ctx context.Context, p model.Connection, query string, a
 	if p.Kind == "d1" {
 		return s.d1Query(ctx, p, query, args...)
 	}
-	db, err := s.database(ctx, p)
+	h, err := s.database(ctx, p)
 	if err != nil {
 		return model.Page{}, err
 	}
-	return queryDB(ctx, db, query, args...)
+	return queryDB(ctx, h.db, query, args...)
 }
 func queryDB(ctx context.Context, db *sql.DB, query string, args ...any) (model.Page, error) {
 	rows, err := db.QueryContext(ctx, query, args...)
@@ -332,6 +333,29 @@ func cell(row []any, i int) string {
 	return fmt.Sprint(row[i])
 }
 
+func sqlRoots(ctx context.Context, kind string, db *sql.DB) ([]model.Node, error) {
+	query := "SHOW DATABASES"
+	switch kind {
+	case "postgres":
+		query = "SELECT schema_name FROM information_schema.schemata ORDER BY schema_name"
+	case "sqlite":
+		query = "SELECT name FROM main.sqlite_master LIMIT 1"
+	}
+	page, err := queryDB(ctx, db, query)
+	if err != nil {
+		return nil, err
+	}
+	if kind == "sqlite" {
+		return []model.Node{{ID: nodeID("main"), Label: "main", Branch: true}}, nil
+	}
+	items := make([]model.Node, 0, len(page.Rows))
+	for _, r := range page.Rows {
+		name := cell(r, 0)
+		items = append(items, model.Node{ID: nodeID(name), Label: name, Branch: true})
+	}
+	return items, nil
+}
+
 func (s *Service) Catalog(ctx context.Context, p model.Connection, parent string) ([]model.Node, error) {
 	if p.Kind == "bigquery" {
 		return s.bigQueryCatalog(ctx, p, parent)
@@ -340,27 +364,11 @@ func (s *Service) Catalog(ctx context.Context, p model.Connection, parent string
 		return s.d1Catalog(ctx, p)
 	}
 	if parent == "" {
-		var page model.Page
-		var err error
-		switch p.Kind {
-		case "mysql", "tidb":
-			page, err = s.query(ctx, p, "SHOW DATABASES")
-		case "postgres":
-			page, err = s.query(ctx, p, "SELECT schema_name FROM information_schema.schemata ORDER BY schema_name")
-		case "sqlite":
-			return []model.Node{{ID: nodeID("main"), Label: "main", Branch: true}}, nil
-		default:
-			return nil, errors.New("unsupported connector")
-		}
+		h, err := s.database(ctx, p)
 		if err != nil {
 			return nil, err
 		}
-		items := []model.Node{}
-		for _, r := range page.Rows {
-			name := cell(r, 0)
-			items = append(items, model.Node{ID: nodeID(name), Label: name, Branch: true})
-		}
-		return items, nil
+		return sqlRoots(ctx, p.Kind, h.db)
 	}
 	namespace, err := decodeNode(parent)
 	if err != nil {
