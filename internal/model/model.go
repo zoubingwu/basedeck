@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"strings"
 )
 
 const AppID = "com.zoubingwu.basedeck"
@@ -32,7 +33,22 @@ func (p Connection) String(key string) string {
 	}
 	return fmt.Sprint(v)
 }
-func (p Connection) Bool(key string) bool { v, _ := strconv.ParseBool(p.String(key)); return v }
+func (p Connection) Bool(key string) bool {
+	value := p.Options[key]
+	if value == nil {
+		// Legacy TiDB profiles defaulted to TLS when the option was absent.
+		return key == "useTLS" && p.Kind == "tidb"
+	}
+	if n, ok := value.(float64); ok {
+		return n != 0
+	}
+	switch strings.ToLower(strings.TrimSpace(p.String(key))) {
+	case "1", "t", "true", "yes", "on":
+		return true
+	default:
+		return false
+	}
+}
 func (p Connection) Int(key string, fallback int) int {
 	v, err := strconv.Atoi(p.String(key))
 	if err != nil || v <= 0 {
