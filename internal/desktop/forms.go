@@ -426,11 +426,10 @@ func (a *App) mcpSettings(c *ui.Context) {
 			const prompt = "Use BaseDeck to list my database connections and ask me which one to explore."
 			mcpSnippet(c, "", prompt, "mcp-example-prompt", func() {
 				if copyButton(c, "Copy example prompt", "mcp-prompt-copy", false, a.promptCopiedUntil) {
-					a.work("Couldn’t copy the example prompt", func() error {
-						return mygo.Clipboard.Write(transfer.TextData(prompt))
+					a.copyMCPText("Couldn’t copy the example prompt", func() (string, error) {
+						return prompt, nil
 					}, func() {
 						a.promptCopiedUntil = time.Now().Add(copyHold)
-						a.status = "Example prompt copied"
 					})
 				}
 			})
@@ -529,23 +528,34 @@ func (a *App) mcpConfigBlock(c *ui.Context, disabled bool) {
 			until = a.configCopiedUntil
 		}
 		if copyButton(c, "Copy configuration with token", "mcp-config-copy", disabled, until) {
-			a.work("Couldn’t copy the MCP configuration", func() error {
+			a.copyMCPText("Couldn’t copy the MCP configuration", func() (string, error) {
 				live, err := a.mcp.ClientConfig()
 				if err != nil {
-					return err
+					return "", err
 				}
-				text, err := live.ConfigText(selected)
-				if err != nil {
-					return err
-				}
-				return mygo.Clipboard.Write(transfer.TextData(text))
+				return live.ConfigText(selected)
 			}, func() {
 				a.copiedConfigClient = selected
 				a.configCopiedUntil = time.Now().Add(copyHold)
-				a.status = "Configuration copied with token"
 			})
 		}
 	})
+}
+
+func (a *App) copyMCPText(failureTitle string, content func() (string, error), copied func()) {
+	go func() {
+		text, err := content()
+		if err == nil {
+			err = mygo.Clipboard.Write(transfer.TextData(text))
+		}
+		a.win.Update(func() {
+			if err != nil {
+				a.failure.show(failureTitle, err)
+				return
+			}
+			copied()
+		})
+	}()
 }
 
 func mcpSnippet(c *ui.Context, title, text, key string, copyButton func()) {
