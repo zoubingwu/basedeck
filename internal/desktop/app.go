@@ -70,7 +70,8 @@ type App struct {
 	promptCopiedUntil    time.Time
 	mcpClients           []mcpclient.Client
 	update               *mygo.Update
-	failure              errorDialog
+	errorWindow          *mygo.Window
+	errorMessage         string
 	detailOpen           bool
 	detail               string
 	tabs                 []*workspaceTab
@@ -135,7 +136,7 @@ func (a *App) work(failureTitle string, fn func() error, done func()) {
 			a.pending--
 			if err != nil {
 				a.status = ""
-				a.failure.show(failureTitle, err)
+				a.showError(failureTitle, err)
 			} else {
 				a.status = ""
 				if done != nil {
@@ -230,7 +231,7 @@ func (a *App) connect(p model.Connection) {
 			a.busy = false
 			a.connectingID = ""
 			if err != nil {
-				a.failure.show("Couldn’t connect to "+p.Label(), err)
+				a.showError("Couldn’t connect to "+p.Label(), err)
 				return
 			}
 			a.profile = profile

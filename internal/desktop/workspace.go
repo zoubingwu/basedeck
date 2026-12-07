@@ -168,7 +168,6 @@ func (a *App) viewRoot(c *ui.Context) {
 			}
 		})
 	})
-	a.failure.view(c)
 }
 func (a *App) sidebarView(c *ui.Context) {
 	colors := a.palette(c)

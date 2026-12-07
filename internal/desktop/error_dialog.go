@@ -5,32 +5,48 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-type errorDialog struct {
-	open           bool
-	title, message string
+func (a *App) showError(title string, err error) {
+	if a.win.IsDestroyed() {
+		return
+	}
+	a.errorMessage = err.Error()
+	if w := a.errorWindow; w != nil {
+		w.SetTitle(title)
+		w.Invalidate()
+		w.Focus()
+		return
+	}
+
+	w := mygo.NewWindow(mygo.WindowOptions{
+		Parent: a.win, Title: title, Width: 480, Height: 196,
+		MinWidth: 320, MinHeight: 160, DisableMinimize: true,
+		Content: ui.View(a.errorView),
+	})
+	a.errorWindow = w
+	w.OnClosed(func() {
+		a.errorWindow = nil
+		a.errorMessage = ""
+	})
 }
 
-func (d *errorDialog) show(title string, err error) {
-	d.open = true
-	d.title = title
-	d.message = err.Error()
-}
-
-func (d *errorDialog) view(c *ui.Context) {
-	_, height := c.Size()
-	c.Key("operation-error")
-	ui.Modal(c, &d.open, func() {
-		ui.Text(c, d.title).FontSize(18).FontWeight(600).FillWidth()
-		ui.Scroll(c).FillWidth().MaxHeight(height * .45).Children(func() {
-			ui.Text(c, d.message).Key("error-message").FillWidth().Selectable()
+func (a *App) errorView(c *ui.Context) {
+	a.applyTheme(c)
+	closeWindow := c.Shortcut(0, ui.KeyEscape)
+	ui.Column(c).Fill().Padding(16).Gap(12).Background(c.Theme().Background).Children(func() {
+		ui.Scroll(c).FillWidth().Grow(1).Children(func() {
+			ui.Text(c, a.errorMessage).Key("error-message").FillWidth().Selectable()
 		})
 		ui.Row(c).FillWidth().Justify(ui.End).Gap(8).Children(func() {
 			if ui.Button(c, "Copy error").Key("copy-error").Clicked() {
-				mygo.Clipboard.WriteText(d.message)
+				mygo.Clipboard.WriteText(a.errorMessage)
 			}
 			if ui.PrimaryButton(c, "OK").Key("dismiss-error").AutoFocus().Clicked() {
-				d.open = false
+				closeWindow = true
 			}
 		})
-	}).Label(d.title).Width(480).Padding(20).Gap(16)
+	})
+	if closeWindow {
+		w := a.errorWindow
+		w.Update(w.Close)
+	}
 }
