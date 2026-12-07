@@ -426,7 +426,7 @@ func (a *App) mcpSettings(c *ui.Context) {
 			const prompt = "Use BaseDeck to list my database connections and ask me which one to explore."
 			mcpSnippet(c, "", prompt, "mcp-example-prompt", func() {
 				if copyButton(c, "Copy example prompt", "mcp-prompt-copy", false, a.promptCopiedUntil) {
-					a.copyMCPText("Couldn’t copy the example prompt", func() (string, error) {
+					a.copyText("Couldn’t copy the example prompt", func() (string, error) {
 						return prompt, nil
 					}, func() {
 						a.promptCopiedUntil = time.Now().Add(copyHold)
@@ -528,7 +528,7 @@ func (a *App) mcpConfigBlock(c *ui.Context, disabled bool) {
 			until = a.configCopiedUntil
 		}
 		if copyButton(c, "Copy configuration with token", "mcp-config-copy", disabled, until) {
-			a.copyMCPText("Couldn’t copy the MCP configuration", func() (string, error) {
+			a.copyText("Couldn’t copy the MCP configuration", func() (string, error) {
 				live, err := a.mcp.ClientConfig()
 				if err != nil {
 					return "", err
@@ -542,7 +542,7 @@ func (a *App) mcpConfigBlock(c *ui.Context, disabled bool) {
 	})
 }
 
-func (a *App) copyMCPText(failureTitle string, content func() (string, error), copied func()) {
+func (a *App) copyText(failureTitle string, content func() (string, error), copied func()) {
 	go func() {
 		text, err := content()
 		if err == nil {
