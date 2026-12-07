@@ -379,8 +379,14 @@ func (a *App) mcpSettings(c *ui.Context) {
 		}
 		a.mcpConfigBlock(c, busy)
 		ui.Column(c).FillWidth().Gap(4).Children(func() {
-			ui.Text(c, "Keep BaseDeck open and try this prompt in your MCP client:").TextColor(c.Theme().TextMuted)
-			ui.Text(c, "Use BaseDeck to list my database connections and ask me which one to explore.").Key("mcp-example-prompt").FillWidth().Selectable()
+			ui.Text(c, "Keep BaseDeck open and paste this into your MCP client.").TextColor(c.Theme().TextMuted)
+			const prompt = "Use BaseDeck to list my database connections and ask me which one to explore."
+			mcpSnippet(c, "Example prompt", prompt, "mcp-example-prompt", func() {
+				if iconButton(c, "copy", "Copy example prompt", "mcp-prompt-copy", false) {
+					mygo.Clipboard.WriteText(prompt)
+					a.status = "Example prompt copied"
+				}
+			})
 		})
 	}
 }
@@ -470,24 +476,30 @@ func (a *App) mcpConfigBlock(c *ui.Context, disabled bool) {
 	// Render only the applied endpoint and a placeholder; the token never enters the UI tree.
 	config := mcpclient.HTTPConnection("127.0.0.1:"+strconv.Itoa(a.settings.MCPPort), "••••••••")
 	preview, _ := config.ConfigText(selected)
+	mcpSnippet(c, format, preview, "mcp-config-preview", func() {
+		if iconButton(c, "copy", "Copy configuration with token", "mcp-config-copy", disabled) {
+			a.work("Couldn’t copy the MCP configuration", func() error {
+				live, err := a.mcp.ClientConfig()
+				if err != nil {
+					return err
+				}
+				text, err := live.ConfigText(selected)
+				if err == nil {
+					mygo.Clipboard.WriteText(text)
+				}
+				return err
+			}, func() { a.status = "Configuration copied with token" })
+		}
+	})
+}
+
+func mcpSnippet(c *ui.Context, title, text, key string, copyButton func()) {
 	ui.Column(c).FillWidth().Padding(8, 12, 12, 12).Gap(4).Radius(6).Border(1, c.Theme().Border).Background(mix(c.Theme().Surface, c.Theme().SurfaceHover, 0.5)).Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-			ui.Text(c, format).FontSize(11).TextColor(c.Theme().TextMuted).Grow(1)
-			if iconButton(c, "copy", "Copy configuration with token", "mcp-config-copy", disabled) {
-				a.work("Couldn’t copy the MCP configuration", func() error {
-					live, err := a.mcp.ClientConfig()
-					if err != nil {
-						return err
-					}
-					text, err := live.ConfigText(selected)
-					if err == nil {
-						mygo.Clipboard.WriteText(text)
-					}
-					return err
-				}, func() { a.status = "Configuration copied with token" })
-			}
+			ui.Text(c, title).FontSize(11).TextColor(c.Theme().TextMuted).Grow(1)
+			copyButton()
 		})
-		ui.Text(c, preview).Key("mcp-config-preview").Font("monospace").FontSize(12).FillWidth().Selectable()
+		ui.Text(c, text).Key(key).Font("monospace").FontSize(12).FillWidth().Selectable()
 	})
 }
 
