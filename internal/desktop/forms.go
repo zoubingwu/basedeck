@@ -165,7 +165,7 @@ func (a *App) formCheckbox(c *ui.Context, key, label string) {
 	ui.Checkbox(c, a.flags[key], label)
 }
 func (a *App) chooseFile(jsonFile bool) {
-	a.work(func() error {
+	a.work("Couldn’t open the file", func() error {
 		files, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: a.win})
 		if err != nil || len(files) == 0 {
 			return err
@@ -186,7 +186,7 @@ func (a *App) chooseFile(jsonFile bool) {
 }
 func (a *App) testConnection() {
 	p := a.formValue()
-	a.work(func() error {
+	a.work("Couldn’t connect to "+p.Label(), func() error {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		if len(p.EncryptedOptions) > 0 {
@@ -205,7 +205,7 @@ func (a *App) testConnection() {
 }
 func (a *App) saveConnection() {
 	p := a.formValue()
-	a.work(func() error {
+	a.work("Couldn’t save the connection", func() error {
 		if p.Name == "" {
 			return errors.New("connection name is required")
 		}
@@ -213,7 +213,7 @@ func (a *App) saveConnection() {
 	}, func() { a.connections, _ = a.store.Connections(); a.editing = false; a.importURL = "" })
 }
 func (a *App) deleteConnection(p model.Connection) {
-	a.work(func() error {
+	a.work("Couldn’t delete the connection", func() error {
 		result, err := mygo.Dialog.Message(mygo.MessageOptions{Parent: a.win, Type: mygo.MessageWarning, Message: "Delete connection '" + p.Label() + "'?", Buttons: []string{"Cancel", "Delete"}, CancelButton: 0, DestructiveButtons: []int{1}})
 		if err != nil || result.Button != 1 {
 			return err
@@ -313,7 +313,7 @@ func (a *App) appearanceSettings(c *ui.Context) {
 			c.Key("appearance-" + strings.ToLower(mode))
 			if ui.Radio(c, &a.settings.Appearance, mode, mode).Disabled(a.pending > 0).Changed() {
 				appearance := a.settings.Appearance
-				a.work(func() error {
+				a.work("Couldn’t save the appearance", func() error {
 					settings := a.store.Settings()
 					settings.Appearance = appearance
 					return a.store.SaveSettings(settings)
@@ -326,18 +326,18 @@ func (a *App) privacySettings(c *ui.Context) {
 	c.Key("usage-statistics")
 	if ui.Checkbox(c, &a.usageEnabled, "Share optional usage statistics").Disabled(a.pending > 0).Changed() {
 		enabled := a.usageEnabled
-		a.work(func() error { return platform.SaveUsageEnabled(a.store, enabled) }, nil)
+		a.work("Couldn’t save privacy settings", func() error { return platform.SaveUsageEnabled(a.store, enabled) }, nil)
 	}
 	ui.Text(c, "BaseDeck attempts to send a random installation ID, app version, operating system, and CPU architecture at most once every 24 hours. This pseudonymous ID is not derived from your hardware. The server adds a coarse country and region and does not store your raw IP address.").TextColor(c.Theme().TextMuted)
 	ui.Divider(c)
 	if ui.Button(c, "Reset random ID").Height(36).Disabled(a.pending > 0).Clicked() {
-		a.work(func() error { return platform.ResetUsageID(a.store) }, nil)
+		a.work("Couldn’t reset the installation ID", func() error { return platform.ResetUsageID(a.store) }, nil)
 	}
 	ui.Text(c, "A new random ID will be used for the next usage report.").FontSize(12).TextColor(c.Theme().TextMuted)
 }
 func (a *App) checkUpdates() {
 	var next *mygo.Update
-	a.work(func() error { value, err := mygo.Updater.Check(context.Background()); next = value; return err }, func() {
+	a.work("Couldn’t check for updates", func() error { value, err := mygo.Updater.Check(context.Background()); next = value; return err }, func() {
 		a.update = next
 		if next == nil {
 			a.status = "You're up to date"
@@ -351,7 +351,7 @@ func (a *App) installUpdate() {
 	if update == nil {
 		return
 	}
-	a.work(func() error {
+	a.work("Couldn’t install the update", func() error {
 		if err := update.Install(context.Background(), nil); err != nil {
 			return err
 		}
@@ -428,7 +428,7 @@ func (a *App) mcpClientSetup(c *ui.Context, actionsDisabled bool) {
 			}
 			if ui.PrimaryButton(c, label).Height(32).Disabled(actionsDisabled || !canAdd).Clicked() && canAdd {
 				client := a.mcpClients[index]
-				a.work(func() error {
+				a.work("Couldn’t add BaseDeck to "+client.Name, func() error {
 					config, err := a.mcp.ClientConfig()
 					if err != nil {
 						return err
@@ -454,7 +454,7 @@ func (a *App) mcpConfigBlock(c *ui.Context, disabled bool) {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
 			ui.Text(c, format).FontSize(11).TextColor(c.Theme().TextMuted).Grow(1)
 			if iconButton(c, "copy", "Copy configuration with token", "mcp-config-copy", disabled) {
-				a.work(func() error {
+				a.work("Couldn’t copy the MCP configuration", func() error {
 					live, err := a.mcp.ClientConfig()
 					if err != nil {
 						return err

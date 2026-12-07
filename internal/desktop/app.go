@@ -66,6 +66,7 @@ type App struct {
 	mcpClients           []mcpclient.Client
 	appliedMCP           storage.Settings
 	update               *mygo.Update
+	failure              errorDialog
 	detailOpen           bool
 	detail               string
 	tabs                 []*workspaceTab
@@ -108,7 +109,7 @@ func Run(store *storage.Store, version string) error {
 		}
 		a.win = mygo.NewWindow(options)
 		a.installMenu()
-		a.work(func() error { return a.mcp.Start() }, nil)
+		a.work("Couldn’t start the MCP server", func() error { return a.mcp.Start() }, nil)
 		if mygo.App.Version() != "" && os.Getenv("MYGO_AUTOMATION") == "" {
 			go platform.ReportUsage(store, version)
 		}
@@ -122,14 +123,15 @@ func Run(store *storage.Store, version string) error {
 	})
 	return mygo.App.Run()
 }
-func (a *App) work(fn func() error, done func()) {
+func (a *App) work(failureTitle string, fn func() error, done func()) {
 	a.pending++
 	go func() {
 		err := fn()
 		a.win.Update(func() {
 			a.pending--
 			if err != nil {
-				a.status = err.Error()
+				a.status = ""
+				a.failure.show(failureTitle, err)
 			} else {
 				a.status = ""
 				if done != nil {
@@ -223,7 +225,7 @@ func (a *App) connect(p model.Connection) {
 			a.busy = false
 			a.connectingID = ""
 			if err != nil {
-				a.status = err.Error()
+				a.failure.show("Couldn’t connect to "+p.Label(), err)
 				return
 			}
 			a.profile = profile
@@ -493,7 +495,7 @@ func (a *App) exportPage() {
 	if a.entity != nil {
 		name = a.entity.Name + ".csv"
 	}
-	a.work(func() error {
+	a.work("Couldn’t export the data", func() error {
 		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{Parent: a.win, DefaultPath: name, Filters: []mygo.FileFilter{{Name: "CSV", Extensions: []string{"csv"}}}})
 		if err != nil || path == "" {
 			return err
