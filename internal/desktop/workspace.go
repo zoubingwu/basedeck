@@ -115,6 +115,7 @@ func (a *App) openSettings() {
 	a.usageEnabled = platform.UsageEnabled(a.store)
 	a.mcpClientName = manualMCPClient
 	a.mcpClients = nil
+	a.mcpRegistration = nil
 	a.settingsOpen = true
 	go func() {
 		clients := mcpclient.Discover()

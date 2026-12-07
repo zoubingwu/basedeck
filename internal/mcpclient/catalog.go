@@ -32,19 +32,25 @@ func serverKeys(name string) []string {
 	return []string{"mcpServers", "basedeck"}
 }
 
-func (c Connection) entry(name string) map[string]any {
-	entry := map[string]any{"headers": c.Headers}
-	switch name {
+func endpointField(client string) string {
+	switch client {
 	case "Gemini CLI":
-		entry["httpUrl"] = c.URL
+		return "httpUrl"
 	case "Windsurf":
-		entry["serverUrl"] = c.URL
-	case "Cursor", "Zed":
-		entry["url"] = c.URL
-	case "OpenCode":
-		entry["type"], entry["url"], entry["oauth"] = "remote", c.URL, false
+		return "serverUrl"
 	default:
-		entry["type"], entry["url"] = c.Type, c.URL
+		return "url"
+	}
+}
+
+func (c Connection) entry(name string) map[string]any {
+	entry := map[string]any{"headers": c.Headers, endpointField(name): c.URL}
+	switch name {
+	case "Gemini CLI", "Windsurf", "Cursor", "Zed":
+	case "OpenCode":
+		entry["type"], entry["oauth"] = "remote", false
+	default:
+		entry["type"] = c.Type
 		if name == "GitHub Copilot CLI" {
 			entry["tools"] = []string{"*"}
 		}
