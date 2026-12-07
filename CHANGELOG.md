@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.34.1
+
+- Open connection editors, Preferences, URL import, cell inspection, and error details in native windows. Error messages support selection and copying.
+- Restore title bar dragging on macOS and show connection progress on the selected card.
+- Verify catalog access before opening a saved connection, including the configured BigQuery dataset. Show provider errors when access has been revoked.
+- Set up read-only MCP in detected clients directly from Preferences, remove an existing registration, and copy a sample prompt.
+
 ## 0.34.0
 
 - Rebuilt the desktop app in Go with MyGo native UI, without a WebView.
