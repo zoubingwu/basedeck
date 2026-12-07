@@ -46,14 +46,21 @@ From the welcome screen of an isolated E2E build, run `python3 scripts/smoke-con
 
 ## MCP
 
-In Preferences → MCP, turn on the local server. Select the connections to share and save your changes. Choose a detected client to preview its configuration, then click **Add server** to write the entry. **Manual (JSON)** shows the standard HTTP MCP configuration for copying. The preview masks the token; the copy icon includes the full token in the selected format. Keep BaseDeck running. Turning the server off immediately stops access.
+In Preferences → MCP, turn on the local server. Select the connections to share and save your changes. Choose any supported client to preview or copy its configuration. When BaseDeck detects the client, click **Add server** to register it. **Manual (JSON)** shows the standard HTTP MCP configuration for copying. The preview masks the token; the copy icon includes the full token in the selected format. Keep BaseDeck running. Turning the server off immediately stops access.
 
-| Client | User configuration | BaseDeck entry |
+| Client | Default user configuration | BaseDeck entry |
 | --- | --- | --- |
-| Codex | `$CODEX_HOME/config.toml` (default `~/.codex/config.toml`) | `[mcp_servers.basedeck]` with `url` and `http_headers.Authorization` |
-| Claude Code | `~/.claude.json` by default, via `claude mcp add-json --scope user basedeck -` | `mcpServers.basedeck` with `type: "http"`, `url` and `headers.Authorization` |
+| [Codex](https://developers.openai.com/codex/mcp/) | `~/.codex/config.toml` (honors `CODEX_HOME`) | `mcp_servers.basedeck` with `url` and `http_headers` |
+| [Claude Code](https://code.claude.com/docs/en/mcp#mcp-installation-scopes) | `~/.claude.json`, via the user-scoped CLI | `mcpServers.basedeck` with `type: "http"`, `url` and `headers` |
+| [Cursor](https://cursor.com/docs/context/mcp) | `~/.cursor/mcp.json` | `mcpServers.basedeck` with `url` and `headers` |
+| [Gemini CLI](https://geminicli.com/docs/tools/mcp-server/) | `~/.gemini/settings.json` (honors `GEMINI_CLI_HOME`) | `mcpServers.basedeck` with `httpUrl` and `headers` |
+| [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers) | `~/.copilot/mcp-config.json` (honors `COPILOT_HOME`) | `mcpServers.basedeck` with `type: "http"`, `url`, `headers` and `tools` |
+| [OpenCode](https://opencode.ai/docs/mcp-servers/) | `~/.config/opencode/opencode.json` or existing `opencode.jsonc` | `mcp.servers.basedeck` with `type: "remote"`, `url`, `headers` and `oauth: false` |
+| [VS Code](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) | Default editor profile, `Code/User/mcp.json` under the OS user configuration directory | `servers.basedeck` with `type: "http"`, `url` and `headers` |
+| [Windsurf](https://github.com/appcircleio/appcircle-mcp/blob/main/docs/installation_guides/windsurf.md) | `~/.codeium/windsurf/mcp_config.json` | `mcpServers.basedeck` with `serverUrl` and `headers` |
+| [Zed](https://zed.dev/docs/ai/mcp) | `~/.config/zed/settings.json` or `%APPDATA%/Zed/settings.json` on Windows | `context_servers.basedeck` with `url` and `headers` |
 
-The default URL is `http://127.0.0.1:46867/mcp`. The selected client stores a bearer token in its user configuration. Reload the client if it was already open. Codex and Claude Code each document their own MCP configuration locations. Codex uses `~/.agents/skills` for skills. [Codex MCP](https://developers.openai.com/codex/mcp/) · [Claude Code MCP scopes](https://code.claude.com/docs/en/mcp#mcp-installation-scopes) · [Codex skills](https://developers.openai.com/codex/skills/)
+The default URL is `http://127.0.0.1:46867/mcp`. The selected client stores the bearer token in its user configuration. Reload the client if it was already open. These clients document their own MCP configuration locations. Codex documents `~/.agents/skills` for [skill discovery](https://developers.openai.com/codex/skills/).
 
 Tools: `list_connections`, `get_connection_info`, `browse_catalog`, `get_entity_schema`, `read_entity`. Entity tools require an explicit connection ID. MCP never returns database passwords, private keys or API tokens, and never accepts arbitrary SQL. Disabling sharing revokes access on existing sessions too.
 
