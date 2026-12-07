@@ -82,7 +82,7 @@ The Windows installer also closes the old stable installation before installing 
 
 Native builds use MyGo to check the public GitHub Releases feed and verify signed updates. The website serves public update metadata for older Electrobun clients.
 
-The private source repository and public `basedeck-releases` repository remain separate. Build and verify both platform artifacts before publishing the release. Public workflows create drafts; publication is a separate step.
+The private source repository and public `basedeck-releases` repository remain separate. Pushing a version tag triggers the public workflow. It builds and verifies the macOS and Windows packages, publishes the release after all assets upload, then syncs the website.
 
 Current candidate builds use ad-hoc macOS app signatures and an unsigned Windows installer. Their update archives have separate Ed25519 signatures. Developer ID notarization, Windows Authenticode signing and a real existing-user upgrade rehearsal remain distribution checks before public rollout. BigQuery/D1 have API contract verification; live cloud accounts and a standalone TiDB instance have not been verified in this rewrite.
 
