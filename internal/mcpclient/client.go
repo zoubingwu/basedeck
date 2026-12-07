@@ -121,13 +121,14 @@ func (c Client) Install(conn Connection) error {
 		return fmt.Errorf("%s was not detected", c.Name)
 	}
 	if c.configFile != "" {
-		return c.installFile(conn)
+		return c.updateFile(func(data []byte) ([]byte, error) { return c.mergeConfig(data, conn) })
+	}
+	if c.Name == "Codex" {
+		_, err := c.codexRegistration(conn, addRegistration)
+		return err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	if c.Name == "Codex" {
-		return c.installCodex(ctx, conn)
-	}
 	body, err := json.Marshal(conn)
 	if err != nil {
 		return err
@@ -149,16 +150,24 @@ func (c Client) Install(conn Connection) error {
 }
 
 // Claude rejects duplicate names. Treat the same user-scoped entry as success.
-func claudeHasConnection(want Connection) bool {
+func claudeConfigPath() (string, error) {
 	dir := os.Getenv("CLAUDE_CONFIG_DIR")
 	if dir == "" {
 		home, err := os.UserHomeDir()
 		if err != nil {
-			return false
+			return "", err
 		}
 		dir = home
 	}
-	data, err := os.ReadFile(filepath.Join(dir, ".claude.json"))
+	return filepath.Join(dir, ".claude.json"), nil
+}
+
+func claudeHasConnection(want Connection) bool {
+	path, err := claudeConfigPath()
+	if err != nil {
+		return false
+	}
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return false
 	}

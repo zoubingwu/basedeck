@@ -70,7 +70,7 @@ func insertMember(data []byte, pos int, hasMembers bool, depth int, member map[s
 	return append(out, data[pos:]...), nil
 }
 
-func (c Client) installFile(conn Connection) error {
+func (c Client) updateFile(edit func([]byte) ([]byte, error)) error {
 	path := c.configFile
 	if _, err := os.Lstat(path); err == nil {
 		path, err = filepath.EvalSymlinks(path)
@@ -89,7 +89,7 @@ func (c Client) installFile(conn Connection) error {
 	if err != nil && !newFile {
 		return err
 	}
-	data, err := c.mergeConfig(old, conn)
+	data, err := edit(old)
 	if err != nil || bytes.Equal(old, data) {
 		return err
 	}
@@ -115,7 +115,7 @@ func (c Client) installFile(conn Connection) error {
 		return err
 	}
 	if !bytes.Equal(old, current) {
-		return errors.New("The client configuration changed. Try adding BaseDeck again.")
+		return errors.New("The client configuration changed. Try again.")
 	}
 	return os.Rename(tmp.Name(), path)
 }

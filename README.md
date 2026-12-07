@@ -46,7 +46,7 @@ From the welcome screen of an isolated E2E build, run `python3 scripts/smoke-con
 
 ## MCP
 
-In Preferences → MCP, turn on the local server. All saved connections, including ones added later, are available read-only. Choose a detected client to preview its configuration, then click **Add server** to register it. For manual setup, copy the standard JSON configuration. This is also available when no clients are detected. The preview masks the token; the copy icon includes the full token in the selected format. Keep BaseDeck running. Turning the server off immediately stops access.
+In Preferences → MCP, turn on the local server. All saved connections, including ones added later, are available read-only. Choose a detected client to preview its configuration, then click **Add server** to register it. Once registered, the button changes to **Remove server**. Removing it affects only that client. For manual setup, copy the standard JSON configuration. This is also available when no clients are detected. The preview masks the token; the copy icon includes the full token in the selected format. Keep BaseDeck running and try “Use BaseDeck to list my database connections and ask me which one to explore.” Turning the server off immediately stops access.
 
 | Client | Default user configuration | BaseDeck entry |
 | --- | --- | --- |

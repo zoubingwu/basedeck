@@ -61,6 +61,7 @@ type App struct {
 	flags                map[string]*bool
 	settingsOpen         bool
 	settings             storage.Settings
+	mcpRegistration      *registrationStatus
 	mcpClientName        string
 	mcpClients           []mcpclient.Client
 	update               *mygo.Update

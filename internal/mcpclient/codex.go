@@ -5,10 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
+	"time"
 )
 
-func (c Client) installCodex(ctx context.Context, conn Connection) error {
+func (c Client) withCodex(ctx context.Context, action func(codexRPC) error) error {
 	cmd := c.command(ctx, "app-server")
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
@@ -37,46 +37,74 @@ func (c Client) installCodex(ctx context.Context, conn Connection) error {
 	if err := in.Encode(map[string]string{"method": "initialized"}); err != nil {
 		return err
 	}
-	var current struct {
-		Layers []struct {
-			Name struct {
-				Type    string
-				Profile *string
-			}
-			Version string
-		}
-		Config struct {
+	return action(rpc)
+}
+
+func (c Client) codexRegistration(conn Connection, op registrationOp) (bool, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	var added bool
+	err := c.withCodex(ctx, func(rpc codexRPC) error {
+		type config struct {
 			Servers map[string]json.RawMessage `json:"mcp_servers"`
 		}
-	}
-	if err := rpc.call(2, "config/read", map[string]any{"includeLayers": true}, &current); err != nil {
-		return err
-	}
-	if existing, ok := current.Config.Servers["basedeck"]; ok {
-		var entry struct {
-			URL     string
-			Headers map[string]string `json:"http_headers"`
+		var current struct {
+			Config config
+			Layers []struct {
+				Name struct {
+					Type    string
+					Profile *string
+				}
+				Config  config
+				Version string
+			}
 		}
-		if json.Unmarshal(existing, &entry) != nil || !strings.HasPrefix(entry.URL, "http://127.0.0.1:") || entry.Headers["Authorization"] != conn.Headers["Authorization"] {
-			return errors.New("Codex already has a different basedeck entry. Rename or remove it before adding BaseDeck.")
+		if err := rpc.call(2, "config/read", map[string]any{"includeLayers": true}, &current); err != nil {
+			return err
 		}
-	}
-	var written struct{ Status string }
-	params := map[string]any{
-		"keyPath": "mcp_servers.basedeck", "mergeStrategy": "upsert",
-		"value": map[string]any{"url": conn.URL, "http_headers": conn.Headers},
-	}
-	for _, layer := range current.Layers {
-		if layer.Name.Type == "user" && layer.Name.Profile == nil {
-			params["expectedVersion"] = layer.Version
-			break
+		var version string
+		var entry json.RawMessage
+		for _, layer := range current.Layers {
+			if layer.Name.Type == "user" && layer.Name.Profile == nil {
+				version = layer.Version
+				entry = layer.Config.Servers["basedeck"]
+				break
+			}
 		}
-	}
-	err = rpc.call(3, "config/value/write", params, &written)
-	if err == nil && written.Status != "ok" {
-		return errors.New("Codex saved the entry, but a higher-priority configuration overrides it.")
-	}
-	return err
+		if inherited := current.Config.Servers["basedeck"]; inherited != nil && entry == nil {
+			return errors.New("Codex configures basedeck outside the user configuration.")
+		}
+		var err error
+		added, err = c.matchesEndpoint(entry, conn.URL)
+		if err != nil || op == inspectRegistration || (op == removeRegistration && !added) {
+			return err
+		}
+		params := map[string]any{"keyPath": "mcp_servers.basedeck", "mergeStrategy": "replace", "value": nil}
+		if op == addRegistration {
+			if added {
+				var existing struct {
+					Headers map[string]string `json:"http_headers"`
+				}
+				if json.Unmarshal(entry, &existing) != nil || existing.Headers["Authorization"] != conn.Headers["Authorization"] {
+					return errors.New("Codex already has a basedeck entry with different credentials.")
+				}
+			}
+			params["mergeStrategy"] = "upsert"
+			params["value"] = map[string]any{"url": conn.URL, "http_headers": conn.Headers}
+		}
+		if version != "" {
+			params["expectedVersion"] = version
+		}
+		var written struct{ Status string }
+		if err := rpc.call(3, "config/value/write", params, &written); err != nil {
+			return err
+		}
+		if written.Status != "ok" {
+			return errors.New("A higher-priority Codex configuration overrides this entry.")
+		}
+		return nil
+	})
+	return added, err
 }
 
 type codexRPC struct {

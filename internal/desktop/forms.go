@@ -368,6 +368,7 @@ func (a *App) mcpSettings(c *ui.Context) {
 		if ui.Switch(c, &enabled).Label(label).Disabled(busy).Changed() {
 			a.work("Couldn’t change MCP settings", func() error { return a.setMCPEnabled(enabled) }, func() {
 				a.settings.MCPEnabled = enabled
+				a.mcpRegistration = nil
 			})
 		}
 	})
@@ -377,6 +378,10 @@ func (a *App) mcpSettings(c *ui.Context) {
 			a.mcpClientPicker(c, busy)
 		}
 		a.mcpConfigBlock(c, busy)
+		ui.Column(c).FillWidth().Gap(4).Children(func() {
+			ui.Text(c, "Keep BaseDeck open and try this prompt in your MCP client:").TextColor(c.Theme().TextMuted)
+			ui.Text(c, "Use BaseDeck to list my database connections and ask me which one to explore.").Key("mcp-example-prompt").FillWidth().Selectable()
+		})
 	}
 }
 
@@ -392,24 +397,68 @@ func (a *App) mcpClientPicker(c *ui.Context, busy bool) {
 	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 		c.Key("mcp-client-select")
 		if ui.Select(c, &a.mcpClientName, options).Label("MCP client").Grow(1).Height(32).Disabled(busy).Changed() {
+			a.mcpRegistration = nil
 			a.status = ""
 		}
 		index := slices.IndexFunc(a.mcpClients, func(client mcpclient.Client) bool { return client.Name == a.mcpClientName })
 		if index < 0 {
 			return
 		}
-		c.Key("mcp-client-confirm")
-		if ui.PrimaryButton(c, "Add server").Height(32).Disabled(busy).Clicked() {
-			client := a.mcpClients[index]
-			a.work("Couldn’t add BaseDeck to "+client.Name, func() error {
-				config, err := a.mcp.ClientConfig()
-				if err != nil {
-					return err
-				}
-				return client.Install(config)
-			}, func() { a.status = "BaseDeck added to " + client.Name })
-		}
+		a.mcpRegistrationButton(c, a.mcpClients[index], busy)
 	})
+	if status := a.mcpRegistration; status != nil && status.client == a.mcpClientName && status.err != nil {
+		ui.Text(c, status.err.Error()).TextColor(c.Theme().TextMuted).FillWidth().Selectable()
+	}
+}
+
+type registrationStatus struct {
+	client       string
+	ready, added bool
+	err          error
+}
+
+func (a *App) mcpRegistrationButton(c *ui.Context, client mcpclient.Client, busy bool) {
+	endpoint := mcpclient.HTTPConnection("127.0.0.1:"+strconv.Itoa(a.settings.MCPPort), "").URL
+	status := a.mcpRegistration
+	if !busy && (status == nil || status.client != client.Name) {
+		status = &registrationStatus{client: client.Name}
+		a.mcpRegistration = status
+		go func() {
+			added, err := client.Registered(endpoint)
+			a.win.Update(func() { status.added, status.err, status.ready = added, err, true })
+		}()
+	}
+	label := "Checking…"
+	ready := status != nil && status.client == client.Name && status.ready
+	if ready {
+		switch {
+		case status.err != nil:
+			label = "Unavailable"
+		case status.added:
+			ui.Text(c, "Added").Key("mcp-client-added").TextColor(c.Theme().TextMuted)
+			label = "Remove server"
+		default:
+			label = "Add server"
+		}
+	}
+	c.Key("mcp-client-confirm")
+	if !ui.PrimaryButton(c, label).Height(32).Disabled(busy || !ready || status.err != nil).Clicked() {
+		return
+	}
+	a.mcpRegistration = nil
+	if status.added {
+		a.work("Couldn’t remove BaseDeck from "+client.Name, func() error {
+			return client.Remove(endpoint)
+		}, func() { a.status = "BaseDeck removed from " + client.Name })
+		return
+	}
+	a.work("Couldn’t add BaseDeck to "+client.Name, func() error {
+		config, err := a.mcp.ClientConfig()
+		if err != nil {
+			return err
+		}
+		return client.Install(config)
+	}, func() { a.status = "BaseDeck added to " + client.Name })
 }
 
 func (a *App) mcpConfigBlock(c *ui.Context, disabled bool) {
