@@ -20,11 +20,16 @@ import (
 	"github.com/zoubingwu/basedeck/internal/model"
 )
 
-type fixtureTransport struct{ oversized, nested bool }
+type fixtureTransport struct {
+	oversized, nested                      bool
+	emptyRoot, emptyDataset, mixedDatasets bool
+	datasetStatus, d1QueryStatus           int
+}
 
 func (f fixtureTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	path := r.URL.Path
 	var out string
+	status := http.StatusOK
 	switch {
 	case r.URL.Host == "oauth2.googleapis.com":
 		out = `{"access_token":"fixture-token","token_type":"Bearer","expires_in":3600}`
@@ -32,7 +37,15 @@ func (f fixtureTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 		out = `{"success":true,"result":[{"id":"account","name":"Fixture"}],"result_info":{"total_pages":1}}`
 	case path == "/client/v4/accounts/account/d1/database":
 		out = `{"success":true,"result":[{"uuid":"database","name":"Fixture DB"}],"result_info":{"total_pages":1}}`
+		if f.emptyRoot {
+			out = `{"success":true,"result":[]}`
+		}
 	case strings.HasSuffix(path, "/raw"):
+		if f.d1QueryStatus != 0 {
+			status = f.d1QueryStatus
+			out = `{"errors":[{"message":"query denied"}]}`
+			break
+		}
 		var in struct {
 			SQL string `json:"sql"`
 		}
@@ -61,8 +74,23 @@ func (f fixtureTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 		}
 	case path == "/bigquery/v2/projects/project/datasets":
 		out = `{"datasets":[{"datasetReference":{"datasetId":"dataset"}}]}`
+		if f.mixedDatasets {
+			out = `{"datasets":[{"datasetReference":{"datasetId":"dataset"}},{"datasetReference":{"datasetId":"other"}}]}`
+		}
+		if f.emptyRoot {
+			out = `{}`
+		}
 	case path == "/bigquery/v2/projects/project/datasets/dataset/tables":
 		out = `{"tables":[{"tableReference":{"tableId":"inventory"},"type":"TABLE"},{"tableReference":{"tableId":"inventory_view"},"type":"VIEW"},{"tableReference":{"tableId":"inventory_external"},"type":"EXTERNAL"},{"tableReference":{"tableId":"inventory_materialized"},"type":"MATERIALIZED_VIEW"}]}`
+		if f.emptyDataset {
+			out = `{"tables":[]}`
+		}
+		if f.datasetStatus != 0 {
+			status = f.datasetStatus
+			out = `{"error":{"message":"dataset unavailable"}}`
+		}
+	case path == "/bigquery/v2/projects/project/datasets/other/tables" && f.mixedDatasets:
+		out = `{"tables":[]}`
 	case strings.HasSuffix(path, "/data"):
 		if strings.Contains(path, "/inventory_external/") || strings.Contains(path, "/inventory_materialized/") {
 			return nil, fmt.Errorf("tabledata.list is unavailable for this table type")
@@ -135,7 +163,7 @@ func (f fixtureTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	default:
 		return nil, fmt.Errorf("unexpected cloud request %s %s", r.Method, r.URL)
 	}
-	return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(strings.NewReader(out)), Request: r}, nil
+	return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(strings.NewReader(out)), Request: r}, nil
 }
 func queryOffset(query string) int {
 	_, value, _ := strings.Cut(query, " OFFSET ")
@@ -180,7 +208,8 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	for _, p := range []model.Connection{{Kind: "d1", Options: map[string]any{"apiToken": "fixture-only"}}, {Kind: "bigquery", Options: map[string]any{"projectId": "project", "serviceAccountJson": string(account)}}} {
-		roots, err := service.Catalog(ctx, p, "")
+		checkCloudAccess(ctx, p)
+		roots, err := service.OpenCatalog(ctx, p)
 		must(err)
 		check(len(roots) == 1, "cloud namespaces missing")
 		tables, err := service.Catalog(ctx, p, roots[0].ID)
@@ -232,4 +261,32 @@ func main() {
 		}
 		fmt.Println("PASS:", p.Kind, "API contract: catalog, schema, preview, pagination, null/text values")
 	}
+}
+
+func checkCloudAccess(ctx context.Context, p model.Connection) {
+	verify := func(f fixtureTransport, want string, count int) {
+		service := connectors.NewWithClient(&http.Client{Transport: f})
+		defer service.Close()
+		roots, err := service.OpenCatalog(ctx, p)
+		if want == "" {
+			must(err)
+			check(len(roots) == count, "unexpected number of accessible cloud roots")
+			return
+		}
+		check(err != nil && strings.Contains(err.Error(), want), fmt.Sprintf("%s: expected %q, got %v", p.Kind, want, err))
+	}
+	if p.Kind == "d1" {
+		verify(fixtureTransport{emptyRoot: true}, "No D1 databases", 0)
+		verify(fixtureTransport{d1QueryStatus: 403}, "403", 0)
+		return
+	}
+	verify(fixtureTransport{emptyRoot: true}, "No BigQuery datasets", 0)
+	verify(fixtureTransport{emptyDataset: true}, "", 1)
+	verify(fixtureTransport{datasetStatus: 403}, "403", 0)
+	verify(fixtureTransport{mixedDatasets: true, datasetStatus: 403}, "", 2)
+	p.Options["defaultDataset"] = "dataset"
+	defer delete(p.Options, "defaultDataset")
+	verify(fixtureTransport{emptyRoot: true, emptyDataset: true}, "", 1)
+	verify(fixtureTransport{mixedDatasets: true, datasetStatus: 403}, "403", 0)
+	verify(fixtureTransport{emptyRoot: true, datasetStatus: 404}, "404", 0)
 }

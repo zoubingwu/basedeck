@@ -18,6 +18,15 @@ import (
 	"golang.org/x/oauth2/google"
 )
 
+type cloudAPIError struct {
+	status  int
+	message string
+}
+
+func (e *cloudAPIError) Error() string {
+	return fmt.Sprintf("cloud API %d: %s", e.status, e.message)
+}
+
 func (s *Service) request(ctx context.Context, p model.Connection, method, path string, body any, out any) error {
 	var input io.Reader
 	if body != nil {
@@ -75,7 +84,7 @@ func (s *Service) request(ctx context.Context, p model.Connection, method, path 
 		if message == "" && len(detail.Errors) > 0 {
 			message = detail.Errors[0].Message
 		}
-		return fmt.Errorf("cloud API %d: %s", resp.StatusCode, message)
+		return &cloudAPIError{status: resp.StatusCode, message: message}
 	}
 	decoder := json.NewDecoder(bytes.NewReader(b))
 	decoder.UseNumber()
