@@ -71,6 +71,7 @@ type App struct {
 	mcpClients           []mcpclient.Client
 	update               *mygo.Update
 	errorWindow          *mygo.Window
+	errorTitle           string
 	errorMessage         string
 	detailOpen           bool
 	detail               string
