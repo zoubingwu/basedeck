@@ -118,7 +118,7 @@ func (a *App) openSettings() {
 	a.settings.MCPConnections = slices.Clone(a.settings.MCPConnections)
 	a.settingsOpen = true
 	go func() {
-		clients := mcpclient.Installed()
+		clients := mcpclient.Discover()
 		a.win.Update(func() { a.mcpClients = clients })
 	}()
 }

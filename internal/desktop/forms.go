@@ -421,7 +421,12 @@ func (a *App) mcpClientSetup(c *ui.Context, actionsDisabled bool) {
 			selected := a.mcpClientName
 			index := slices.IndexFunc(a.mcpClients, func(client mcpclient.Client) bool { return client.Name == selected })
 			c.Key("mcp-client-confirm")
-			if ui.PrimaryButton(c, "Add server").Height(32).Disabled(actionsDisabled || index < 0).Clicked() && index >= 0 {
+			canAdd := index >= 0 && a.mcpClients[index].Detected
+			label := "Add server"
+			if index >= 0 && !canAdd {
+				label = "Not detected"
+			}
+			if ui.PrimaryButton(c, label).Height(32).Disabled(actionsDisabled || !canAdd).Clicked() && canAdd {
 				client := a.mcpClients[index]
 				a.work(func() error {
 					config, err := a.mcp.ClientConfig()

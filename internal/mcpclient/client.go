@@ -31,21 +31,23 @@ func (c Connection) ConfigText(client string) (string, error) {
 	if client == "Codex" {
 		return fmt.Sprintf("[mcp_servers.basedeck]\nurl = %q\n\n[mcp_servers.basedeck.http_headers]\nAuthorization = %q", c.URL, c.Headers["Authorization"]), nil
 	}
-	b, err := json.MarshalIndent(map[string]any{"mcpServers": map[string]Connection{"basedeck": c}}, "", "  ")
+	b, err := json.MarshalIndent(configObject(serverKeys(client), c.entry(client)), "", "  ")
 	return string(b), err
 }
 
 type Client struct {
-	Name   string
-	path   string
-	script string
+	Name       string
+	path       string
+	script     string
+	configFile string
+	Detected   bool
 }
 
-func Installed() []Client {
+func Discover() []Client {
 	home, _ := os.UserHomeDir()
 	dirs := filepath.SplitList(os.Getenv("PATH"))
 	if home != "" {
-		dirs = append(dirs, filepath.Join(home, ".local", "bin"), filepath.Join(home, ".codex", "bin"), filepath.Join(home, ".volta", "bin"),
+		dirs = append(dirs, filepath.Join(home, ".local", "bin"), filepath.Join(home, ".codex", "bin"), filepath.Join(home, ".opencode", "bin"), filepath.Join(home, ".volta", "bin"),
 			filepath.Join(home, ".local", "share", "fnm", "aliases", "default", "bin"))
 	}
 	if runtime.GOOS == "darwin" {
@@ -56,21 +58,28 @@ func Installed() []Client {
 	}
 
 	var clients []Client
-	for _, name := range []string{"Codex", "Claude Code"} {
-		exe := "codex"
-		if name == "Claude Code" {
-			exe = "claude"
+	for _, spec := range catalog {
+		client := Client{Name: spec.name}
+		if spec.group != "" && home != "" {
+			client.configFile = configPath(spec.name, home)
+			client.Detected = client.configFile != "" && (regularFile(client.configFile) || applicationInstalled(spec, home))
 		}
 		for _, dir := range dirs {
 			if !filepath.IsAbs(dir) {
 				continue
 			}
-			client, ok := findClient(dir, name, exe)
-			if ok {
-				clients = append(clients, client)
+			if spec.group != "" {
+				if _, err := exec.LookPath(filepath.Join(dir, spec.exe)); err == nil {
+					client.Detected = client.configFile != ""
+					break
+				}
+			} else if cli, ok := findClient(dir, spec.name, spec.exe); ok {
+				client = cli
+				client.Detected = true
 				break
 			}
 		}
+		clients = append(clients, client)
 	}
 	return clients
 }
@@ -106,6 +115,12 @@ func findClient(dir, name, exe string) (Client, bool) {
 }
 
 func (c Client) Install(conn Connection) error {
+	if !c.Detected {
+		return fmt.Errorf("%s was not detected", c.Name)
+	}
+	if c.configFile != "" {
+		return c.installFile(conn)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if c.Name == "Codex" {
