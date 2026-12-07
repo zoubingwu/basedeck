@@ -79,7 +79,9 @@ func Discover() []Client {
 				break
 			}
 		}
-		clients = append(clients, client)
+		if client.Detected {
+			clients = append(clients, client)
+		}
 	}
 	return clients
 }

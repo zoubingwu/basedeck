@@ -112,15 +112,18 @@ func (a *App) openSettings() {
 		a.settings.Appearance = "System"
 	}
 	a.status = ""
-	a.mcpPort = fmt.Sprint(a.settings.MCPPort)
 	a.usageEnabled = platform.UsageEnabled(a.store)
 	a.mcpClientName = manualMCPClient
-	a.appliedMCP = a.settings
-	a.settings.MCPConnections = slices.Clone(a.settings.MCPConnections)
+	a.mcpClients = nil
 	a.settingsOpen = true
 	go func() {
 		clients := mcpclient.Discover()
-		a.win.Update(func() { a.mcpClients = clients })
+		a.win.Update(func() {
+			a.mcpClients = clients
+			if len(clients) > 0 {
+				a.mcpClientName = clients[0].Name
+			}
+		})
 	}()
 }
 func (a *App) viewRoot(c *ui.Context) {

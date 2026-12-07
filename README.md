@@ -6,7 +6,7 @@ A free native desktop browser for database structure and bounded data previews, 
 - Preserves the existing workspace, connection cards and Preferences layout, with restrained light/dark palettes and automatic system appearance.
 - MySQL, TiDB, PostgreSQL, SQLite, BigQuery and Cloudflare D1 connectors.
 - Lazy catalog navigation, field/key inspection, paginated previews, cell copying and CSV export.
-- Explicitly shared connections over a local authenticated MCP endpoint.
+- Read-only access to all saved connections when the local authenticated MCP server is enabled.
 - No built-in AI chat, agent launcher, SQL editor or arbitrary SQL execution.
 
 ## Development
@@ -46,7 +46,7 @@ From the welcome screen of an isolated E2E build, run `python3 scripts/smoke-con
 
 ## MCP
 
-In Preferences → MCP, turn on the local server. Select the connections to share and save your changes. Choose any supported client to preview or copy its configuration. When BaseDeck detects the client, click **Add server** to register it. **Manual (JSON)** shows the standard HTTP MCP configuration for copying. The preview masks the token; the copy icon includes the full token in the selected format. Keep BaseDeck running. Turning the server off immediately stops access.
+In Preferences → MCP, turn on the local server. All saved connections, including ones added later, are available read-only. Choose a detected client to preview its configuration, then click **Add server** to register it. For manual setup, copy the standard JSON configuration. This is also available when no clients are detected. The preview masks the token; the copy icon includes the full token in the selected format. Keep BaseDeck running. Turning the server off immediately stops access.
 
 | Client | Default user configuration | BaseDeck entry |
 | --- | --- | --- |
@@ -62,7 +62,7 @@ In Preferences → MCP, turn on the local server. Select the connections to shar
 
 The default URL is `http://127.0.0.1:46867/mcp`. The selected client stores the bearer token in its user configuration. Reload the client if it was already open. These clients document their own MCP configuration locations. Codex documents `~/.agents/skills` for [skill discovery](https://developers.openai.com/codex/skills/).
 
-Tools: `list_connections`, `get_connection_info`, `browse_catalog`, `get_entity_schema`, `read_entity`. Entity tools require an explicit connection ID. MCP never returns database passwords, private keys or API tokens, and never accepts arbitrary SQL. Disabling sharing revokes access on existing sessions too.
+Tools: `list_connections`, `get_connection_info`, `browse_catalog`, `get_entity_schema`, `read_entity`. Entity tools require an explicit connection ID. MCP never returns database passwords, private keys or API tokens, and never accepts arbitrary SQL. Turning off MCP revokes access for existing sessions too.
 
 For `read_entity`, follow `nextOffset` while `hasMore` is true. The byte budget may shorten a page; a single row that cannot fit by itself is skipped with `truncated: true` and an advancing `nextOffset`, so later rows remain accessible. The desktop shows a warning for these omissions. The smoke checks cover oversized BLOB/text rows through real SQLite/MCP and D1/BigQuery API fixtures.
 
