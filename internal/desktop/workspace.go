@@ -107,6 +107,7 @@ func (a *App) disconnect() {
 	a.connections, _ = a.store.Connections()
 }
 func (a *App) openSettings() {
+	a.configCopiedUntil, a.promptCopiedUntil = time.Time{}, time.Time{}
 	a.settings = a.store.Settings()
 	if a.settings.Appearance == "" {
 		a.settings.Appearance = "System"

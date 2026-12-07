@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 	"github.com/zoubingwu/basedeck/internal/mcpclient"
 	"github.com/zoubingwu/basedeck/internal/model"
@@ -104,12 +105,16 @@ func (a *App) connectionModal(c *ui.Context) {
 					a.formRow(c, func() { a.input(c, "dbName", "Database", false) }, func() { a.formCheckbox(c, "useTLS", "TLS") })
 					a.formCheckbox(c, "sshEnabled", "SSH Tunnel")
 					if *a.flags["sshEnabled"] {
-						a.formRow(c, func() { a.input(c, "sshHost", "SSH Host / Alias", false) }, func() { a.input(c, "sshPort", "SSH Port", false) })
-						a.formRow(c, func() { a.input(c, "sshUser", "SSH User", false) }, func() { a.input(c, "sshPassword", "SSH Password", true) })
-						a.formCheckbox(c, "sshUseKey", "Private Key")
-						if *a.flags["sshUseKey"] {
-							a.formRow(c, func() { a.input(c, "sshPrivateKeyPath", "Private Key Path", false) }, func() { a.input(c, "sshPassphrase", "Key Passphrase", true) })
-						}
+						sshFields(c, "ssh-fields", func() {
+							a.formRow(c, func() { a.input(c, "sshHost", "SSH Host / Alias", false) }, func() { a.input(c, "sshPort", "SSH Port", false) })
+							a.formRow(c, func() { a.input(c, "sshUser", "SSH User", false) }, func() { a.input(c, "sshPassword", "SSH Password", true) })
+							a.formCheckbox(c, "sshUseKey", "Private Key")
+							if *a.flags["sshUseKey"] {
+								sshFields(c, "ssh-key-fields", func() {
+									a.formRow(c, func() { a.input(c, "sshPrivateKeyPath", "Private Key Path", false) }, func() { a.input(c, "sshPassphrase", "Key Passphrase", true) })
+								})
+							}
+						})
 					}
 				}
 			})
@@ -133,9 +138,7 @@ func (a *App) connectionModal(c *ui.Context) {
 				a.editing = false
 				a.importURL = ""
 			}
-			if ui.Button(c, "Test Connection").Key("test-connection").Height(36).Disabled(a.pending > 0).Clicked() {
-				a.testConnection()
-			}
+			a.testConnectionButton(c)
 			if ui.PrimaryButton(c, "Save").Key("save-connection").Height(36).Disabled(a.pending > 0).Clicked() {
 				a.saveConnection()
 			}
@@ -183,10 +186,50 @@ func (a *App) chooseFile(jsonFile bool) {
 		return nil
 	}, nil)
 }
-func (a *App) testConnection() {
+func sshFields(c *ui.Context, key string, fields func()) {
+	c.Key(key)
+	group := ui.Column(c).FillWidth().Gap(16)
+	if !c.Preferences().ReduceMotion {
+		group.Transition(ui.ElementTransition{
+			Duration: 140 * time.Millisecond, Ease: feedbackEase,
+			Enter: &ui.Motion{Y: 4}, Colors: true,
+		})
+	}
+	group.Children(fields)
+}
+
+func (a *App) testConnectionButton(c *ui.Context) {
+	testing := a.connectionTest != nil && a.connectionTest.Err() == nil
+	label := "Test Connection"
+	if testing {
+		label = "Testing…"
+	}
+	c.Key("test-connection")
+	button := ui.Button(c, "").Label(label).MinWidth(128).Height(36).Disabled(a.pending > 0).Busy(testing)
+	button.Children(func() {
+		if testing && !c.Preferences().ReduceMotion {
+			if delay := a.testLoaderAt.Sub(c.Now()); delay > 0 {
+				c.After(delay)
+			} else {
+				c.Key("test-loader")
+				loader := ui.Icon(c, icons["loader"]).Size(16, 16)
+				loader.Rotate(360 * loader.Loop("spin", time.Second, ui.Linear))
+			}
+		}
+		ui.Text(c, label).SingleLine()
+	})
+	if button.Clicked() {
+		a.testConnection(c.Now())
+	}
+}
+
+func (a *App) testConnection(now time.Time) {
 	p := a.formValue()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	a.connectionTest = ctx
+	a.testLoaderAt = now.Add(200 * time.Millisecond)
+	a.status = ""
 	a.work("Couldn’t connect to "+p.Label(), func() error {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		if len(p.EncryptedOptions) > 0 {
 			stored, err := a.store.Connection(p.ID)
@@ -382,9 +425,13 @@ func (a *App) mcpSettings(c *ui.Context) {
 			ui.Text(c, "Keep BaseDeck open and paste this into your MCP client.").TextColor(c.Theme().TextMuted)
 			const prompt = "Use BaseDeck to list my database connections and ask me which one to explore."
 			mcpSnippet(c, "", prompt, "mcp-example-prompt", func() {
-				if iconButton(c, "copy", "Copy example prompt", "mcp-prompt-copy", false) {
-					mygo.Clipboard.WriteText(prompt)
-					a.status = "Example prompt copied"
+				if copyButton(c, "Copy example prompt", "mcp-prompt-copy", false, a.promptCopiedUntil) {
+					a.work("Couldn’t copy the example prompt", func() error {
+						return mygo.Clipboard.Write(transfer.TextData(prompt))
+					}, func() {
+						a.promptCopiedUntil = time.Now().Add(copyHold)
+						a.status = "Example prompt copied"
+					})
 				}
 			})
 		})
@@ -477,18 +524,26 @@ func (a *App) mcpConfigBlock(c *ui.Context, disabled bool) {
 	config := mcpclient.HTTPConnection("127.0.0.1:"+strconv.Itoa(a.settings.MCPPort), "••••••••")
 	preview, _ := config.ConfigText(selected)
 	mcpSnippet(c, format, preview, "mcp-config-preview", func() {
-		if iconButton(c, "copy", "Copy configuration with token", "mcp-config-copy", disabled) {
+		var until time.Time
+		if selected == a.copiedConfigClient {
+			until = a.configCopiedUntil
+		}
+		if copyButton(c, "Copy configuration with token", "mcp-config-copy", disabled, until) {
 			a.work("Couldn’t copy the MCP configuration", func() error {
 				live, err := a.mcp.ClientConfig()
 				if err != nil {
 					return err
 				}
 				text, err := live.ConfigText(selected)
-				if err == nil {
-					mygo.Clipboard.WriteText(text)
+				if err != nil {
+					return err
 				}
-				return err
-			}, func() { a.status = "Configuration copied with token" })
+				return mygo.Clipboard.Write(transfer.TextData(text))
+			}, func() {
+				a.copiedConfigClient = selected
+				a.configCopiedUntil = time.Now().Add(copyHold)
+				a.status = "Configuration copied with token"
+			})
 		}
 	})
 }

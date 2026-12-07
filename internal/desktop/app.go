@@ -56,6 +56,8 @@ type App struct {
 	generation           uint64
 	connectionGeneration uint64
 	editing              bool
+	connectionTest       context.Context
+	testLoaderAt         time.Time
 	form                 model.Connection
 	fields               map[string]*string
 	flags                map[string]*bool
@@ -63,6 +65,9 @@ type App struct {
 	settings             storage.Settings
 	mcpRegistration      *registrationStatus
 	mcpClientName        string
+	copiedConfigClient   string
+	configCopiedUntil    time.Time
+	promptCopiedUntil    time.Time
 	mcpClients           []mcpclient.Client
 	update               *mygo.Update
 	failure              errorDialog
@@ -141,6 +146,7 @@ func (a *App) work(failureTitle string, fn func() error, done func()) {
 	}()
 }
 func (a *App) newForm(p model.Connection) {
+	a.connectionTest = nil
 	a.status = ""
 	a.form = p
 	if a.form.Kind == "" {
