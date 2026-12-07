@@ -550,7 +550,7 @@ func (a *App) copyMCPText(failureTitle string, content func() (string, error), c
 		}
 		a.win.Update(func() {
 			if err != nil {
-				a.failure.show(failureTitle, err)
+				a.showError(failureTitle, err)
 				return
 			}
 			copied()
