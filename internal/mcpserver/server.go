@@ -203,8 +203,5 @@ func (s *Server) ClientConfig() (mcpclient.Connection, error) {
 	if s.http == nil || !s.Store.Settings().MCPEnabled {
 		return mcpclient.Connection{}, errors.New("Start the local MCP server first")
 	}
-	return mcpclient.Connection{
-		Type: "http", URL: "http://" + s.http.Addr + "/mcp",
-		Headers: map[string]string{"Authorization": "Bearer " + s.token},
-	}, nil
+	return mcpclient.HTTPConnection(s.http.Addr, s.token), nil
 }

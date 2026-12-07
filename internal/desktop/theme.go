@@ -64,6 +64,7 @@ var icons = map[string]*ui.SVG{
 	"table":       svgIcon(`<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 3v18"/>`),
 	"settings":    svgIcon(`<path d="m9.5 3-.5 3-2 1-3-.5-2 3 2.5 2v2L2 16l2 3 3-.5 2 1 .5 3h5l.5-3 2-1 3 .5 2-3-2.5-2v-2L22 10l-2-3-3 .5-2-1-.5-3Z"/><circle cx="12" cy="13" r="3"/>`),
 	"disconnect":  svgIcon(`<path d="m19 5 3-3M2 22l3-3m1-7 6 6m-3-9 6 6m-8 2-2 2m12-12 2-2M7 17a5 5 0 0 1 0-7l2-2m7 0a5 5 0 0 1 0 7l-2 2"/>`),
+	"copy":        svgIcon(`<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>`),
 	"refresh":     svgIcon(`<path d="M20 11a8 8 0 0 0-14-5L3 9m0-6v6h6m-5 4a8 8 0 0 0 14 5l3-3m0 6v-6h-6"/>`),
 	"first":       svgIcon(`<path d="m11 6-6 6 6 6m8-12-6 6 6 6"/>`),
 	"previous":    svgIcon(`<path d="m15 6-6 6 6 6"/>`),

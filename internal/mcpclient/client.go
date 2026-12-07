@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,7 +20,17 @@ type Connection struct {
 	Headers map[string]string `json:"headers"`
 }
 
-func (c Connection) ClipboardJSON() (string, error) {
+func HTTPConnection(address, token string) Connection {
+	return Connection{
+		Type: "http", URL: "http://" + address + "/mcp",
+		Headers: map[string]string{"Authorization": "Bearer " + token},
+	}
+}
+
+func (c Connection) ConfigText(client string) (string, error) {
+	if client == "Codex" {
+		return fmt.Sprintf("[mcp_servers.basedeck]\nurl = %q\n\n[mcp_servers.basedeck.http_headers]\nAuthorization = %q", c.URL, c.Headers["Authorization"]), nil
+	}
 	b, err := json.MarshalIndent(map[string]any{"mcpServers": map[string]Connection{"basedeck": c}}, "", "  ")
 	return string(b), err
 }

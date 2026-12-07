@@ -12,6 +12,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/zoubingwu/basedeck/internal/mcpclient"
 	"github.com/zoubingwu/basedeck/internal/model"
 	"github.com/zoubingwu/basedeck/internal/platform"
 	"github.com/zoubingwu/basedeck/internal/storage"
@@ -375,35 +376,8 @@ func (a *App) mcpSettings(c *ui.Context) {
 	}
 
 	ui.Divider(c)
-	ui.Text(c, "Connect a client").FontWeight(500)
 	dirty := a.mcpPort != strconv.Itoa(a.appliedMCP.MCPPort) || !slices.Equal(a.settings.MCPConnections, a.appliedMCP.MCPConnections)
-	ui.Row(c).Wrap().Gap(8).Children(func() {
-		for _, client := range a.mcpClients {
-			c.Key("mcp-client-" + client.Name)
-			if ui.Button(c, "Add to "+client.Name).Disabled(busy || dirty).Clicked() {
-				a.work(func() error {
-					config, err := a.mcp.ClientConfig()
-					if err != nil {
-						return err
-					}
-					return client.Install(config)
-				}, func() { a.status = "BaseDeck added to " + client.Name })
-			}
-		}
-		if ui.Button(c, "Copy configuration").Disabled(busy || dirty).Clicked() {
-			a.work(func() error {
-				config, err := a.mcp.ClientConfig()
-				if err != nil {
-					return err
-				}
-				data, err := config.ClipboardJSON()
-				if err == nil {
-					mygo.Clipboard.WriteText(data)
-				}
-				return err
-			}, func() { a.status = "MCP configuration copied" })
-		}
-	})
+	a.mcpClientSetup(c, busy || dirty)
 
 	ui.Divider(c)
 	ui.Text(c, "Shared connections").FontWeight(500)
@@ -427,6 +401,69 @@ func (a *App) mcpSettings(c *ui.Context) {
 	if dirty && ui.Button(c, "Save changes").Disabled(busy).Clicked() {
 		a.saveMCP()
 	}
+}
+
+const manualMCPClient = "Manual (JSON)"
+
+func (a *App) mcpClientSetup(c *ui.Context, actionsDisabled bool) {
+	options := []string{manualMCPClient}
+	for _, client := range a.mcpClients {
+		options = append(options, client.Name)
+	}
+
+	ui.Column(c).FillWidth().Gap(8).Children(func() {
+		ui.Text(c, "MCP client").FontWeight(500)
+		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+			c.Key("mcp-client-select")
+			if ui.Select(c, &a.mcpClientName, options).Label("MCP client").Grow(1).Height(32).Disabled(a.pending > 0).Changed() {
+				a.status = ""
+			}
+			selected := a.mcpClientName
+			index := slices.IndexFunc(a.mcpClients, func(client mcpclient.Client) bool { return client.Name == selected })
+			c.Key("mcp-client-confirm")
+			if ui.PrimaryButton(c, "Add server").Height(32).Disabled(actionsDisabled || index < 0).Clicked() && index >= 0 {
+				client := a.mcpClients[index]
+				a.work(func() error {
+					config, err := a.mcp.ClientConfig()
+					if err != nil {
+						return err
+					}
+					return client.Install(config)
+				}, func() { a.status = "BaseDeck added to " + client.Name })
+			}
+		})
+		a.mcpConfigBlock(c, actionsDisabled)
+	})
+}
+
+func (a *App) mcpConfigBlock(c *ui.Context, disabled bool) {
+	selected := a.mcpClientName
+	format := "JSON"
+	if selected == "Codex" {
+		format = "TOML"
+	}
+	// Render only the applied endpoint and a placeholder; the token never enters the UI tree.
+	config := mcpclient.HTTPConnection("127.0.0.1:"+strconv.Itoa(a.appliedMCP.MCPPort), "••••••••")
+	preview, _ := config.ConfigText(selected)
+	ui.Column(c).FillWidth().Padding(8, 12, 12, 12).Gap(4).Radius(6).Border(1, c.Theme().Border).Background(mix(c.Theme().Surface, c.Theme().SurfaceHover, 0.5)).Children(func() {
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
+			ui.Text(c, format).FontSize(11).TextColor(c.Theme().TextMuted).Grow(1)
+			if iconButton(c, "copy", "Copy configuration with token", "mcp-config-copy", disabled) {
+				a.work(func() error {
+					live, err := a.mcp.ClientConfig()
+					if err != nil {
+						return err
+					}
+					text, err := live.ConfigText(selected)
+					if err == nil {
+						mygo.Clipboard.WriteText(text)
+					}
+					return err
+				}, func() { a.status = "Configuration copied with token" })
+			}
+		})
+		ui.Text(c, preview).Key("mcp-config-preview").Font("monospace").FontSize(12).FillWidth().Selectable()
+	})
 }
 
 func (a *App) saveMCP() {
