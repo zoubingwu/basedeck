@@ -133,7 +133,7 @@ func (a *App) viewRoot(c *ui.Context) {
 			}
 			bar := ui.Row(c).Height(28).FillWidth().AlignItems(ui.Center).Justify(ui.Center).Background(t.Surface).BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(.7)).DragWindow()
 			bar.Children(func() { ui.Text(c, title).FontSize(12).FontWeight(500) })
-			if bar.DoubleClicked() {
+			if bar.WindowDoubleClicked() {
 				if a.win.IsMaximized() {
 					a.win.Unmaximize()
 				} else {
