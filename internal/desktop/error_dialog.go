@@ -2,6 +2,7 @@ package desktop
 
 import (
 	"runtime"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -12,6 +13,7 @@ func (a *App) showError(title string, err error) {
 		return
 	}
 	a.errorTitle, a.errorMessage = title, err.Error()
+	a.errorCopiedUntil = time.Time{}
 	if w := a.errorWindow; w != nil {
 		w.SetTitle(title)
 		w.Invalidate()
@@ -49,8 +51,22 @@ func (a *App) errorView(c *ui.Context) {
 			ui.Text(c, a.errorMessage).Key("error-message").FillWidth().Selectable()
 		})
 		ui.Row(c).FillWidth().Padding(8, 20, 16, 20).Justify(ui.End).Gap(8).Children(func() {
-			if ui.Button(c, "Copy error").Key("copy-error").Clicked() {
-				mygo.Clipboard.WriteText(a.errorMessage)
+			label := "Copy"
+			if remaining := a.errorCopiedUntil.Sub(c.Now()); remaining > 0 {
+				label = "Copied"
+				c.After(remaining)
+			}
+			c.Key("copy-error")
+			if ui.Button(c, label).Key("copy-error").MinWidth(80).Clicked() {
+				w, message := a.errorWindow, a.errorMessage
+				a.copyText("Couldn’t copy the error message", func() (string, error) {
+					return message, nil
+				}, func() {
+					if a.errorWindow == w && a.errorMessage == message {
+						a.errorCopiedUntil = time.Now().Add(copyHold)
+						w.Invalidate()
+					}
+				})
 			}
 			if ui.PrimaryButton(c, "OK").Key("dismiss-error").AutoFocus().Clicked() {
 				closeWindow = true

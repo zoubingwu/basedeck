@@ -73,6 +73,7 @@ type App struct {
 	errorWindow          *mygo.Window
 	errorTitle           string
 	errorMessage         string
+	errorCopiedUntil     time.Time
 	detailOpen           bool
 	detail               string
 	tabs                 []*workspaceTab
