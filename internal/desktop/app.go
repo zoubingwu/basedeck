@@ -23,16 +23,16 @@ import (
 )
 
 type App struct {
-	store                *storage.Store
-	data                 *connectors.Service
-	mcp                  *mcpserver.Server
-	win                  *mygo.Window
+	windowState
+	store *storage.Store
+	data  *connectors.Service
+	mcp   *mcpserver.Server
+
 	connections          []model.Connection
 	connectionID         string
 	connectingID         string
 	profile              model.Connection
 	connectionName       string
-	status               string
 	sidebar              float32
 	search               string
 	roots                []string
@@ -51,37 +51,27 @@ type App struct {
 	selection            ui.Selection[int]
 	pageSize             int
 	busy                 bool
-	pending              int
 	cancel               context.CancelFunc
 	generation           uint64
 	connectionGeneration uint64
-	editing              bool
-	connectionTest       context.Context
-	testLoaderAt         time.Time
-	form                 model.Connection
-	fields               map[string]*string
-	flags                map[string]*bool
-	settingsOpen         bool
-	settings             storage.Settings
-	mcpRegistration      *registrationStatus
-	mcpClientName        string
-	copiedConfigClient   string
-	configCopiedUntil    time.Time
-	promptCopiedUntil    time.Time
-	mcpClients           []mcpclient.Client
-	update               *mygo.Update
-	errorWindow          *mygo.Window
-	errorTitle           string
-	errorMessage         string
-	errorCopiedUntil     time.Time
-	detailOpen           bool
-	detail               string
-	tabs                 []*workspaceTab
-	activeTab            string
-	settingsTab          string
-	importOpen           bool
-	importURL            string
-	usageEnabled         bool
+	editors              map[string]*connectionEditor
+
+	preferences        windowState
+	detailWindow       *mygo.Window
+	settings           storage.Settings
+	mcpRegistration    *registrationStatus
+	mcpClientName      string
+	copiedConfigClient string
+	configCopiedUntil  time.Time
+	promptCopiedUntil  time.Time
+	mcpClients         []mcpclient.Client
+	update             *mygo.Update
+	errorDialogs       map[*mygo.Window]*errorDialog
+	detail             string
+	tabs               []*workspaceTab
+	activeTab          string
+	settingsTab        string
+	usageEnabled       bool
 }
 
 func Run(store *storage.Store, version string) error {
@@ -89,7 +79,7 @@ func Run(store *storage.Store, version string) error {
 	if err != nil {
 		return err
 	}
-	a := &App{store: store, data: connectors.New(), connections: list, sidebar: 240, nodes: map[string]model.Node{}, children: map[string][]string{}, loading: map[string]bool{}, outline: &ui.OutlineState[string]{}, treeRow: -1, selected: -1, pageSize: 100, settings: store.Settings(), settingsTab: "Appearance"}
+	a := &App{errorDialogs: make(map[*mygo.Window]*errorDialog), editors: make(map[string]*connectionEditor), store: store, data: connectors.New(), connections: list, sidebar: 240, nodes: map[string]model.Node{}, children: map[string][]string{}, loading: map[string]bool{}, outline: &ui.OutlineState[string]{}, treeRow: -1, selected: -1, pageSize: 100, settings: store.Settings(), settingsTab: "Appearance"}
 	a.mcp = &mcpserver.Server{Store: store, Data: a.data, Version: version}
 	mygo.App.SetName("BaseDeck")
 	if !mygo.App.RequestSingleInstanceLock() {
@@ -131,57 +121,56 @@ func Run(store *storage.Store, version string) error {
 	return mygo.App.Run()
 }
 func (a *App) work(failureTitle string, fn func() error, done func()) {
-	a.pending++
-	go func() {
-		err := fn()
-		a.win.Update(func() {
-			a.pending--
-			if err != nil {
-				a.status = ""
-				a.showError(failureTitle, err)
-			} else {
-				a.status = ""
-				if done != nil {
-					done()
-				}
-			}
-		})
-	}()
+	a.workIn(&a.windowState, failureTitle, fn, done)
 }
 func (a *App) newForm(p model.Connection) {
-	a.connectionTest = nil
-	a.status = ""
-	a.form = p
-	if a.form.Kind == "" {
-		a.form = model.Connection{ID: rand.Text(), Kind: "mysql", Options: map[string]any{"host": "localhost", "port": "3306"}}
+	if editor := a.editors[p.ID]; editor != nil {
+		focusWindow(editor.win)
+		return
 	}
-	a.fields = map[string]*string{}
-	a.flags = map[string]*bool{}
+	e := &connectionEditor{App: a}
+	title := "Edit Connection"
+	if p.ID == "" {
+		title = "Add Connection"
+	}
+	e.form = p
+	if e.form.Kind == "" {
+		e.form = model.Connection{ID: rand.Text(), Kind: "mysql", Options: map[string]any{"host": "localhost", "port": "3306"}}
+	}
+	e.fields = map[string]*string{}
+	e.flags = map[string]*bool{}
 	name := p.Name
-	a.fields["name"] = &name
+	e.fields["name"] = &name
 	for _, key := range []string{"host", "port", "user", "password", "dbName", "filePath", "projectId", "defaultDataset", "serviceAccountJson", "apiToken", "accountId", "databaseId", "sshHost", "sshPort", "sshUser", "sshPassword", "sshPrivateKeyPath", "sshPassphrase"} {
-		v := a.form.String(key)
-		a.fields[key] = &v
+		v := e.form.String(key)
+		e.fields[key] = &v
 	}
 	for _, key := range []string{"useTLS", "sshEnabled", "sshUseKey"} {
-		v := a.form.Bool(key)
-		a.flags[key] = &v
+		v := e.form.Bool(key)
+		e.flags[key] = &v
 	}
-	a.editing = true
+	a.editors[p.ID] = e
+	e.win = a.childWindow(mygo.WindowOptions{Parent: a.win, Title: title, Width: 720, Height: 582, MinWidth: 540, MinHeight: 340}, func(c *ui.Context) { e.view(c, title) })
+	e.win.OnClosed(func() {
+		delete(a.editors, p.ID)
+		if e.cancelTest != nil {
+			e.cancelTest()
+		}
+	})
 }
-func (a *App) formValue() model.Connection {
-	p := a.form
-	p.Name = strings.TrimSpace(*a.fields["name"])
+func (e *connectionEditor) formValue() model.Connection {
+	p := e.form
+	p.Name = strings.TrimSpace(*e.fields["name"])
 	p.Options = map[string]any{}
-	for key, value := range a.form.Options {
+	for key, value := range e.form.Options {
 		p.Options[key] = value
 	}
-	for key, value := range a.fields {
+	for key, value := range e.fields {
 		if key != "name" {
 			p.Options[key] = *value
 		}
 	}
-	for key, value := range a.flags {
+	for key, value := range e.flags {
 		p.Options[key] = *value
 	}
 	return p
@@ -233,7 +222,7 @@ func (a *App) connect(p model.Connection) {
 			a.busy = false
 			a.connectingID = ""
 			if err != nil {
-				a.showError("Couldn’t connect to "+p.Label(), err)
+				a.showError(a.win, "Couldn’t connect to "+p.Label(), err)
 				return
 			}
 			a.profile = profile
@@ -369,8 +358,7 @@ func (a *App) dataView(c *ui.Context) {
 			mygo.Clipboard.WriteText(value)
 		}
 		if m.Item("Inspect value").Chosen() {
-			a.detail = value
-			a.detailOpen = true
+			a.inspectValue(value)
 		}
 	}
 	theme := *c.Theme()
@@ -388,8 +376,7 @@ func (a *App) dataView(c *ui.Context) {
 				value = string(display[:160]) + "…"
 			}
 			if ui.Text(c, value).Margin(0, -3.25).SingleLine().DoubleClicked() {
-				a.detail = model.Value(a.page.Rows[row][col])
-				a.detailOpen = true
+				a.inspectValue(model.Value(a.page.Rows[row][col]))
 			}
 		}).Grow(1).FillWidth()
 		if table.Shortcut(ui.Cmd, ui.KeyC) {
