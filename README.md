@@ -46,7 +46,7 @@ From the welcome screen of an isolated E2E build, run `python3 scripts/smoke-con
 
 ## MCP
 
-In Preferences → MCP, turn on the local server. Select the connections to share and save your changes. Choose **Add to Codex** or **Add to Claude Code** for a detected CLI, or **Copy configuration** for other HTTP MCP clients. Add buttons write to your user configuration when clicked. Keep BaseDeck running. Turning the server off immediately stops access.
+In Preferences → MCP, turn on the local server. Select the connections to share and save your changes. Choose a detected client to preview its configuration, then click **Add server** to write the entry. **Manual (JSON)** shows the standard HTTP MCP configuration for copying. The preview masks the token; the copy icon includes the full token in the selected format. Keep BaseDeck running. Turning the server off immediately stops access.
 
 | Client | User configuration | BaseDeck entry |
 | --- | --- | --- |

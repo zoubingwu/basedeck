@@ -61,6 +61,7 @@ type App struct {
 	settingsOpen         bool
 	settings             storage.Settings
 	mcpPort              string
+	mcpClientName        string
 	mcpClients           []mcpclient.Client
 	appliedMCP           storage.Settings
 	update               *mygo.Update
