@@ -29,6 +29,7 @@ type App struct {
 	win                  *mygo.Window
 	connections          []model.Connection
 	connectionID         string
+	connectingID         string
 	profile              model.Connection
 	connectionName       string
 	status               string
@@ -177,6 +178,13 @@ func (a *App) formValue() model.Connection {
 }
 func (a *App) connect(p model.Connection) {
 	fromWelcome := a.connectionID == ""
+	if a.connectingID != "" {
+		return
+	}
+	if fromWelcome {
+		a.connectingID = p.ID
+	}
+	a.status = ""
 	if a.cancel != nil {
 		a.cancel()
 	}
@@ -213,6 +221,7 @@ func (a *App) connect(p model.Connection) {
 				return
 			}
 			a.busy = false
+			a.connectingID = ""
 			if err != nil {
 				a.status = err.Error()
 				return

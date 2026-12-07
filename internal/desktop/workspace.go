@@ -98,6 +98,7 @@ func (a *App) disconnect() {
 	}
 	a.generation++
 	a.connectionGeneration++
+	a.connectingID = ""
 	a.connectionID, a.connectionName, a.activeTab, a.status = "", "", "", ""
 	a.tabs = nil
 	a.entity = nil
@@ -449,7 +450,19 @@ func (a *App) connectionCard(c *ui.Context, p model.Connection) {
 			}
 		})
 		ui.Row(c).Gap(8).FillWidth().Children(func() {
-			if ui.PrimaryButton(c, "Connect").Key("connection-" + p.ID).Grow(1).Height(36).Disabled(a.busy).Clicked() {
+			c.Key("connection-" + p.ID)
+			loading := a.connectingID == p.ID
+			buttonLabel := "Connect"
+			if loading {
+				buttonLabel = ""
+			}
+			connect := ui.PrimaryButton(c, buttonLabel).Grow(1).Height(36)
+			if loading {
+				connect.Label("Connecting to " + p.Label()).Busy(true).Children(func() {
+					ui.Spinner(c).TextColor(c.Theme().AccentText)
+				})
+			}
+			if connect.Clicked() {
 				a.connect(p)
 			}
 			button := ui.ButtonBase(c).Key("edit-"+p.ID).Label("More options for "+p.Label()).Size(32, 36)
