@@ -381,7 +381,7 @@ func (a *App) mcpSettings(c *ui.Context) {
 		ui.Column(c).FillWidth().Gap(4).Children(func() {
 			ui.Text(c, "Keep BaseDeck open and paste this into your MCP client.").TextColor(c.Theme().TextMuted)
 			const prompt = "Use BaseDeck to list my database connections and ask me which one to explore."
-			mcpSnippet(c, "Example prompt", prompt, "mcp-example-prompt", func() {
+			mcpSnippet(c, "", prompt, "mcp-example-prompt", func() {
 				if iconButton(c, "copy", "Copy example prompt", "mcp-prompt-copy", false) {
 					mygo.Clipboard.WriteText(prompt)
 					a.status = "Example prompt copied"
@@ -495,6 +495,13 @@ func (a *App) mcpConfigBlock(c *ui.Context, disabled bool) {
 
 func mcpSnippet(c *ui.Context, title, text, key string, copyButton func()) {
 	ui.Column(c).FillWidth().Padding(8, 12, 12, 12).Gap(4).Radius(6).Border(1, c.Theme().Border).Background(mix(c.Theme().Surface, c.Theme().SurfaceHover, 0.5)).Children(func() {
+		if title == "" {
+			ui.Row(c).FillWidth().AlignItems(ui.Start).Gap(8).Children(func() {
+				ui.Text(c, text).Key(key).Font("monospace").FontSize(12).Grow(1).Selectable()
+				copyButton()
+			})
+			return
+		}
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
 			ui.Text(c, title).FontSize(11).TextColor(c.Theme().TextMuted).Grow(1)
 			copyButton()
