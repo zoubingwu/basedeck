@@ -111,7 +111,6 @@ func (a *App) openSettings() {
 	}
 	a.status = ""
 	a.mcpPort = fmt.Sprint(a.settings.MCPPort)
-	a.refreshLicense()
 	a.usageEnabled = platform.UsageEnabled(a.store)
 	a.settingsOpen = true
 }

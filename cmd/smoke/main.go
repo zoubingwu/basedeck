@@ -71,16 +71,13 @@ func main() {
 	b, err := json.MarshalIndent(legacy, "", "  ")
 	must(err)
 	must(os.WriteFile(filepath.Join(dir, "config.json"), b, 0600))
-	keys := memorySecrets{"BaseDeck": []byte("BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc="), "BaseDeck Device ID": []byte("original-device-id")}
+	keys := memorySecrets{"BaseDeck": []byte("BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=")}
 	store, err := storage.OpenWithSecrets(dir, keys)
 	must(err)
 	check(store.Settings().Appearance == "Dark", "existing dark appearance was not preserved")
 	p, err := store.Connection("old-id")
 	must(err)
 	check(p.String("password") == "migration-only-secret", "Bun ciphertext did not decrypt")
-	id, err := store.DeviceID()
-	must(err)
-	check(id == "original-device-id", "device identity changed")
 	data := connectors.New()
 	defer data.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -192,7 +189,7 @@ func main() {
 	must(err)
 	_, err = missing.Connection("old-id")
 	check(err != nil && !errors.Is(err, mygo.ErrSecretNotFound), "missing legacy key replaced")
-	fmt.Println("PASS: Bun credential migration, original config backup, device/license preservation, SQLite catalog/schema/preview, pagination, Unicode/NULL, CSV text round-trip, identifier quoting, MCP handshake/read/auth/Origin/revocation")
+	fmt.Println("PASS: Bun credential migration, original config backup, legacy settings preservation, SQLite catalog/schema/preview, pagination, Unicode/NULL, CSV text round-trip, identifier quoting, MCP handshake/read/auth/Origin/revocation")
 }
 
 func checkCSVExport(ctx context.Context, path string, data *connectors.Service, p model.Connection) {

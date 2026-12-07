@@ -25,9 +25,7 @@ type App struct {
 	store                *storage.Store
 	data                 *connectors.Service
 	mcp                  *mcpserver.Server
-	license              *platform.License
 	win                  *mygo.Window
-	version              string
 	connections          []model.Connection
 	connectionID         string
 	profile              model.Connection
@@ -61,8 +59,6 @@ type App struct {
 	flags                map[string]*bool
 	settingsOpen         bool
 	settings             storage.Settings
-	licenseKey           string
-	licenseStatus        string
 	mcpPort              string
 	update               *mygo.Update
 	detailOpen           bool
@@ -80,10 +76,8 @@ func Run(store *storage.Store, version string) error {
 	if err != nil {
 		return err
 	}
-	a := &App{store: store, data: connectors.New(), connections: list, version: version, sidebar: 240, nodes: map[string]model.Node{}, children: map[string][]string{}, loading: map[string]bool{}, outline: &ui.OutlineState[string]{}, treeRow: -1, selected: -1, pageSize: 100, settings: store.Settings(), settingsTab: "Appearance"}
-	a.license = platform.NewLicense(store, version)
+	a := &App{store: store, data: connectors.New(), connections: list, sidebar: 240, nodes: map[string]model.Node{}, children: map[string][]string{}, loading: map[string]bool{}, outline: &ui.OutlineState[string]{}, treeRow: -1, selected: -1, pageSize: 100, settings: store.Settings(), settingsTab: "Appearance"}
 	a.mcp = &mcpserver.Server{Store: store, Data: a.data, Version: version}
-	a.refreshLicense()
 	mygo.App.SetName("BaseDeck")
 	if !mygo.App.RequestSingleInstanceLock() {
 		return nil
@@ -139,13 +133,6 @@ func (a *App) work(fn func() error, done func()) {
 			}
 		})
 	}()
-}
-func (a *App) refreshLicense() {
-	license := a.store.JSON("license")
-	a.licenseStatus = fmt.Sprint(license["status"])
-	if a.licenseStatus == "<nil>" {
-		a.licenseStatus = "Not activated"
-	}
 }
 func (a *App) newForm(p model.Connection) {
 	a.status = ""

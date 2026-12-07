@@ -267,7 +267,7 @@ func (a *App) settingsModal(c *ui.Context) {
 		ui.Row(c).FillWidth().Height(60).Padding(16, 24).BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border).Children(func() { ui.Text(c, "Preferences").FontSize(18).FontWeight(600) })
 		ui.Row(c).FillWidth().Grow(1).Children(func() {
 			ui.Column(c).Width(224).FillHeight().Padding(16).Gap(4).Background(mix(c.Theme().Background, c.Theme().SurfaceHover, .2)).BorderWidth(0, 1, 0, 0).BorderColor(c.Theme().Border).Children(func() {
-				for _, name := range []string{"Appearance", "License", "Privacy", "MCP"} {
+				for _, name := range []string{"Appearance", "Privacy", "MCP"} {
 					button := ui.ButtonBase(c).Key("preferences-"+strings.ToLower(name)).Label(name).Height(36).FillWidth().Padding(8, 12).Radius(4).Justify(ui.Start)
 					if a.settingsTab == name {
 						button.Background(c.Theme().SurfaceHover)
@@ -285,8 +285,6 @@ func (a *App) settingsModal(c *ui.Context) {
 					switch a.settingsTab {
 					case "Appearance":
 						a.appearanceSettings(c)
-					case "License":
-						a.licenseSettings(c)
 					case "Privacy":
 						a.privacySettings(c)
 					case "MCP":
@@ -317,54 +315,6 @@ func (a *App) appearanceSettings(c *ui.Context) {
 		}
 	})
 }
-func (a *App) licenseSettings(c *ui.Context) {
-	license := a.store.JSON("license")
-	status := a.licenseStatus
-	title := "You are using the free beta."
-	detail := "Use the full app for free, or activate a supporter key if you want to back BaseDeck."
-	if status == "active" {
-		title = "Supporter status is active on this device."
-		detail = "This device is activated with a supporter key."
-		if license["licenseSource"] == "founder" {
-			title = "Early supporter status is active on this device."
-			detail = "Thanks for backing BaseDeck early."
-		}
-	} else if status == "invalid" {
-		title = "Enter a valid supporter key to activate this device."
-		detail = "The free beta is still available without a key."
-	}
-	ui.Column(c).FillWidth().Gap(4).Padding(12, 16).Radius(6).Border(1, c.Theme().Border.Alpha(.7)).Background(mix(c.Theme().Background, c.Theme().SurfaceHover, .4)).Children(func() {
-		ui.Text(c, title).FontWeight(500)
-		ui.Text(c, "Full beta access.").FontSize(12).TextColor(c.Theme().TextMuted)
-		ui.Text(c, detail).FontSize(12).TextColor(c.Theme().TextMuted)
-		if status == "active" {
-			ui.Text(c, "Supporter").FontSize(11).Padding(2, 8).Border(1, c.Theme().Border).Radius(12)
-		}
-	})
-	ui.Column(c).FillWidth().Gap(4).Children(func() {
-		ui.Text(c, "SUPPORTER KEY").FontSize(12).TextColor(c.Theme().TextMuted)
-		c.Key("supporter-key")
-		ui.TextInput(c, &a.licenseKey).Label("Supporter key").Placeholder("XXXX-XXXX-XXXX-XXXX").FillWidth().Height(36)
-	})
-	ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
-		if ui.PrimaryButton(c, "Activate Supporter Key").Height(36).Disabled(a.pending > 0).Clicked() {
-			key := a.licenseKey
-			a.work(func() error { return a.license.Activate(context.Background(), key) }, func() { a.licenseKey = ""; a.refreshLicense() })
-		}
-		if license["instanceId"] != nil && license["instanceId"] != "" && ui.Button(c, "Deactivate This Device").Height(36).Disabled(a.pending > 0).Clicked() {
-			a.work(func() error { return a.license.Deactivate(context.Background()) }, a.refreshLicense)
-		}
-		if license["licenseSource"] != "founder" && ui.Button(c, "Lost key?").Height(36).Clicked() {
-			_ = mygo.Shell.OpenExternal("https://app.lemonsqueezy.com/my-orders")
-		}
-	})
-	link := ui.ButtonBase(c).Label("Buy a supporter key at basedeck.app/pricing.").Children(func() {
-		ui.Text(c, "Buy a supporter key at basedeck.app/pricing.").FontSize(12).TextColor(c.Theme().TextMuted)
-	})
-	if link.Clicked() {
-		_ = mygo.Shell.OpenExternal(model.Website + "/pricing")
-	}
-}
 func (a *App) privacySettings(c *ui.Context) {
 	c.Key("usage-statistics")
 	if ui.Checkbox(c, &a.usageEnabled, "Share optional usage statistics").Disabled(a.pending > 0).Changed() {
@@ -380,7 +330,7 @@ func (a *App) privacySettings(c *ui.Context) {
 }
 func (a *App) checkUpdates() {
 	var next *mygo.Update
-	a.work(func() error { value, err := a.license.Check(context.Background()); next = value; return err }, func() {
+	a.work(func() error { value, err := mygo.Updater.Check(context.Background()); next = value; return err }, func() {
 		a.update = next
 		if next == nil {
 			a.status = "You're up to date"

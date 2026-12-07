@@ -1,12 +1,11 @@
 import type { APIRoute } from "astro";
 import { z } from "zod";
 
-import { checkForUpdates } from "../../../lib/server/license-service";
-import { errorResponse, jsonResponse } from "../../../lib/server/runtime";
+import { getLatestRelease } from "../../../lib/server/release-db";
+import { resolveUpdateManifestAsset } from "../../../lib/server/releases";
+import { errorResponse, getReleaseDb, jsonResponse } from "../../../lib/server/runtime";
 
 const updateCheckSchema = z.object({
-  licenseKey: z.string().min(1),
-  instanceId: z.string().trim().min(1).nullable().optional(),
   currentVersion: z.string().min(1),
   platform: z.enum(["macos", "windows", "linux"]),
   arch: z.string().trim().min(1).default("arm64"),
@@ -19,16 +18,16 @@ export const POST: APIRoute = async (context) => {
   try {
     const body = await context.request.json();
     const input = updateCheckSchema.parse(body);
-    const result = await checkForUpdates(context, {
-      licenseKey: input.licenseKey,
-      instanceId: input.instanceId ?? null,
-      currentVersion: input.currentVersion,
-      platform: input.platform,
-      arch: input.arch,
-      channel: input.channel,
-    });
+    const release = await getLatestRelease(getReleaseDb(context), input.channel);
+    const manifest = release && resolveUpdateManifestAsset(release, input);
 
-    return jsonResponse(result);
+    // Keep the response fields consumed by Electrobun clients.
+    return jsonResponse({
+      currentVersionAllowed: true,
+      latestVersion: manifest ? release?.version : null,
+      latestManifestUrl: manifest?.downloadUrl ?? null,
+      latestPublicVersion: release?.version ?? null,
+    });
   } catch (error) {
     return errorResponse(error);
   }

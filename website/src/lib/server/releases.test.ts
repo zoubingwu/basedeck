@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { StoredRelease } from "./billing-db";
+import type { StoredRelease } from "./release-db";
 import { resolveUpdateManifestAsset } from "./releases";
 
 const release: StoredRelease = {

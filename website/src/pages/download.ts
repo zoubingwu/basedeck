@@ -1,6 +1,6 @@
 import type { APIContext } from "astro";
 import { releasePageUrl } from "../lib/marketing-content";
-import { getLatestRelease } from "../lib/server/billing-db";
+import { getLatestRelease } from "../lib/server/release-db";
 import {
   type PublicDownloadPlatform,
   resolvePublicArchiveAsset,

@@ -9,7 +9,7 @@
 - Existing config, encrypted credentials and migration: `internal/storage/`.
 - External read-only MCP: `internal/mcpserver/`.
 - Native interface: `internal/desktop/`.
-- Licensing and entitlement-aware native updates: `internal/platform/`.
+- Native updates: MyGo signed GitHub Releases feed in `mygo.json`.
 - Marketing website and cloud services: Astro + Cloudflare under `website/`.
 
 ## Boundaries
@@ -28,11 +28,10 @@
 
 ## Persistence and Migration
 
-- Preserve `~/.basedeck/config.json`, connection IDs, license instances and device identities.
+- Preserve `~/.basedeck/config.json`, connection IDs and encrypted credentials.
 - Back up legacy config before the first write, retaining unknown settings and legacy files.
 - Legacy master key: service `com.zoubingwu.basedeck`, account `BaseDeck`.
 - macOS copies legacy values once to service `com.zoubingwu.basedeck.native`; native Security.framework reads/writes own those items. Keep original items for rollback. Do not broaden Keychain ACLs or store the master key on disk.
-- Device ID account: `BaseDeck Device ID`.
 - Read old AES-256-GCM envelopes without changing their format.
 - Windows legacy targets are length-prefixed `BaseDeck:…`; MyGo targets use `service/account`. Keep compatibility reads.
 - Never create a replacement master key when existing encrypted values cannot be unlocked.
@@ -44,7 +43,7 @@
 - `cmd/package-release/` verifies native signed updates and produces old Electrobun migration feeds.
 - `cmd/legacy-launcher/` preserves old Windows shortcuts.
 - Preserve stable legacy artifact names alongside native manifests; never publish only one updater format.
-- Paid-update eligibility comes from the existing website, not GitHub latest ordering.
+- Provide free updates to all installations. Preserve the public update API response for older clients.
 - Do not publish a release until platform builds and migration artifacts are verified.
 
 ## Verification
