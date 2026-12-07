@@ -14,6 +14,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/zoubingwu/basedeck/internal/model"
 	"github.com/zoubingwu/basedeck/internal/platform"
+	"github.com/zoubingwu/basedeck/internal/storage"
 )
 
 func (a *App) connectionModal(c *ui.Context) {
@@ -310,7 +311,12 @@ func (a *App) appearanceSettings(c *ui.Context) {
 		for _, mode := range []string{"Light", "Dark", "System"} {
 			c.Key("appearance-" + strings.ToLower(mode))
 			if ui.Radio(c, &a.settings.Appearance, mode, mode).Disabled(a.pending > 0).Changed() {
-				a.saveSettings(false)
+				appearance := a.settings.Appearance
+				a.work(func() error {
+					settings := a.store.Settings()
+					settings.Appearance = appearance
+					return a.store.SaveSettings(settings)
+				}, nil)
 			}
 		}
 	})
@@ -353,16 +359,61 @@ func (a *App) installUpdate() {
 	}, nil)
 }
 func (a *App) mcpSettings(c *ui.Context) {
-	ui.Text(c, "MCP access").FontWeight(500)
-	c.Key("mcp-enabled")
-	ui.Checkbox(c, &a.settings.MCPEnabled, "Enable local MCP server")
-	ui.Text(c, "Port")
-	c.Key("mcp-port")
-	ui.TextInput(c, &a.mcpPort).Label("MCP port").Height(36).Width(120)
+	busy := a.pending > 0
+	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Children(func() {
+		ui.Text(c, "Local MCP server").Grow(1)
+		c.Key("mcp-enabled")
+		if ui.Switch(c, &a.settings.MCPEnabled).Label("Local MCP server").Disabled(busy).Changed() {
+			// Disabling must also work when the port editor contains an unfinished value.
+			a.mcpPort = strconv.Itoa(a.appliedMCP.MCPPort)
+			a.settings.MCPConnections = slices.Clone(a.appliedMCP.MCPConnections)
+			a.saveMCP()
+		}
+	})
+	if !a.settings.MCPEnabled {
+		return
+	}
+
+	ui.Divider(c)
+	ui.Text(c, "Connect a client").FontWeight(500)
+	dirty := a.mcpPort != strconv.Itoa(a.appliedMCP.MCPPort) || !slices.Equal(a.settings.MCPConnections, a.appliedMCP.MCPConnections)
+	ui.Row(c).Wrap().Gap(8).Children(func() {
+		for _, client := range a.mcpClients {
+			c.Key("mcp-client-" + client.Name)
+			if ui.Button(c, "Add to "+client.Name).Disabled(busy || dirty).Clicked() {
+				a.work(func() error {
+					config, err := a.mcp.ClientConfig()
+					if err != nil {
+						return err
+					}
+					return client.Install(config)
+				}, func() { a.status = "BaseDeck added to " + client.Name })
+			}
+		}
+		if ui.Button(c, "Copy configuration").Disabled(busy || dirty).Clicked() {
+			a.work(func() error {
+				config, err := a.mcp.ClientConfig()
+				if err != nil {
+					return err
+				}
+				data, err := config.ClipboardJSON()
+				if err == nil {
+					mygo.Clipboard.WriteText(data)
+				}
+				return err
+			}, func() { a.status = "MCP configuration copied" })
+		}
+	})
+
+	ui.Divider(c)
+	ui.Text(c, "Shared connections").FontWeight(500)
+	if len(a.connections) == 0 {
+		ui.Text(c, "Add a database connection to share it here.").TextColor(c.Theme().TextMuted)
+	}
 	for _, p := range a.connections {
 		enabled := slices.Contains(a.settings.MCPConnections, p.ID)
 		c.Key("mcp-connection-" + p.ID)
-		if ui.Checkbox(c, &enabled, p.Label()).Changed() {
+		if ui.Checkbox(c, &enabled, p.Label()).Disabled(busy).Changed() {
 			if enabled {
 				a.settings.MCPConnections = append(a.settings.MCPConnections, p.ID)
 			} else {
@@ -370,51 +421,57 @@ func (a *App) mcpSettings(c *ui.Context) {
 			}
 		}
 	}
-	ui.Row(c).Gap(8).Children(func() {
-		if ui.Button(c, "Save MCP access").Disabled(a.pending > 0).Clicked() {
-			a.saveSettings(true)
-		}
-		if ui.Button(c, "Copy MCP configuration").Clicked() {
-			a.work(func() error {
-				config, err := a.mcp.ClientConfig()
-				if err == nil {
-					mygo.Clipboard.WriteText(config)
-				}
-				return err
-			}, nil)
-		}
-	})
-}
-func (a *App) saveSettings(restartMCP bool) {
-	settings := a.settings
-	if restartMCP {
-		port, err := strconv.Atoi(a.mcpPort)
-		if err != nil || port < 1024 || port > 65535 {
-			a.status = "MCP port must be 1024–65535"
-			return
-		}
-		settings.MCPPort = port
+	ui.Text(c, "Port").FontWeight(500)
+	c.Key("mcp-port")
+	ui.TextInput(c, &a.mcpPort).Label("MCP port").Height(36).Width(120).Disabled(busy)
+	if dirty && ui.Button(c, "Save changes").Disabled(busy).Clicked() {
+		a.saveMCP()
 	}
-	a.work(func() error {
-		if restartMCP && settings.MCPEnabled {
-			if _, err := a.store.Token(true); err != nil {
-				return err
+}
+
+func (a *App) saveMCP() {
+	next := a.settings
+	port, err := strconv.Atoi(a.mcpPort)
+	if err != nil || port < 1024 || port > 65535 {
+		a.status = "MCP port must be 1024–65535"
+		return
+	}
+	next.MCPPort = port
+	next.MCPConnections = slices.Clone(next.MCPConnections)
+	a.pending++
+	go func() {
+		err := a.applyMCP(next)
+		saved := a.store.Settings()
+		a.win.Update(func() {
+			a.pending--
+			a.settings, a.appliedMCP = saved, saved
+			a.settings.MCPConnections = slices.Clone(saved.MCPConnections)
+			a.mcpPort = strconv.Itoa(saved.MCPPort)
+			a.status = ""
+			if err != nil {
+				a.status = err.Error()
 			}
-			settings.MCPToken = a.store.Settings().MCPToken
-		}
-		if err := a.store.SaveSettings(settings); err != nil {
+		})
+	}()
+}
+
+func (a *App) applyMCP(next storage.Settings) error {
+	if next.MCPEnabled {
+		if _, err := a.store.Token(true); err != nil {
 			return err
 		}
-		if restartMCP {
-			a.mcp.Stop()
-			return a.mcp.Start()
-		}
-		return nil
-	}, func() {
-		a.settings.MCPToken = settings.MCPToken
-		if restartMCP {
-			a.settings.MCPPort = settings.MCPPort
-			a.status = "MCP access saved"
-		}
-	})
+	}
+	previous := a.store.Settings()
+	next.MCPToken = previous.MCPToken
+	if err := a.store.SaveSettings(next); err != nil {
+		return err
+	}
+	if !next.MCPEnabled || previous.MCPPort != next.MCPPort {
+		a.mcp.Stop()
+	}
+	if err := a.mcp.Start(); err != nil {
+		restoreErr := a.store.SaveSettings(previous)
+		return errors.Join(err, restoreErr, a.mcp.Start())
+	}
+	return nil
 }
