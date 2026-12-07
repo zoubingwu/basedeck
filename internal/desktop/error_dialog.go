@@ -8,73 +8,57 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func (a *App) showError(title string, err error) {
-	if a.win.IsDestroyed() {
-		return
-	}
-	a.errorTitle, a.errorMessage = title, err.Error()
-	a.errorCopiedUntil = time.Time{}
-	if w := a.errorWindow; w != nil {
-		w.SetTitle(title)
-		w.Invalidate()
-		w.Focus()
-		return
-	}
-
-	options := mygo.WindowOptions{
-		Parent: a.win, Title: title, Width: 480, Height: 196,
-		MinWidth: 320, MinHeight: 160, DisableMinimize: true,
-		Content: ui.View(a.errorView),
-	}
-	if runtime.GOOS == "darwin" {
-		options.TitleBarStyle = mygo.TitleBarHidden
-	}
-	w := mygo.NewWindow(options)
-	a.errorWindow = w
-	w.OnClosed(func() {
-		a.errorWindow = nil
-		a.errorTitle, a.errorMessage = "", ""
-	})
+type errorDialog struct {
+	win            *mygo.Window
+	title, message string
+	copiedUntil    time.Time
 }
 
-func (a *App) errorView(c *ui.Context) {
-	a.applyTheme(c)
-	closeWindow := c.Shortcut(0, ui.KeyEscape)
-	ui.Column(c).Fill().Background(c.Theme().Background).Children(func() {
-		if bar := c.TitleBar(); bar.Height > 0 {
-			ui.Box(c).FillWidth().Height(max(bar.Height, bar.Bottom)).DragWindow()
-		}
+func (a *App) showError(parent *mygo.Window, title string, err error) {
+	if parent.IsDestroyed() {
+		return
+	}
+	if d := a.errorDialogs[parent]; d != nil {
+		d.title, d.message, d.copiedUntil = title, err.Error(), time.Time{}
+		d.win.SetTitle(title)
+		d.win.Invalidate()
+		focusWindow(d.win)
+		return
+	}
+	d := &errorDialog{title: title, message: err.Error()}
+	d.win = a.childWindow(mygo.WindowOptions{Parent: parent, Title: title, Width: 480, Height: 196, MinWidth: 320, MinHeight: 160, DisableMinimize: true}, func(c *ui.Context) { a.errorView(c, d) })
+	a.errorDialogs[parent] = d
+	d.win.OnClosed(func() { delete(a.errorDialogs, parent) })
+}
+func (a *App) errorView(c *ui.Context, d *errorDialog) {
+	ui.Column(c).Fill().Children(func() {
 		ui.Scroll(c).FillWidth().Grow(1).Padding(12, 20).Children(func() {
 			if runtime.GOOS == "darwin" {
-				ui.Text(c, a.errorTitle).FillWidth().FontWeight(600).FontSize(16).Margin(0, 0, 6, 0)
+				ui.Text(c, d.title).FillWidth().FontWeight(600).FontSize(16).Margin(0, 0, 6, 0)
 			}
-			ui.Text(c, a.errorMessage).Key("error-message").FillWidth().Selectable()
+			ui.Text(c, d.message).Key("error-message").FillWidth().Selectable()
 		})
 		ui.Row(c).FillWidth().Padding(8, 20, 16, 20).Justify(ui.End).Gap(8).Children(func() {
 			label := "Copy"
-			if remaining := a.errorCopiedUntil.Sub(c.Now()); remaining > 0 {
+			if remaining := d.copiedUntil.Sub(c.Now()); remaining > 0 {
 				label = "Copied"
 				c.After(remaining)
 			}
 			c.Key("copy-error")
 			if ui.Button(c, label).Key("copy-error").MinWidth(80).Clicked() {
-				w, message := a.errorWindow, a.errorMessage
-				a.copyText("Couldn’t copy the error message", func() (string, error) {
+				message := d.message
+				a.copyText(d.win, "Couldn’t copy the error message", func() (string, error) {
 					return message, nil
 				}, func() {
-					if a.errorWindow == w && a.errorMessage == message {
-						a.errorCopiedUntil = time.Now().Add(copyHold)
-						w.Invalidate()
+					if d.message == message {
+						d.copiedUntil = time.Now().Add(copyHold)
+						d.win.Invalidate()
 					}
 				})
 			}
 			if ui.PrimaryButton(c, "OK").Key("dismiss-error").AutoFocus().Clicked() {
-				closeWindow = true
+				d.win.Update(d.win.Close)
 			}
 		})
 	})
-	if closeWindow {
-		w := a.errorWindow
-		w.Update(w.Close)
-	}
 }

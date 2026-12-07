@@ -93,6 +93,9 @@ func (a *App) closeTab(id string) {
 	}
 }
 func (a *App) disconnect() {
+	if a.detailWindow != nil {
+		a.detailWindow.Close()
+	}
 	if a.cancel != nil {
 		a.cancel()
 	}
@@ -107,20 +110,31 @@ func (a *App) disconnect() {
 	a.connections, _ = a.store.Connections()
 }
 func (a *App) openSettings() {
+	if a.preferences.win != nil {
+		focusWindow(a.preferences.win)
+		return
+	}
 	a.configCopiedUntil, a.promptCopiedUntil = time.Time{}, time.Time{}
-	a.settings = a.store.Settings()
+	if a.preferences.pending == 0 {
+		a.settings = a.store.Settings()
+		a.usageEnabled = platform.UsageEnabled(a.store)
+	}
 	if a.settings.Appearance == "" {
 		a.settings.Appearance = "System"
 	}
-	a.status = ""
-	a.usageEnabled = platform.UsageEnabled(a.store)
+	a.preferences.status = ""
 	a.mcpClientName = manualMCPClient
 	a.mcpClients = nil
 	a.mcpRegistration = nil
-	a.settingsOpen = true
+	w := a.childWindow(mygo.WindowOptions{Parent: a.win, Title: "Preferences", Width: 720, Height: 570, MinWidth: 560, MinHeight: 380}, a.settingsView)
+	a.preferences.win = w
+	w.OnClosed(func() { a.preferences.win = nil })
 	go func() {
 		clients := mcpclient.Discover()
-		a.win.Update(func() {
+		w.Update(func() {
+			if a.preferences.win != w {
+				return
+			}
 			a.mcpClients = clients
 			if len(clients) > 0 {
 				a.mcpClientName = clients[0].Name
@@ -154,20 +168,7 @@ func (a *App) viewRoot(c *ui.Context) {
 			a.statusBar(c)
 		}
 	})
-	a.connectionModal(c)
-	a.settingsModal(c)
-	ui.Modal(c, &a.detailOpen, func() {
-		ui.Text(c, "Cell value").Bold()
-		ui.Scroll(c).Width(620).Height(340).Children(func() { ui.Text(c, a.detail).Selectable() })
-		ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-			if ui.Button(c, "Copy").Clicked() {
-				mygo.Clipboard.WriteText(a.detail)
-			}
-			if ui.Button(c, "Close").Clicked() {
-				a.detailOpen = false
-			}
-		})
-	})
+
 }
 func (a *App) sidebarView(c *ui.Context) {
 	colors := a.palette(c)
