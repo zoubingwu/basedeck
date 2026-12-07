@@ -424,6 +424,7 @@ func (a *App) welcomeView(c *ui.Context) {
 func (a *App) connectionCard(c *ui.Context, p model.Connection) {
 	ui.Column(c).Key("connection-card-"+p.ID).MinWidth(0).Padding(24).Gap(16).Background(c.Theme().Surface).Border(1, c.Theme().Border).Radius(12).Children(func() {
 		ui.Text(c, p.Label()).FontSize(18).FontWeight(600).SingleLine().Tooltip(p.Label())
+		metaIcon := "server"
 		meta := p.String("host")
 		if meta != "" {
 			if port := p.String("port"); port != "" {
@@ -434,19 +435,22 @@ func (a *App) connectionCard(c *ui.Context, p model.Connection) {
 			}
 		}
 		if p.Kind == "sqlite" {
+			metaIcon = "file"
 			meta = p.String("filePath")
 		}
 		if p.Kind == "bigquery" {
+			metaIcon = "cloud"
 			meta = p.String("projectId")
 		}
 		if p.Kind == "d1" {
+			metaIcon = "cloud"
 			meta = p.String("databaseId")
 			if meta == "" {
 				meta = p.String("accountId")
 			}
 		}
 		ui.Column(c).FillWidth().Gap(8).Children(func() {
-			for _, line := range []struct{ icon, text string }{{"server", meta}, {"database", connectorLabel(p.Kind)}, {"clock", "Last used: " + lastUsed(p.LastUsed)}} {
+			for _, line := range []struct{ icon, text string }{{metaIcon, meta}, {"database", connectorLabel(p.Kind)}, {"clock", "Last used: " + lastUsed(p.LastUsed)}} {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).TextColor(c.Theme().TextMuted).Children(func() { ui.Icon(c, icons[line.icon]).Size(16, 16); ui.Text(c, line.text).SingleLine().Grow(1) })
 			}
 		})
