@@ -19,13 +19,15 @@ import (
 )
 
 type cloudAPIError struct {
-	status  int
-	message string
+	status int
+	cause  error
 }
 
 func (e *cloudAPIError) Error() string {
-	return fmt.Sprintf("cloud API %d: %s", e.status, e.message)
+	return fmt.Sprintf("cloud API %d: %s", e.status, e.cause)
 }
+
+func (e *cloudAPIError) Unwrap() error { return e.cause }
 
 func (s *Service) request(ctx context.Context, p model.Connection, method, path string, body any, out any) error {
 	var input io.Reader
@@ -72,19 +74,16 @@ func (s *Service) request(ctx context.Context, p model.Connection, method, path 
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		var detail struct {
-			Error struct {
-				Message string `json:"message"`
-			} `json:"error"`
-			Errors []struct {
-				Message string `json:"message"`
-			} `json:"errors"`
+			Error  json.RawMessage `json:"error"`
+			Errors json.RawMessage `json:"errors"`
 		}
 		_ = json.Unmarshal(b, &detail)
-		message := detail.Error.Message
-		if message == "" && len(detail.Errors) > 0 {
-			message = detail.Errors[0].Message
+		for _, raw := range []json.RawMessage{detail.Error, detail.Errors} {
+			if problem := decodeProviderError(raw); problem != nil {
+				return &cloudAPIError{status: resp.StatusCode, cause: problem}
+			}
 		}
-		return &cloudAPIError{status: resp.StatusCode, message: message}
+		return &cloudAPIError{status: resp.StatusCode, cause: errors.New(http.StatusText(resp.StatusCode))}
 	}
 	decoder := json.NewDecoder(bytes.NewReader(b))
 	decoder.UseNumber()
@@ -114,12 +113,10 @@ func (s *Service) bigQueryToken(ctx context.Context, credentials string) (*oauth
 func esc(v string) string { return url.PathEscape(v) }
 
 type d1Envelope[T any] struct {
-	Success bool `json:"success"`
-	Errors  []struct {
-		Message string `json:"message"`
-	} `json:"errors"`
-	Result T `json:"result"`
-	Info   struct {
+	Success bool            `json:"success"`
+	Errors  json.RawMessage `json:"errors"`
+	Result  T               `json:"result"`
+	Info    struct {
 		TotalPages int `json:"total_pages"`
 	} `json:"result_info"`
 }
@@ -128,8 +125,8 @@ func checkD1[T any](env d1Envelope[T]) error {
 	if env.Success {
 		return nil
 	}
-	if len(env.Errors) > 0 {
-		return errors.New(env.Errors[0].Message)
+	if problem := decodeProviderError(env.Errors); problem != nil {
+		return problem
 	}
 	return errors.New("Cloudflare API request failed")
 }
@@ -223,6 +220,9 @@ func (s *Service) d1Query(ctx context.Context, p model.Connection, query string,
 		return model.Page{}, err
 	}
 	if err := checkD1(env); err != nil {
+		if len(env.Result) == 1 && env.Result[0].Error != "" && decodeProviderError(env.Errors) == nil {
+			return model.Page{}, errors.New(env.Result[0].Error)
+		}
 		return model.Page{}, err
 	}
 	if len(env.Result) != 1 {
@@ -230,7 +230,10 @@ func (s *Service) d1Query(ctx context.Context, p model.Connection, query string,
 	}
 	r := env.Result[0]
 	if !r.Success {
-		return model.Page{}, fmt.Errorf("D1: %s", r.Error)
+		if r.Error == "" {
+			return model.Page{}, errors.New("Cloudflare query failed without an error message")
+		}
+		return model.Page{}, errors.New(r.Error)
 	}
 	page := model.Page{Columns: r.Results.Columns, Rows: r.Results.Rows}
 	boundPage(&page)
@@ -403,10 +406,8 @@ func (s *Service) runBigQuerySelect(ctx context.Context, p model.Connection, bod
 			ID       string `json:"jobId"`
 			Location string `json:"location"`
 		} `json:"jobReference"`
-		PageToken string `json:"pageToken"`
-		Errors    []struct {
-			Message string `json:"message"`
-		} `json:"errors"`
+		PageToken string          `json:"pageToken"`
+		Errors    json.RawMessage `json:"errors"`
 	}
 	var result response
 	if err := s.request(ctx, p, "POST", bqBase(p)+"/queries", body, &result); err != nil {
@@ -426,10 +427,10 @@ func (s *Service) runBigQuerySelect(ctx context.Context, p model.Connection, bod
 		}()
 	}
 	for !result.Complete {
-		if len(result.Errors) > 0 {
-			return model.Page{}, errors.New(result.Errors[0].Message)
-		}
 		if result.Job.ID == "" {
+			if problem := decodeProviderError(result.Errors); problem != nil {
+				return model.Page{}, problem
+			}
 			return model.Page{}, errors.New("BigQuery response did not identify its pending job")
 		}
 		select {
@@ -440,8 +441,15 @@ func (s *Service) runBigQuerySelect(ctx context.Context, p model.Connection, bod
 		q := url.Values{"maxResults": {fmt.Sprint(limit + 1)}, "location": {result.Job.Location}}
 		result.Rows = nil
 		result.PageToken = ""
+		result.Errors = nil
 		if err := s.request(ctx, p, "GET", bqBase(p)+"/queries/"+esc(result.Job.ID)+"?"+q.Encode(), nil, &result); err != nil {
 			return model.Page{}, err
+		}
+	}
+	// A successful SELECT has a schema, even when it returned no rows.
+	if len(result.Schema.Fields) == 0 {
+		if problem := decodeProviderError(result.Errors); problem != nil {
+			return model.Page{}, problem
 		}
 	}
 	page := model.Page{Rows: [][]any{}, Offset: offset, HasMore: result.PageToken != ""}

@@ -22,7 +22,10 @@ import (
 
 const analyticalSQL = "SELECT a.id FROM inventory a JOIN inventory b ON a.id=b.id\nWHERE b.title='fixture';"
 
+const providerMessage = "Unknown column: 名称—check the schema.\n  at [2:7]"
+
 type fixtureTransport struct {
+	queryError                             bool
 	d1WritePlan                            bool
 	oversized, nested                      bool
 	emptyRoot, emptyDataset, mixedDatasets bool
@@ -55,6 +58,11 @@ func (f fixtureTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 		}
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 			return nil, err
+		}
+		if f.queryError && in.SQL == analyticalSQL {
+			status = 400
+			out = `{"success":false,"errors":[{"code":7500,"message":"Unknown column: 名称—check the schema.\n  at [2:7]"},{"code":7501,"message":"Second diagnostic"}]}`
+			break
 		}
 		switch {
 		case strings.HasPrefix(in.SQL, "EXPLAIN "), strings.Contains(in.SQL, " JOIN "):
@@ -140,7 +148,14 @@ func (f fixtureTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 			break
 		}
 		out = `{"type":"` + kind + `","schema":{"fields":[{"name":"id","type":"INTEGER"},{"name":"title","type":"STRING"}]}}`
+	case strings.Contains(path, "/queries/failed-job"):
+		status = 400
+		out = `{"error":{"code":400,"message":"Unknown column: 名称—check the schema.\n  at [2:7]","errors":[{"reason":"invalidQuery","location":"query"}]}}`
 	case strings.HasSuffix(path, "/queries"):
+		if f.queryError {
+			out = `{"jobComplete":false,"jobReference":{"jobId":"failed-job","location":"US"},"errors":[{"message":"intermediate warning"}]}`
+			break
+		}
 		var body struct {
 			Query      string          `json:"query"`
 			JobTimeout string          `json:"jobTimeoutMs"`
@@ -244,6 +259,19 @@ func main() {
 		result, err := service.QueryReadOnly(ctx, p, analyticalSQL, namespace, 2)
 		must(err)
 		check(len(result.Rows) == 2 && result.Truncated, "cloud analytical query did not report truncated rows")
+		failure := connectors.NewWithClient(&http.Client{Transport: fixtureTransport{queryError: true}})
+		_, err = failure.QueryReadOnly(ctx, p, analyticalSQL, namespace, 2)
+		failure.Close()
+		check(err != nil, "expected a provider query error")
+		message, details := connectors.QueryDiagnostic(err)
+		check(message == providerMessage, "changed provider query error message")
+		raw, err := json.Marshal(details)
+		must(err)
+		if p.Kind == "bigquery" {
+			check(strings.Contains(string(raw), `"reason":"invalidQuery"`), "lost BigQuery query error reason")
+		} else {
+			check(strings.Contains(string(raw), `"code":7501`), "lost a D1 query diagnostic")
+		}
 		if p.Kind == "d1" {
 			blocked := connectors.NewWithClient(&http.Client{Transport: fixtureTransport{d1WritePlan: true}})
 			_, err := blocked.QueryReadOnly(ctx, p, analyticalSQL, namespace, 2)

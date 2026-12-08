@@ -62,6 +62,9 @@ func main() {
 	must(err)
 	_, err = db.Exec(`CREATE TABLE inventory(id INTEGER PRIMARY KEY, title TEXT NOT NULL, details TEXT, optional TEXT); INSERT INTO inventory VALUES(1,'中文船舶','{"price":"123.45"}',NULL),(2,'second','',NULL),(3,'third','plain',NULL); CREATE VIEW inventory_view AS SELECT * FROM inventory`)
 	must(err)
+	const invalidSQL = "SELECT missing_column FROM inventory"
+	nativeErr := db.QueryRow(invalidSQL).Scan(new(string))
+	check(nativeErr != nil, "SQLite fixture unexpectedly accepted a missing column")
 	must(db.Close())
 	must(checkSSHUsers(dbPath))
 	// Ciphertext below was generated with the old Bun/node:crypto implementation.
@@ -131,6 +134,10 @@ func main() {
 		must(err)
 		return out
 	}
+	failed := analytical(invalidSQL, 1)
+	check(failed.IsError && failed.StructuredContent == nil && len(failed.Content) == 2, "missing SQLite MCP error")
+	check(failed.Content[0].(*mcp.TextContent).Text == nativeErr.Error(), "MCP changed the SQLite error text")
+	check(failed.Content[1].(*mcp.TextContent).Text == `{"code":1}`, "missing SQLite error code")
 	joined := analytical("WITH pairs AS (SELECT a.id, b.title FROM inventory a JOIN inventory_view b ON b.id = a.id) SELECT title, COUNT(*) AS total, ROW_NUMBER() OVER (ORDER BY title) AS position FROM pairs GROUP BY title ORDER BY title", 2)
 	check(!joined.IsError, fmt.Sprintf("analytical join failed: %v", joined.Content))
 	var preview connectors.QueryResult
