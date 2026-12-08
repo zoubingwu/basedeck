@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.34.4
+
+- Find Settings and Check for Updates in the BaseDeck menu, and Send Feedback in Help.
+- The View menu marks the active table view and disables table commands until a table is open. Right-click a table tab to export the current page as CSV or refresh it.
+- Connection tests and other desktop actions show their results in dialogs. Table preview and schema warnings are available from the pager.
+
 ## 0.34.3
 
 - MCP clients now start BaseDeck over stdio and can keep using shared connections after the desktop app closes. Existing matching client registrations migrate from the local HTTP server.

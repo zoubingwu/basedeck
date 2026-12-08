@@ -1,6 +1,6 @@
 {
   "name": "basedeck",
-  "version": "0.34.3",
+  "version": "0.34.4",
   "private": true,
   "type": "module",
   "description": "Native database browser and read-only MCP server",
