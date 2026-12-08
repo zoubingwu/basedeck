@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.34.3
+
+- MCP clients now start BaseDeck over stdio and can keep using shared connections after the desktop app closes. Existing matching client registrations migrate from the local HTTP server.
+- Use `query_readonly` to join tables, aggregate data and run window functions on a shared connection. Accepted SQL runs verbatim. Queries have a 30-second execution deadline, with up to five concurrent calls per MCP process and results capped at 500 rows and 2 MiB.
+- Database errors returned to MCP clients preserve the original message and include native diagnostics, such as SQLSTATE, the error position and database hints, when available.
+
 ## 0.34.2
 
 - Show update results in a native dialog on the connections screen.
