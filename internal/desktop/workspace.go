@@ -62,7 +62,8 @@ func (a *App) activateEntity(entity model.Entity) {
 			break
 		}
 	}
-	a.page, a.schema, a.view, a.pageSize = chosen.Page, chosen.Schema, chosen.View, chosen.PageSize
+	a.page, a.schema, a.pageSize = chosen.Page, chosen.Schema, chosen.PageSize
+	a.setTableView(chosen.View)
 	a.busy, a.selected = false, -1
 	a.selection.Clear()
 	a.rowState.ScrollTo(0, ui.Start)
@@ -85,6 +86,7 @@ func (a *App) closeTab(id string) {
 	a.generation++
 	a.activeTab = ""
 	a.entity = nil
+	a.syncViewMenu()
 	a.page = model.Page{}
 	a.schema = model.Schema{}
 	a.busy = false
@@ -105,6 +107,7 @@ func (a *App) disconnect() {
 	a.connectionID, a.connectionName, a.activeTab = "", "", ""
 	a.tabs = nil
 	a.entity = nil
+	a.syncViewMenu()
 	a.busy = false
 	a.win.SetTitle("BaseDeck")
 	a.connections, _ = a.store.Connections()
@@ -240,7 +243,7 @@ func (a *App) sidebarView(c *ui.Context) {
 				a.connect(a.profile)
 			}
 			if a.entity != nil && m.Item("View structure").Chosen() {
-				a.view = 1
+				a.setTableView(1)
 			}
 		})
 	})
@@ -281,15 +284,26 @@ func (a *App) tabStrip(c *ui.Context) {
 					e.ContextMenu(func(m *ui.Menu) {
 						if m.Item("View data").Chosen() {
 							a.activateEntity(tab.Entity)
-							a.view = 0
+							a.setTableView(0)
 						}
 						if m.Item("View structure").Chosen() {
 							a.activateEntity(tab.Entity)
-							a.view = 1
+							a.setTableView(1)
 						}
-						if m.Item("Export page…").Chosen() {
-							a.activateEntity(tab.Entity)
-							a.exportPage()
+						page := tab.Page
+						if active {
+							page = a.page
+						}
+						if m.Item("Export Current Page as CSV…").Disabled(len(page.Columns) == 0).Chosen() {
+							a.exportPage(tab.Entity.Name, page)
+						}
+						if m.Item("Refresh Current Page").Disabled(active && a.busy).Chosen() {
+							if !active {
+								a.activateEntity(tab.Entity)
+							}
+							if !a.busy {
+								a.loadEntity(tab.Entity, a.page.Offset)
+							}
 						}
 						m.Separator()
 						if m.Item("Close").Chosen() {
@@ -336,13 +350,13 @@ func (a *App) statusBar(c *ui.Context) {
 			}
 			ui.Text(c, label).FontSize(11).TextColor(c.Theme().TextMuted).ContextMenu(func(m *ui.Menu) {
 				if m.Item("View data").Chosen() {
-					a.view = 0
+					a.setTableView(0)
 				}
 				if m.Item("View structure").Chosen() {
-					a.view = 1
+					a.setTableView(1)
 				}
-				if m.Item("Export page…").Chosen() {
-					a.exportPage()
+				if m.Item("Export Current Page as CSV…").Disabled(len(a.page.Columns) == 0).Chosen() {
+					a.exportPage(a.entity.Name, a.page)
 				}
 			})
 			if iconButton(c, "first", "Go to first page", "first-page", a.busy || a.page.Offset == 0) {
@@ -355,6 +369,9 @@ func (a *App) statusBar(c *ui.Context) {
 				a.loadEntity(*a.entity, a.page.NextOffset)
 			}
 			iconButton(c, "last", "Go to last page", "last-page", true)
+			if !a.busy {
+				c.OnWindowShortcut(ui.Cmd, ui.KeyR, func() { a.loadEntity(*a.entity, a.page.Offset) })
+			}
 			if iconButton(c, "refresh", "Refresh current page", "refresh-page", a.busy) {
 				a.loadEntity(*a.entity, a.page.Offset)
 			}
