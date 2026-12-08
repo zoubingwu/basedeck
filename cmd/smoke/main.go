@@ -8,10 +8,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
-	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -46,15 +46,14 @@ func check(ok bool, message string) {
 	}
 }
 
-type transport struct{ token string }
-
-func (t transport) RoundTrip(r *http.Request) (*http.Response, error) {
-	r = r.Clone(r.Context())
-	r.Header.Set("Authorization", "Bearer "+t.token)
-	return http.DefaultTransport.RoundTrip(r)
-}
-
 func main() {
+	keys := memorySecrets{"BaseDeck": []byte("BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=")}
+	if len(os.Args) == 3 && os.Args[1] == "--mcp-stdio" {
+		store, err := storage.OpenWithSecrets(os.Args[2], keys)
+		must(err)
+		must(mcpserver.RunStdio(context.Background(), store, "smoke"))
+		return
+	}
 	dir, err := os.MkdirTemp("", "basedeck-native-smoke-")
 	must(err)
 	defer os.RemoveAll(dir)
@@ -72,7 +71,6 @@ func main() {
 	b, err := json.MarshalIndent(legacy, "", "  ")
 	must(err)
 	must(os.WriteFile(filepath.Join(dir, "config.json"), b, 0600))
-	keys := memorySecrets{"BaseDeck": []byte("BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=")}
 	store, err := storage.OpenWithSecrets(dir, keys)
 	must(err)
 	check(store.Settings().Appearance == "Dark", "existing dark appearance was not preserved")
@@ -110,42 +108,24 @@ func main() {
 	check(len(after.Fields) == 4, "identifier changed the database")
 	checkOversizedPreview(ctx, dbPath, data, p)
 	checkCSVExport(ctx, dbPath, data, p)
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	must(err)
-	port := listener.Addr().(*net.TCPAddr).Port
-	listener.Close()
-	token, err := store.Token(true)
-	must(err)
 	settings := store.Settings()
 	settings.MCPEnabled = true
-	settings.MCPPort = port
 	must(store.SaveSettings(settings))
-	server := &mcpserver.Server{Store: store, Data: data, Version: "smoke"}
-	must(server.Start())
-	defer server.Stop()
-	endpoint := fmt.Sprintf("http://127.0.0.1:%d/mcp", port)
-	resp, err := http.Get(endpoint)
+	exe, err := os.Executable()
 	must(err)
-	resp.Body.Close()
-	check(resp.StatusCode == 401, "MCP accepted missing token")
-	req, err := http.NewRequest("POST", endpoint, strings.NewReader("{}"))
-	must(err)
-	req.Header.Set("Origin", "https://attacker.example")
-	req.Header.Set("Authorization", "Bearer "+token)
-	resp, err = http.DefaultClient.Do(req)
-	must(err)
-	resp.Body.Close()
-	check(resp.StatusCode == 403, "MCP accepted foreign Origin")
 	client := mcp.NewClient(&mcp.Implementation{Name: "smoke", Version: "1"}, nil)
-	session, err := client.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: endpoint, HTTPClient: &http.Client{Transport: transport{token: token}}}, nil)
+	session, err := client.Connect(ctx, &mcp.CommandTransport{Command: exec.Command(exe, "--mcp-stdio", dir)}, nil)
 	must(err)
 	defer session.Close()
 	tools, err := session.ListTools(ctx, nil)
 	must(err)
-	check(len(tools.Tools) == 5, "unexpected MCP tool surface")
+	var names []string
 	for _, tool := range tools.Tools {
-		check(tool.Name != "execute_sql", "arbitrary SQL exposed")
+		check(tool.Annotations != nil && tool.Annotations.ReadOnlyHint, "missing read-only tool annotation")
+		names = append(names, tool.Name)
 	}
+	slices.Sort(names)
+	check(slices.Equal(names, []string{"browse_catalog", "get_connection_info", "get_entity_schema", "list_connections", "read_entity"}), "unexpected MCP tool surface")
 	result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "read_entity", Arguments: map[string]any{"connectionId": "old-id", "entity": entity, "limit": 2}})
 	must(err)
 	check(!result.IsError, "MCP read failed")
@@ -184,7 +164,11 @@ func main() {
 	settings.MCPEnabled = false
 	must(store.SaveSettings(settings))
 	result, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "list_connections", Arguments: map[string]any{}})
-	check(err != nil || result.IsError, "disabled MCP allowed an existing session to list connections")
+	must(err)
+	check(result.IsError, "disabled MCP allowed an existing session to list connections")
+	result, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "read_entity", Arguments: map[string]any{"connectionId": "old-id", "entity": entity}})
+	must(err)
+	check(result.IsError, "disabled MCP allowed an existing session to read rows")
 	check(store.JSON("customUnknown")["keep"] == true, "unknown configuration lost")
 	check(store.JSON("license")["instanceId"] == "existing-device", "license activation lost")
 	backups, err := filepath.Glob(filepath.Join(dir, "config.json.pre-native-*"))
@@ -202,7 +186,7 @@ func main() {
 	must(err)
 	_, err = missing.Connection("old-id")
 	check(err != nil && !errors.Is(err, mygo.ErrSecretNotFound), "missing legacy key replaced")
-	fmt.Println("PASS: Bun credential migration, original config backup, legacy settings preservation, SQLite catalog/schema/preview, pagination, Unicode/NULL, CSV text round-trip, identifier quoting, MCP handshake/read/auth/Origin/revocation")
+	fmt.Println("PASS: Bun credential migration, original config backup, legacy settings preservation, SQLite catalog/schema/preview, pagination, Unicode/NULL, CSV text round-trip, identifier quoting, MCP stdio handshake/read/revocation")
 }
 
 func checkCSVExport(ctx context.Context, path string, data *connectors.Service, p model.Connection) {

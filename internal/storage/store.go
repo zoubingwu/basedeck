@@ -72,6 +72,22 @@ func OpenWithSecrets(dir string, secrets Secrets) (*Store, error) {
 	return s, nil
 }
 
+// MCPReadSnapshot checks sharing and resolves connections from the same on-disk revision.
+func (s *Store) MCPReadSnapshot() (*Store, error) {
+	snapshot, err := OpenWithSecrets(s.Dir, s.secrets)
+	if err != nil {
+		return nil, err
+	}
+	var settings Settings
+	if err := snapshot.read("native", &settings); err != nil {
+		return nil, err
+	}
+	if !settings.MCPEnabled {
+		return nil, errors.New("MCP sharing is disabled in BaseDeck Preferences")
+	}
+	return snapshot, nil
+}
+
 func (s *Store) read(key string, out any) error {
 	if v := s.data[key]; len(v) > 0 {
 		return json.Unmarshal(v, out)
@@ -294,27 +310,19 @@ func (s *Store) UpdateJSON(key string, update func(map[string]any) bool) error {
 	return s.write(key, value)
 }
 
-func (s *Store) Token(create bool) (string, error) {
+func (s *Store) LegacyMCPToken() (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	settings := Settings{Version: 1, MCPPort: 46867}
+	var settings Settings
 	if err := s.read("native", &settings); err != nil {
 		return "", err
 	}
-	if settings.MCPToken != nil {
-		return s.decrypt(*settings.MCPToken)
+	if settings.MCPToken == nil {
+		return "", nil
 	}
-	if !create {
-		return "", errors.New("MCP access has not been enabled")
-	}
-	token := randomID(32)
-	env, err := s.encrypt(token)
-	if err != nil {
-		return "", err
-	}
-	settings.MCPToken = &env
-	return token, s.write("native", settings)
+	return s.decrypt(*settings.MCPToken)
 }
+
 func randomID(n int) string {
 	b := make([]byte, n)
 	if _, err := rand.Read(b); err != nil {

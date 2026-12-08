@@ -18,12 +18,13 @@ const (
 	inspectRegistration registrationOp = iota
 	addRegistration
 	removeRegistration
+	migrateRegistration
 )
 
 // Registered checks the user-scoped entry, independently of whether the server is running.
-func (c Client) Registered(endpoint string) (bool, error) {
+func (c Client) Registered(conn Connection) (bool, error) {
 	if c.Name == "Codex" {
-		return c.codexRegistration(Connection{URL: endpoint}, inspectRegistration)
+		return c.codexRegistration(conn, inspectRegistration, nil)
 	}
 	path := c.configFile
 	if c.Name == "Claude Code" {
@@ -40,17 +41,17 @@ func (c Client) Registered(endpoint string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	_, key, err := c.registeredEntry(data, endpoint)
+	_, key, err := c.registeredEntry(data, conn)
 	return key != "", err
 }
 
-func (c Client) Remove(endpoint string) error {
+func (c Client) Remove(conn Connection) error {
 	if c.Name == "Codex" {
-		_, err := c.codexRegistration(Connection{URL: endpoint}, removeRegistration)
+		_, err := c.codexRegistration(conn, removeRegistration, nil)
 		return err
 	}
 	if c.Name == "Claude Code" {
-		added, err := c.Registered(endpoint)
+		added, err := c.Registered(conn)
 		if err != nil || !added {
 			return err
 		}
@@ -65,7 +66,7 @@ func (c Client) Remove(endpoint string) error {
 		if data == nil {
 			return nil, nil
 		}
-		root, key, err := c.registeredEntry(data, endpoint)
+		root, key, err := c.registeredEntry(data, conn)
 		if err != nil || key == "" {
 			return data, err
 		}
@@ -80,37 +81,83 @@ func (c Client) Remove(endpoint string) error {
 	})
 }
 
-func (c Client) registeredEntry(data []byte, endpoint string) (hujson.Value, string, error) {
+func (c Client) registrationKey(root hujson.Value) (string, error) {
+	key := "/" + strings.Join(serverKeys(c.Name), "/")
+	if c.Name == "OpenCode" && root.Find("/mcp/basedeck") != nil {
+		if root.Find(key) != nil {
+			return "", errors.New("OpenCode has two basedeck entries. Check its MCP configuration.")
+		}
+		key = "/mcp/basedeck"
+	}
+	return key, nil
+}
+
+func (c Client) registeredEntry(data []byte, conn Connection) (hujson.Value, string, error) {
 	root, err := hujson.Parse(data)
 	if err != nil {
 		return root, "", fmt.Errorf("%s configuration contains invalid JSON", c.Name)
 	}
-	key := "/" + strings.Join(serverKeys(c.Name), "/")
-	if c.Name == "OpenCode" && root.Find("/mcp/basedeck") != nil {
-		if root.Find(key) != nil {
-			return root, "", errors.New("OpenCode has two basedeck entries. Check its MCP configuration.")
-		}
-		key = "/mcp/basedeck"
+	key, err := c.registrationKey(root)
+	if err != nil {
+		return root, "", err
 	}
 	entry := root.Find(key)
 	if entry == nil {
 		return root, "", nil
 	}
-	entry.Standardize()
-	if _, err := c.matchesEndpoint(entry.Pack(), endpoint); err != nil {
-		return root, "", err
+	if !matchesEntry(entry.Pack(), conn.entry(c.Name)) {
+		return root, "", fmt.Errorf("%s already uses the name basedeck for a different server", c.Name)
 	}
 	return root, key, nil
 }
 
-func (c Client) matchesEndpoint(raw json.RawMessage, endpoint string) (bool, error) {
-	if raw == nil {
-		return false, nil
+func matchesEntry(raw []byte, entry map[string]any) bool {
+	root, err := hujson.Parse(raw)
+	if err != nil {
+		return false
 	}
-	var server map[string]json.RawMessage
-	var url string
-	if json.Unmarshal(raw, &server) == nil && json.Unmarshal(server[endpointField(c.Name)], &url) == nil && url == endpoint && endpoint != "" {
-		return true, nil
+	test, err := json.Marshal([]map[string]any{{"op": "test", "path": "", "value": entry}})
+	return err == nil && root.Patch(test) == nil
+}
+
+// Migrate replaces a matching user-scoped registration in one write. Missing or
+// customized entries are left alone, including entries with extra permissions.
+func (c Client) Migrate(conn Connection, url, token string) error {
+	old := legacyEntry(c.Name, url, token)
+	if c.Name == "Codex" {
+		_, err := c.codexRegistration(conn, migrateRegistration, old)
+		return err
 	}
-	return false, fmt.Errorf("%s already uses the name basedeck for a different server", c.Name)
+	if c.Name == "Claude Code" {
+		var err error
+		c.configFile, err = claudeConfigPath()
+		if err != nil {
+			return err
+		}
+	}
+	return c.updateFile(func(data []byte) ([]byte, error) {
+		if data == nil {
+			return nil, nil
+		}
+		root, err := hujson.Parse(data)
+		if err != nil {
+			return nil, fmt.Errorf("%s configuration contains invalid JSON", c.Name)
+		}
+		key, err := c.registrationKey(root)
+		if err != nil {
+			return nil, err
+		}
+		entry := root.Find(key)
+		if entry == nil || !matchesEntry(entry.Pack(), old) {
+			return data, nil
+		}
+		patch, err := json.Marshal([]map[string]any{{"op": "replace", "path": key, "value": conn.entry(c.Name)}})
+		if err != nil {
+			return nil, err
+		}
+		if err := root.Patch(patch); err != nil {
+			return nil, err
+		}
+		return root.Pack(), nil
+	})
 }

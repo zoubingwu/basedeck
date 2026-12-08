@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/csv"
+	"errors"
 	"fmt"
 	"os"
 	"runtime"
@@ -16,7 +17,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/zoubingwu/basedeck/internal/connectors"
 	"github.com/zoubingwu/basedeck/internal/mcpclient"
-	"github.com/zoubingwu/basedeck/internal/mcpserver"
 	"github.com/zoubingwu/basedeck/internal/model"
 	"github.com/zoubingwu/basedeck/internal/platform"
 	"github.com/zoubingwu/basedeck/internal/storage"
@@ -26,7 +26,7 @@ type App struct {
 	windowState
 	store *storage.Store
 	data  *connectors.Service
-	mcp   *mcpserver.Server
+	mcp   mcpclient.Connection
 
 	connections          []model.Connection
 	connectionID         string
@@ -81,7 +81,10 @@ func Run(store *storage.Store, version string) error {
 		return err
 	}
 	a := &App{errorDialogs: make(map[*mygo.Window]*errorDialog), editors: make(map[string]*connectionEditor), store: store, data: connectors.New(), connections: list, sidebar: 240, nodes: map[string]model.Node{}, children: map[string][]string{}, loading: map[string]bool{}, outline: &ui.OutlineState[string]{}, treeRow: -1, selected: -1, pageSize: 100, settings: store.Settings(), settingsTab: "Appearance"}
-	a.mcp = &mcpserver.Server{Store: store, Data: a.data, Version: version}
+	a.mcp, err = mcpclient.LocalConnection(store.Dir)
+	if err != nil {
+		return err
+	}
 	mygo.App.SetName("BaseDeck")
 	if !mygo.App.RequestSingleInstanceLock() {
 		return nil
@@ -108,7 +111,9 @@ func Run(store *storage.Store, version string) error {
 		a.win = mygo.NewWindow(options)
 		a.updateActivity.win = a.win
 		a.installMenu()
-		a.work("Couldn’t start the MCP server", func() error { return a.mcp.Start() }, nil)
+		if a.settings.MCPToken != nil && mygo.App.IsPackaged() {
+			a.work("Couldn’t update MCP client configurations", a.migrateMCPClients, nil)
+		}
 		if mygo.App.Version() != "" && os.Getenv("MYGO_AUTOMATION") == "" {
 			go platform.ReportUsage(store, version)
 		}
@@ -117,11 +122,37 @@ func Run(store *storage.Store, version string) error {
 		if a.cancel != nil {
 			a.cancel()
 		}
-		a.mcp.Stop()
 		a.data.Close()
 	})
 	return mygo.App.Run()
 }
+
+// Track detected clients individually so an unavailable CLI can migrate on a later launch.
+func (a *App) migrateMCPClients() error {
+	done := a.store.JSON("mcpStdioMigration")
+	clients := slices.DeleteFunc(mcpclient.Discover(), func(c mcpclient.Client) bool { return done[c.Name] == true })
+	if len(clients) == 0 {
+		return nil
+	}
+	token, err := a.store.LegacyMCPToken()
+	if err != nil || token == "" {
+		return err
+	}
+	url := fmt.Sprintf("http://127.0.0.1:%d/mcp", a.store.Settings().MCPPort)
+	var failures []error
+	for _, client := range clients {
+		if err := client.Migrate(a.mcp, url, token); err != nil {
+			failures = append(failures, fmt.Errorf("%s: %w", client.Name, err))
+			continue
+		}
+		done[client.Name] = true
+	}
+	if err := a.store.SaveJSON("mcpStdioMigration", done); err != nil {
+		failures = append(failures, err)
+	}
+	return errors.Join(failures...)
+}
+
 func (a *App) work(failureTitle string, fn func() error, done func()) {
 	a.workIn(&a.windowState, failureTitle, fn, done)
 }

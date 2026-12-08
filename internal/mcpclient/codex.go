@@ -40,7 +40,7 @@ func (c Client) withCodex(ctx context.Context, action func(codexRPC) error) erro
 	return action(rpc)
 }
 
-func (c Client) codexRegistration(conn Connection, op registrationOp) (bool, error) {
+func (c Client) codexRegistration(conn Connection, op registrationOp, legacy map[string]any) (bool, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	var added bool
@@ -71,26 +71,25 @@ func (c Client) codexRegistration(conn Connection, op registrationOp) (bool, err
 				break
 			}
 		}
-		if inherited := current.Config.Servers["basedeck"]; inherited != nil && entry == nil {
-			return errors.New("Codex configures basedeck outside the user configuration.")
-		}
-		var err error
-		added, err = c.matchesEndpoint(entry, conn.URL)
-		if err != nil || op == inspectRegistration || (op == removeRegistration && !added) {
-			return err
+		if op == migrateRegistration {
+			if !matchesEntry(entry, legacy) {
+				return nil
+			}
+		} else {
+			if inherited := current.Config.Servers["basedeck"]; inherited != nil && entry == nil {
+				return errors.New("Codex configures basedeck outside the user configuration.")
+			}
+			added = matchesEntry(entry, conn.entry(c.Name))
+			if entry != nil && !added {
+				return errors.New("Codex already uses the name basedeck for a different server.")
+			}
+			if op == inspectRegistration || (op == removeRegistration && !added) || (op == addRegistration && added) {
+				return nil
+			}
 		}
 		params := map[string]any{"keyPath": "mcp_servers.basedeck", "mergeStrategy": "replace", "value": nil}
-		if op == addRegistration {
-			if added {
-				var existing struct {
-					Headers map[string]string `json:"http_headers"`
-				}
-				if json.Unmarshal(entry, &existing) != nil || existing.Headers["Authorization"] != conn.Headers["Authorization"] {
-					return errors.New("Codex already has a basedeck entry with different credentials.")
-				}
-			}
-			params["mergeStrategy"] = "upsert"
-			params["value"] = map[string]any{"url": conn.URL, "http_headers": conn.Headers}
+		if op != removeRegistration {
+			params["value"] = conn.entry(c.Name)
 		}
 		if version != "" {
 			params["expectedVersion"] = version
