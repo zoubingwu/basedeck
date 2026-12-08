@@ -409,7 +409,7 @@ func (a *App) checkUpdates() {
 func (a *App) installUpdate(update *mygo.Update) {
 	a.availableUpdate = nil
 	if a.connectionID != "" {
-		a.status = "Installing update…"
+		a.status = "Updating..."
 	}
 	a.workIn(&a.updateActivity, "Couldn’t install the update", func() error {
 		return update.Install(context.Background(), nil)
