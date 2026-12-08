@@ -62,7 +62,25 @@ In Preferences → MCP, enable read-only sharing and select **Add server** for y
 
 On upgrade, BaseDeck converts matching user registrations in detected clients from loopback HTTP to stdio. Customized entries are preserved. For a manually configured client, replace the old URL and authorization header with the configuration from Preferences. Reload the client to use the updated entry.
 
-Tools: `list_connections`, `get_connection_info`, `browse_catalog`, `get_entity_schema`, `read_entity`. Entity tools require an explicit connection ID. MCP never returns database passwords, private keys or API tokens, and never accepts arbitrary SQL. Turning off MCP revokes access for existing sessions too.
+Tools: `list_connections`, `get_connection_info`, `browse_catalog`, `get_entity_schema`, `read_entity`, `query_readonly`. Entity tools require an explicit connection ID. MCP keeps saved connection credentials private. Turning off MCP revokes access for existing sessions too.
+
+Use `query_readonly(connectionId, sql, namespace?, limit?)` for joins, aggregates, subqueries, non-recursive CTEs and window functions. The MCP sharing switch applies to every saved connection. Inspect the schema first, then send one analytical SELECT. For example:
+
+```sql
+SELECT c.id, c.name, SUM(o.amount) AS paid_total
+FROM customers AS c
+JOIN orders AS o ON o.customer_id = c.id
+WHERE o.status = 'paid'
+GROUP BY c.id, c.name
+ORDER BY paid_total DESC, c.id
+LIMIT 10
+```
+
+The tool accepts a common SELECT grammar and a set of built-in functions such as `COUNT`, `SUM`, `COALESCE`, and `ROW_NUMBER`. It rejects writes, multiple statements, locking clauses and custom functions before execution. Use single quotes for strings and qualify tables in the query. D1 takes the catalog entity's `accountId:databaseId` namespace when the saved connection spans databases. BigQuery accepts dataset-qualified tables or a fully qualified table path in backticks.
+
+Results contain `columns`, `rows` and `truncated`. The default is 100 rows. A call can return up to 500 rows and 2 MiB of structured JSON. For a truncated result, narrow the projection or page with a deterministic `ORDER BY` and SQL `LIMIT … OFFSET …`.
+
+Each MCP process runs at most two analytical queries at once. Each call has a 10-second execution deadline. MySQL and PostgreSQL use read-only transactions, SQLite opens the file read-only, and TiDB uses a database-enforced read-only snapshot up to five seconds old. D1 checks the compiled SQLite plan before execution; its remote service enforces its own query duration limit. BigQuery uses the read-only OAuth scope and sets a 1 GB billed-byte ceiling and a 10-second job timeout. Cancellation of an accepted cloud job depends on the provider.
 
 For `read_entity`, follow `nextOffset` while `hasMore` is true. The byte budget may shorten a page; a single row that cannot fit by itself is skipped with `truncated: true` and an advancing `nextOffset`, so later rows remain accessible. The desktop shows a warning for these omissions. The smoke checks cover oversized BLOB/text rows through real SQLite/MCP and D1/BigQuery API fixtures.
 

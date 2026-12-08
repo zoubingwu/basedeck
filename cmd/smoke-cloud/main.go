@@ -21,6 +21,7 @@ import (
 )
 
 type fixtureTransport struct {
+	d1WritePlan                            bool
 	oversized, nested                      bool
 	emptyRoot, emptyDataset, mixedDatasets bool
 	datasetStatus, d1QueryStatus           int
@@ -47,12 +48,26 @@ func (f fixtureTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 			break
 		}
 		var in struct {
-			SQL string `json:"sql"`
+			SQL    string   `json:"sql"`
+			Params []string `json:"params"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 			return nil, err
 		}
 		switch {
+		case strings.HasPrefix(in.SQL, "EXPLAIN "), strings.Contains(in.SQL, " JOIN "):
+			if !strings.Contains(in.SQL, " JOIN ") || !strings.Contains(in.SQL, "?") || !strings.HasSuffix(in.SQL, "LIMIT 3") || len(in.Params) != 1 || in.Params[0] != "fixture" {
+				return nil, fmt.Errorf("D1 analytical query lost its cap or parameter")
+			}
+			if strings.HasPrefix(in.SQL, "EXPLAIN ") {
+				out = `{"success":true,"result":[{"success":true,"results":{"columns":["addr","opcode","p1","p2"],"rows":[[0,"Transaction",0,0]]}}]}`
+				if f.d1WritePlan {
+					out = strings.Replace(out, `"Transaction",0,0`, `"Transaction",0,1`, 1)
+				}
+
+			} else {
+				out = `{"success":true,"result":[{"success":true,"results":{"columns":["id"],"rows":[[1],[2],[3]]}}]}`
+			}
 		case strings.Contains(in.SQL, "sqlite_master"):
 			out = `{"success":true,"result":[{"success":true,"results":{"columns":["name","type"],"rows":[["inventory","table"]]}}]}`
 		case strings.Contains(in.SQL, "table_info"):
@@ -126,6 +141,13 @@ func (f fixtureTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	case strings.HasSuffix(path, "/queries"):
 		var body struct {
 			Query      string `json:"query"`
+			JobTimeout string `json:"jobTimeoutMs"`
+			ParamMode  string `json:"parameterMode"`
+			Params     []struct {
+				Value struct {
+					Value string `json:"value"`
+				} `json:"parameterValue"`
+			} `json:"queryParameters"`
 			Legacy     bool   `json:"useLegacySql"`
 			MaxResults int    `json:"maxResults"`
 			MaxBytes   string `json:"maximumBytesBilled"`
@@ -137,6 +159,9 @@ func (f fixtureTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 		valid := false
 		for _, name := range []string{"inventory_view", "inventory_external", "inventory_materialized"} {
 			valid = valid || body.Query == fmt.Sprintf("SELECT * FROM `project.dataset.%s` LIMIT 3 OFFSET %d", name, offset)
+		}
+		if strings.Contains(body.Query, " JOIN ") {
+			valid = strings.HasSuffix(body.Query, "LIMIT 3") && strings.Contains(body.Query, "?") && body.ParamMode == "POSITIONAL" && len(body.Params) == 1 && body.Params[0].Value.Value == "fixture" && body.JobTimeout == "10000"
 		}
 		if !valid || body.Legacy || body.MaxResults != 3 || body.MaxBytes != "1000000000" {
 			return nil, fmt.Errorf("unexpected or unbounded generated BigQuery query")
@@ -215,6 +240,20 @@ func main() {
 		tables, err := service.Catalog(ctx, p, roots[0].ID)
 		must(err)
 		check(len(tables) > 0, "cloud tables missing")
+		namespace := ""
+		if p.Kind == "d1" {
+			namespace = tables[0].Entity.Namespace
+		}
+		result, err := service.QueryReadOnly(ctx, p, "SELECT a.id FROM inventory a JOIN inventory b ON a.id=b.id WHERE b.title='fixture'", namespace, 2)
+		must(err)
+		check(len(result.Rows) == 2 && result.Truncated, "cloud analytical query did not report truncated rows")
+		if p.Kind == "d1" {
+			blocked := connectors.NewWithClient(&http.Client{Transport: fixtureTransport{d1WritePlan: true}})
+			_, err := blocked.QueryReadOnly(ctx, p, "SELECT a.id FROM inventory a JOIN inventory b ON a.id=b.id WHERE b.title='fixture'", namespace, 2)
+			blocked.Close()
+			check(err != nil && strings.Contains(err.Error(), "read-only query plan"), "D1 accepted a write-capable query plan")
+		}
+
 		for _, table := range tables {
 			schema, err := service.Schema(ctx, p, *table.Entity)
 			must(err)

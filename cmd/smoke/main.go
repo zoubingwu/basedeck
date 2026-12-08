@@ -125,7 +125,31 @@ func main() {
 		names = append(names, tool.Name)
 	}
 	slices.Sort(names)
-	check(slices.Equal(names, []string{"browse_catalog", "get_connection_info", "get_entity_schema", "list_connections", "read_entity"}), "unexpected MCP tool surface")
+	check(slices.Equal(names, []string{"browse_catalog", "get_connection_info", "get_entity_schema", "list_connections", "query_readonly", "read_entity"}), "unexpected MCP tool surface")
+	analytical := func(query string, limit int) *mcp.CallToolResult {
+		out, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "query_readonly", Arguments: map[string]any{"connectionId": "old-id", "sql": query, "limit": limit}})
+		must(err)
+		return out
+	}
+	joined := analytical("WITH pairs AS (SELECT a.id, b.title FROM inventory a JOIN inventory_view b ON b.id = a.id) SELECT title, COUNT(*) AS total, ROW_NUMBER() OVER (ORDER BY title) AS position FROM pairs GROUP BY title ORDER BY title", 2)
+	check(!joined.IsError, fmt.Sprintf("analytical join failed: %v", joined.Content))
+	var preview connectors.QueryResult
+	encoded, err := json.Marshal(joined.StructuredContent)
+	must(err)
+	must(json.Unmarshal(encoded, &preview))
+	check(len(preview.Rows) == 2 && preview.Truncated && preview.Rows[0][0] == "second" && preview.Rows[0][1] == "1", "incorrect analytical result")
+	subquery := analytical("SELECT title FROM inventory WHERE id IN (SELECT id FROM inventory_view) AND id = (SELECT MIN(id) FROM inventory)", 1)
+	check(!subquery.IsError, fmt.Sprintf("analytical subquery failed: %v", subquery.Content))
+	check(analytical("WITH seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<3) SELECT n FROM seq", 1).IsError, "MCP accepted a recursive CTE")
+	oversized := analytical("SELECT payload FROM oversized WHERE id = 2", 1)
+	check(!oversized.IsError, "oversized query failed")
+	encoded, err = json.Marshal(oversized.StructuredContent)
+	must(err)
+	must(json.Unmarshal(encoded, &preview))
+	check(len(encoded) <= connectors.MaxBytes && len(preview.Rows) == 0 && preview.Truncated, "analytical byte cap failed")
+	check(analytical("DELETE FROM inventory WHERE 1 = 0", 1).IsError, "MCP accepted a write statement")
+	check(analytical("SELECT 1; SELECT 2", 1).IsError, "MCP accepted multiple statements")
+	check(analytical("SELECT custom_report()", 1).IsError, "MCP accepted an unapproved function")
 	result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "read_entity", Arguments: map[string]any{"connectionId": "old-id", "entity": entity, "limit": 2}})
 	must(err)
 	check(!result.IsError, "MCP read failed")
@@ -169,6 +193,7 @@ func main() {
 	result, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "read_entity", Arguments: map[string]any{"connectionId": "old-id", "entity": entity}})
 	must(err)
 	check(result.IsError, "disabled MCP allowed an existing session to read rows")
+	check(analytical("SELECT id FROM inventory", 1).IsError, "disabled MCP allowed analytical SQL")
 	check(store.JSON("customUnknown")["keep"] == true, "unknown configuration lost")
 	check(store.JSON("license")["instanceId"] == "existing-device", "license activation lost")
 	backups, err := filepath.Glob(filepath.Join(dir, "config.json.pre-native-*"))
@@ -186,7 +211,7 @@ func main() {
 	must(err)
 	_, err = missing.Connection("old-id")
 	check(err != nil && !errors.Is(err, mygo.ErrSecretNotFound), "missing legacy key replaced")
-	fmt.Println("PASS: Bun credential migration, original config backup, legacy settings preservation, SQLite catalog/schema/preview, pagination, Unicode/NULL, CSV text round-trip, identifier quoting, MCP stdio handshake/read/revocation")
+	fmt.Println("PASS: Bun credential migration, original config backup, legacy settings preservation, SQLite catalog/schema/preview, pagination, Unicode/NULL, CSV text round-trip, identifier quoting, MCP stdio handshake/read/analytical queries/limits/revocation")
 }
 
 func checkCSVExport(ctx context.Context, path string, data *connectors.Service, p model.Connection) {
