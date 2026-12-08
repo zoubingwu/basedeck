@@ -338,7 +338,7 @@ func (a *App) statusBar(c *ui.Context) {
 				message = previewStatus(a.page)
 			}
 		}
-		label := ui.Text(c, message).FontSize(11).SingleLine().TextAlign(ui.Start).MinWidth(0).Tooltip(message).ContextMenu(func(m *ui.Menu) {
+		label := ui.Text(c, message).FontSize(11).SingleLine().TextAlign(ui.Start).MinWidth(0).ContextMenu(func(m *ui.Menu) {
 			if message != "" && m.Item("Copy message").Chosen() {
 				a.copyText(a.win, "Couldn’t copy the status message", func() (string, error) { return message, nil }, nil)
 			}
