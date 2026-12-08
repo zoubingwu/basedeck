@@ -322,14 +322,16 @@ func (a *App) statusBar(c *ui.Context) {
 	background := mix(ui.Hex(a.palette(c)["sidebar"]), c.Theme().Background, .14)
 	ui.Row(c).Height(28).FillWidth().Padding(0, 8).Gap(6).AlignItems(ui.Center).Background(background).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.7)).Children(func() {
 		message := a.status
-		if message == "" {
+		update := a.availableUpdate
+		if update != nil {
+			message = "Click to restart and update"
+			c.Key("install-update")
+		} else if message == "" {
 			switch {
 			case a.busy:
 				message = "Loading..."
 			case a.pending > 0:
 				message = "Working..."
-			case a.availableUpdate != nil:
-				message = "BaseDeck " + a.availableUpdate.Version + " is available"
 			case a.view == 1 && a.schema.Warning != "":
 				message = a.schema.Warning
 			default:
@@ -341,8 +343,8 @@ func (a *App) statusBar(c *ui.Context) {
 				a.copyText(a.win, "Couldn’t copy the status message", func() (string, error) { return message, nil }, nil)
 			}
 		})
-		if update := a.availableUpdate; update != nil {
-			if ui.Button(c, "Update and Restart").Height(22).FontSize(11).Key("install-update").Tooltip("Install BaseDeck " + update.Version).Clicked() {
+		if update != nil {
+			if label.Focusable().Role(ui.RoleButton).Label(message).Cursor(ui.CursorPointer).Clicked() {
 				a.installUpdate(update)
 			}
 			ui.Spacer(c)
