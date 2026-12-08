@@ -63,7 +63,7 @@ func (a *App) activateEntity(entity model.Entity) {
 		}
 	}
 	a.page, a.schema, a.view, a.pageSize = chosen.Page, chosen.Schema, chosen.View, chosen.PageSize
-	a.busy, a.status, a.selected = false, "", -1
+	a.busy, a.selected = false, -1
 	a.selection.Clear()
 	a.rowState.ScrollTo(0, ui.Start)
 	if !chosen.Ready {
@@ -84,7 +84,6 @@ func (a *App) closeTab(id string) {
 	}
 	a.generation++
 	a.activeTab = ""
-	a.status = ""
 	a.entity = nil
 	a.page = model.Page{}
 	a.schema = model.Schema{}
@@ -103,8 +102,7 @@ func (a *App) disconnect() {
 	a.generation++
 	a.connectionGeneration++
 	a.connectingID = ""
-	a.availableUpdate = nil
-	a.connectionID, a.connectionName, a.activeTab, a.status = "", "", "", ""
+	a.connectionID, a.connectionName, a.activeTab = "", "", ""
 	a.tabs = nil
 	a.entity = nil
 	a.busy = false
@@ -124,7 +122,6 @@ func (a *App) openSettings() {
 	if a.settings.Appearance == "" {
 		a.settings.Appearance = "System"
 	}
-	a.preferences.status = ""
 	a.mcpClientName = manualMCPClient
 	a.mcpClients = nil
 	a.mcpRegistration = nil
@@ -321,37 +318,18 @@ func (a *App) tabStrip(c *ui.Context) {
 func (a *App) statusBar(c *ui.Context) {
 	background := mix(ui.Hex(a.palette(c)["sidebar"]), c.Theme().Background, .14)
 	ui.Row(c).Height(28).FillWidth().Padding(0, 8).Gap(6).AlignItems(ui.Center).Background(background).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.7)).Children(func() {
-		message := a.status
-		update := a.availableUpdate
-		if update != nil {
-			message = "Click to restart and update"
-			c.Key("install-update")
-		} else if message == "" {
-			switch {
-			case a.busy:
-				message = "Loading..."
-			case a.pending > 0:
-				message = "Working..."
-			case a.view == 1 && a.schema.Warning != "":
-				message = a.schema.Warning
-			default:
-				message = previewStatus(a.page)
-			}
+		if a.busy || a.pending > 0 || a.updateActivity.pending > 0 {
+			ui.Spinner(c).Label("Working").Size(14, 14)
 		}
-		label := ui.Text(c, message).FontSize(11).SingleLine().TextAlign(ui.Start).MinWidth(0).ContextMenu(func(m *ui.Menu) {
-			if message != "" && m.Item("Copy message").Chosen() {
-				a.copyText(a.win, "Couldn’t copy the status message", func() (string, error) { return message, nil }, nil)
-			}
-		})
-		if update != nil {
-			if label.Focusable().Role(ui.RoleButton).Label(message).Cursor(ui.CursorPointer).Clicked() {
-				a.installUpdate(update)
-			}
-			ui.Spacer(c)
-		} else {
-			label.Grow(1)
-		}
+		ui.Spacer(c)
 		if a.entity != nil {
+			warning, title := previewStatus(a.page), "Preview limit"
+			if a.view == 1 {
+				warning, title = a.schema.Warning, "Schema warning"
+			}
+			if warning != "" && iconButton(c, "warning", title, "table-warning", false) {
+				a.showDetails(a.win, title, warning)
+			}
 			label := fmt.Sprintf("%d rows", len(a.page.Rows))
 			if a.page.Offset > 0 && len(a.page.Rows) > 0 {
 				label = fmt.Sprintf("%d - %d", a.page.Offset+1, a.page.Offset+len(a.page.Rows))

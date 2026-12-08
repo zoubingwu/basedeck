@@ -66,8 +66,7 @@ type App struct {
 	promptCopiedUntil  time.Time
 	mcpClients         []mcpclient.Client
 	updateActivity     windowState
-	availableUpdate    *mygo.Update
-	errorDialogs       map[*mygo.Window]*errorDialog
+	messageDialogs     map[*mygo.Window]*messageDialog
 	detail             string
 	tabs               []*workspaceTab
 	activeTab          string
@@ -80,7 +79,7 @@ func Run(store *storage.Store, version string) error {
 	if err != nil {
 		return err
 	}
-	a := &App{errorDialogs: make(map[*mygo.Window]*errorDialog), editors: make(map[string]*connectionEditor), store: store, data: connectors.New(), connections: list, sidebar: 240, nodes: map[string]model.Node{}, children: map[string][]string{}, loading: map[string]bool{}, outline: &ui.OutlineState[string]{}, treeRow: -1, selected: -1, pageSize: 100, settings: store.Settings(), settingsTab: "Appearance"}
+	a := &App{messageDialogs: make(map[*mygo.Window]*messageDialog), editors: make(map[string]*connectionEditor), store: store, data: connectors.New(), connections: list, sidebar: 240, nodes: map[string]model.Node{}, children: map[string][]string{}, loading: map[string]bool{}, outline: &ui.OutlineState[string]{}, treeRow: -1, selected: -1, pageSize: 100, settings: store.Settings(), settingsTab: "Appearance"}
 	a.mcp, err = mcpclient.LocalConnection(store.Dir)
 	if err != nil {
 		return err
@@ -216,7 +215,6 @@ func (a *App) connect(p model.Connection) {
 	if fromWelcome {
 		a.connectingID = p.ID
 	}
-	a.status = ""
 	if a.cancel != nil {
 		a.cancel()
 	}
@@ -271,7 +269,6 @@ func (a *App) connect(p model.Connection) {
 				a.nodes[n.ID] = n
 			}
 			a.outline.Generation++
-			a.status = ""
 		})
 	}()
 }
@@ -329,7 +326,6 @@ func (a *App) loadEntity(e model.Entity, offset int) {
 	limit := a.pageSize
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	a.cancel = cancel
-	a.status = ""
 	reported := false
 	report := func(err error) {
 		if !reported {
