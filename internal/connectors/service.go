@@ -49,7 +49,7 @@ func New() *Service {
 	return NewWithClient(&http.Client{Timeout: 30 * time.Second})
 }
 func NewWithClient(client *http.Client) *Service {
-	return &Service{querySlots: make(chan struct{}, 2), pools: map[[32]byte]*handle{}, client: client, tokens: map[[32]byte]*oauth2.Token{}}
+	return &Service{querySlots: make(chan struct{}, maxConcurrentQueries), pools: map[[32]byte]*handle{}, client: client, tokens: map[[32]byte]*oauth2.Token{}}
 }
 func (s *Service) Close() {
 	s.mu.Lock()
@@ -173,7 +173,7 @@ func (s *Service) database(ctx context.Context, p model.Connection) (*handle, er
 		}
 		return nil, err
 	}
-	db.SetMaxOpenConns(4)
+	db.SetMaxOpenConns(maxConcurrentQueries)
 	db.SetMaxIdleConns(2)
 	db.SetConnMaxIdleTime(time.Minute)
 	db.SetConnMaxLifetime(10 * time.Minute)

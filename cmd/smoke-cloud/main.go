@@ -161,7 +161,7 @@ func (f fixtureTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 			valid = valid || body.Query == fmt.Sprintf("SELECT * FROM `project.dataset.%s` LIMIT 3 OFFSET %d", name, offset)
 		}
 		if strings.Contains(body.Query, " JOIN ") {
-			valid = strings.HasSuffix(body.Query, "LIMIT 3") && strings.Contains(body.Query, "?") && body.ParamMode == "POSITIONAL" && len(body.Params) == 1 && body.Params[0].Value.Value == "fixture" && body.JobTimeout == "10000"
+			valid = strings.HasSuffix(body.Query, "LIMIT 3") && strings.Contains(body.Query, "?") && body.ParamMode == "POSITIONAL" && len(body.Params) == 1 && body.Params[0].Value.Value == "fixture" && body.JobTimeout == "30000"
 		}
 		if !valid || body.Legacy || body.MaxResults != 3 || body.MaxBytes != "1000000000" {
 			return nil, fmt.Errorf("unexpected or unbounded generated BigQuery query")
