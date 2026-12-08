@@ -18,6 +18,10 @@ func (a *App) showError(parent *mygo.Window, title string, err error) {
 	if parent.IsDestroyed() {
 		return
 	}
+	if parent == a.win && a.connectionID != "" {
+		a.status = title + ": " + err.Error()
+		return
+	}
 	if d := a.errorDialogs[parent]; d != nil {
 		d.title, d.message, d.copiedUntil = title, err.Error(), time.Time{}
 		d.win.SetTitle(title)

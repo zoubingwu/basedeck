@@ -368,29 +368,54 @@ func (a *App) privacySettings(c *ui.Context) {
 	ui.Text(c, "A new random ID will be used for the next usage report.").FontSize(12).TextColor(c.Theme().TextMuted)
 }
 func (a *App) checkUpdates() {
-	var next *mygo.Update
-	a.work("Couldn’t check for updates", func() error { value, err := mygo.Updater.Check(context.Background()); next = value; return err }, func() {
-		a.update = next
-		if next == nil {
-			a.status = "You're up to date"
-		} else {
-			a.status = "Click to restart and update"
-		}
-	})
-}
-func (a *App) installUpdate() {
-	update := a.update
-	if update == nil {
+	if a.updateActivity.pending > 0 {
 		return
 	}
-	a.work("Couldn’t install the update", func() error {
-		if err := update.Install(context.Background(), nil); err != nil {
-			return err
+	a.availableUpdate = nil
+	var update *mygo.Update
+	a.workIn(&a.updateActivity, "Couldn’t check for updates", func() error {
+		var err error
+		update, err = mygo.Updater.Check(context.Background())
+		return err
+	}, func() {
+		const current = "You’re up to date"
+		if a.connectionID != "" {
+			a.availableUpdate = update
+			a.status = ""
+			if update == nil {
+				a.status = current
+			}
+			return
 		}
-		mygo.App.Relaunch()
-		return nil
-	}, nil)
+		options := mygo.MessageOptions{Parent: a.win, Type: mygo.MessageInfo, Title: "Software Update", Message: current}
+		if update != nil {
+			options.Message = "BaseDeck " + update.Version + " is available"
+			options.Detail = "Install the update and restart BaseDeck?"
+			options.Buttons = []string{"Later", "Update and Restart"}
+		}
+		var result mygo.MessageResult
+		a.workIn(&a.updateActivity, "Couldn’t show update information", func() error {
+			var err error
+			result, err = mygo.Dialog.Message(options)
+			return err
+		}, func() {
+			if update != nil && result.Button == 1 {
+				a.installUpdate(update)
+			}
+		})
+	})
 }
+
+func (a *App) installUpdate(update *mygo.Update) {
+	a.availableUpdate = nil
+	if a.connectionID != "" {
+		a.status = "Installing update…"
+	}
+	a.workIn(&a.updateActivity, "Couldn’t install the update", func() error {
+		return update.Install(context.Background(), nil)
+	}, func() { mygo.App.Relaunch() })
+}
+
 func (a *App) mcpSettings(c *ui.Context) {
 	busy := a.preferences.pending > 0
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Children(func() {
@@ -547,7 +572,9 @@ func (a *App) copyText(w *mygo.Window, failureTitle string, content func() (stri
 				a.showError(w, failureTitle, err)
 				return
 			}
-			copied()
+			if copied != nil {
+				copied()
+			}
 		})
 	}()
 }
