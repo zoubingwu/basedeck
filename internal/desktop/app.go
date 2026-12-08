@@ -45,6 +45,7 @@ type App struct {
 	schema               model.Schema
 	page                 model.Page
 	view                 int
+	viewItems            [2]*mygo.MenuItem
 	rowState             ui.ListState
 	fieldState           ui.ListState
 	selected             int
@@ -109,7 +110,7 @@ func Run(store *storage.Store, version string) error {
 		}
 		a.win = mygo.NewWindow(options)
 		a.updateActivity.win = a.win
-		a.installMenu()
+		a.installMenu(version)
 		if a.settings.MCPToken != nil && mygo.App.IsPackaged() {
 			a.work("Couldn’t update MCP client configurations", a.migrateMCPClients, nil)
 		}
@@ -233,6 +234,7 @@ func (a *App) connect(p model.Connection) {
 	a.outline = &ui.OutlineState[string]{}
 	a.treeRow = -1
 	a.entity = nil
+	a.syncViewMenu()
 	a.tabs = nil
 	a.activeTab = ""
 	a.page = model.Page{}
@@ -522,14 +524,9 @@ func (a *App) structureView(c *ui.Context) {
 		})
 	}
 }
-func (a *App) exportPage() {
-	page := a.page
-	name := "preview.csv"
-	if a.entity != nil {
-		name = a.entity.Name + ".csv"
-	}
+func (a *App) exportPage(table string, page model.Page) {
 	a.work("Couldn’t export the data", func() error {
-		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{Parent: a.win, DefaultPath: name, Filters: []mygo.FileFilter{{Name: "CSV", Extensions: []string{"csv"}}}})
+		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{Parent: a.win, DefaultPath: table + ".csv", Filters: []mygo.FileFilter{{Name: "CSV", Extensions: []string{"csv"}}}})
 		if err != nil || path == "" {
 			return err
 		}
