@@ -383,18 +383,11 @@ func bigQuerySelectBody(query string, limit int) map[string]any {
 	return map[string]any{"query": query, "useLegacySql": false, "maxResults": limit + 1, "timeoutMs": 10000, "maximumBytesBilled": "1000000000"}
 }
 
-func (s *Service) bigQueryAnalyticalQuery(ctx context.Context, p model.Connection, q selectQuery, limit int) (model.Page, error) {
-	body := bigQuerySelectBody(q.text, limit)
+func (s *Service) bigQueryAnalyticalQuery(ctx context.Context, p model.Connection, query string, limit int) (model.Page, error) {
+	body := bigQuerySelectBody(query, limit)
 	body["jobTimeoutMs"] = fmt.Sprint(queryTimeout.Milliseconds())
 	if ds := p.String("defaultDataset"); ds != "" {
 		body["defaultDataset"] = map[string]string{"projectId": p.String("projectId"), "datasetId": ds}
-	}
-	if len(q.args) > 0 {
-		params := make([]map[string]any, 0, len(q.args))
-		for _, v := range q.args {
-			params = append(params, map[string]any{"parameterType": map[string]string{"type": "STRING"}, "parameterValue": map[string]any{"value": v}})
-		}
-		body["parameterMode"], body["queryParameters"] = "POSITIONAL", params
 	}
 	return s.runBigQuerySelect(ctx, p, body, limit, 0)
 }

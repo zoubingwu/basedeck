@@ -39,13 +39,13 @@ func (s *Service) QueryReadOnly(ctx context.Context, p model.Connection, input, 
 	default:
 		return QueryResult{}, fmt.Errorf("%d analytical queries are already running; retry after one completes", maxConcurrentQueries)
 	}
-	q, err := compileSelect(p.Kind, input, limit)
-	if err != nil {
+	if err := validateSelect(p.Kind, input); err != nil {
 		return QueryResult{}, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
 	var page model.Page
+	var err error
 	switch p.Kind {
 	case "d1":
 		if namespace == "" {
@@ -56,11 +56,11 @@ func (s *Service) QueryReadOnly(ctx context.Context, p model.Connection, input, 
 		}
 		p.Options = cloneOptions(p.Options)
 		p.Options["_namespace"] = namespace
-		page, err = s.d1AnalyticalQuery(ctx, p, q)
+		page, err = s.d1AnalyticalQuery(ctx, p, input)
 	case "bigquery":
-		page, err = s.bigQueryAnalyticalQuery(ctx, p, q, limit)
+		page, err = s.bigQueryAnalyticalQuery(ctx, p, input, limit)
 	case "postgres", "mysql", "tidb", "sqlite":
-		page, err = s.sqlAnalyticalQuery(ctx, p, q)
+		page, err = s.sqlAnalyticalQuery(ctx, p, input, limit)
 	default:
 		return QueryResult{}, errors.New("unsupported database type")
 	}
@@ -100,23 +100,14 @@ func boundedQueryResult(page model.Page, limit int) (QueryResult, error) {
 	return result, nil
 }
 
-func (s *Service) sqlAnalyticalQuery(ctx context.Context, p model.Connection, q selectQuery) (model.Page, error) {
+func (s *Service) sqlAnalyticalQuery(ctx context.Context, p model.Connection, query string, limit int) (model.Page, error) {
 	h, err := s.database(ctx, p)
 	if err != nil {
 		return model.Page{}, err
 	}
-	useSnapshot := p.Kind == "tidb"
-	if p.Kind == "mysql" {
-		// A MySQL-compatible profile may point to TiDB.
-		var version string
-		if err := h.db.QueryRowContext(ctx, "SELECT VERSION()").Scan(&version); err != nil {
-			return model.Page{}, err
-		}
-		useSnapshot = strings.Contains(strings.ToLower(version), "tidb")
-	}
-	if useSnapshot {
-		// TiDB's plain READ ONLY transaction mode is a compatibility no-op.
-		// A private physical session confines the snapshot to this request.
+	if p.Kind == "mysql" || p.Kind == "tidb" {
+		// A private physical connection confines the session timeout and TiDB
+		// snapshot to this query, including after cancellation.
 		db := sql.OpenDB(h.connector)
 		defer db.Close()
 		conn, err := db.Conn(ctx)
@@ -124,10 +115,25 @@ func (s *Service) sqlAnalyticalQuery(ctx context.Context, p model.Connection, q 
 			return model.Page{}, err
 		}
 		defer conn.Close()
-		if _, err := conn.ExecContext(ctx, "START TRANSACTION READ ONLY AS OF TIMESTAMP TIDB_BOUNDED_STALENESS(NOW(3) - INTERVAL 5 SECOND, NOW(3))"); err != nil {
+		if _, err = conn.ExecContext(ctx, fmt.Sprintf("SET SESSION max_execution_time = %d", queryTimeout.Milliseconds())); err != nil {
 			return model.Page{}, err
 		}
-		return queryDB(ctx, conn, q.text, q.args...)
+		useSnapshot := p.Kind == "tidb"
+		if !useSnapshot {
+			var version string
+			if err := conn.QueryRowContext(ctx, "SELECT VERSION()").Scan(&version); err != nil {
+				return model.Page{}, err
+			}
+			useSnapshot = strings.Contains(strings.ToLower(version), "tidb")
+		}
+		begin := "START TRANSACTION READ ONLY"
+		if useSnapshot {
+			begin = "START TRANSACTION READ ONLY AS OF TIMESTAMP TIDB_BOUNDED_STALENESS(NOW(3) - INTERVAL 5 SECOND, NOW(3))"
+		}
+		if _, err := conn.ExecContext(ctx, begin); err != nil {
+			return model.Page{}, err
+		}
+		return queryDBLimit(ctx, conn, limit, query)
 	}
 	tx, err := h.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
@@ -139,13 +145,13 @@ func (s *Service) sqlAnalyticalQuery(ctx context.Context, p model.Connection, q 
 			return model.Page{}, err
 		}
 	}
-	return queryDB(ctx, tx, q.text, q.args...)
+	return queryDBLimit(ctx, tx, limit, query)
 }
 
 // Ask D1's SQLite compiler whether this program opens any write transaction.
 // EXPLAIN only compiles the statement, including any referenced views.
-func (s *Service) d1AnalyticalQuery(ctx context.Context, p model.Connection, q selectQuery) (model.Page, error) {
-	plan, err := s.d1Query(ctx, p, "EXPLAIN "+q.text, q.args...)
+func (s *Service) d1AnalyticalQuery(ctx context.Context, p model.Connection, query string) (model.Page, error) {
+	plan, err := s.d1Query(ctx, p, "EXPLAIN "+query)
 	if err != nil {
 		return model.Page{}, err
 	}
@@ -158,5 +164,5 @@ func (s *Service) d1AnalyticalQuery(ctx context.Context, p model.Connection, q s
 			return model.Page{}, errors.New("D1 requires a read-only query plan")
 		}
 	}
-	return s.d1Query(ctx, p, q.text, q.args...)
+	return s.d1Query(ctx, p, query)
 }
