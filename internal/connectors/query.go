@@ -13,7 +13,10 @@ import (
 	"github.com/zoubingwu/basedeck/internal/model"
 )
 
-const queryTimeout = 10 * time.Second
+const (
+	queryTimeout         = 30 * time.Second
+	maxConcurrentQueries = 5
+)
 
 var d1Namespace = regexp.MustCompile(`^[a-zA-Z0-9-]+:[a-zA-Z0-9-]+$`)
 
@@ -34,7 +37,7 @@ func (s *Service) QueryReadOnly(ctx context.Context, p model.Connection, input, 
 	case s.querySlots <- struct{}{}:
 		defer func() { <-s.querySlots }()
 	default:
-		return QueryResult{}, errors.New("two analytical queries are already running; retry after one completes")
+		return QueryResult{}, fmt.Errorf("%d analytical queries are already running; retry after one completes", maxConcurrentQueries)
 	}
 	q, err := compileSelect(p.Kind, input, limit)
 	if err != nil {
@@ -132,7 +135,7 @@ func (s *Service) sqlAnalyticalQuery(ctx context.Context, p model.Connection, q 
 	}
 	defer tx.Rollback()
 	if p.Kind == "postgres" {
-		if _, err := tx.ExecContext(ctx, "SET LOCAL statement_timeout = '10s'"); err != nil {
+		if _, err := tx.ExecContext(ctx, fmt.Sprintf("SET LOCAL statement_timeout = %d", queryTimeout.Milliseconds())); err != nil {
 			return model.Page{}, err
 		}
 	}
