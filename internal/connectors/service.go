@@ -38,17 +38,18 @@ type handle struct {
 	tunnel    *sshTunnel
 }
 type Service struct {
-	mu     sync.Mutex
-	pools  map[[32]byte]*handle
-	client *http.Client
-	tokens map[[32]byte]*oauth2.Token
+	querySlots chan struct{}
+	mu         sync.Mutex
+	pools      map[[32]byte]*handle
+	client     *http.Client
+	tokens     map[[32]byte]*oauth2.Token
 }
 
 func New() *Service {
 	return NewWithClient(&http.Client{Timeout: 30 * time.Second})
 }
 func NewWithClient(client *http.Client) *Service {
-	return &Service{pools: map[[32]byte]*handle{}, client: client, tokens: map[[32]byte]*oauth2.Token{}}
+	return &Service{querySlots: make(chan struct{}, 2), pools: map[[32]byte]*handle{}, client: client, tokens: map[[32]byte]*oauth2.Token{}}
 }
 func (s *Service) Close() {
 	s.mu.Lock()
@@ -266,7 +267,12 @@ func (s *Service) query(ctx context.Context, p model.Connection, query string, a
 	}
 	return queryDB(ctx, h.db, query, args...)
 }
-func queryDB(ctx context.Context, db *sql.DB, query string, args ...any) (model.Page, error) {
+
+type rowQuerier interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}
+
+func queryDB(ctx context.Context, db rowQuerier, query string, args ...any) (model.Page, error) {
 	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return model.Page{}, err

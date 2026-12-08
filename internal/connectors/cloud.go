@@ -375,6 +375,31 @@ func (s *Service) bigQueryQuery(ctx context.Context, p model.Connection, e model
 			return model.Page{}, errors.New("unsupported BigQuery identifier")
 		}
 	}
+	query := fmt.Sprintf("SELECT * FROM `%s.%s.%s` LIMIT %d OFFSET %d", p.String("projectId"), e.Namespace, e.Name, limit+1, offset)
+	return s.runBigQuerySelect(ctx, p, bigQuerySelectBody(query, limit), limit, offset)
+}
+
+func bigQuerySelectBody(query string, limit int) map[string]any {
+	return map[string]any{"query": query, "useLegacySql": false, "maxResults": limit + 1, "timeoutMs": 10000, "maximumBytesBilled": "1000000000"}
+}
+
+func (s *Service) bigQueryAnalyticalQuery(ctx context.Context, p model.Connection, q selectQuery, limit int) (model.Page, error) {
+	body := bigQuerySelectBody(q.text, limit)
+	body["jobTimeoutMs"] = fmt.Sprint(queryTimeout.Milliseconds())
+	if ds := p.String("defaultDataset"); ds != "" {
+		body["defaultDataset"] = map[string]string{"projectId": p.String("projectId"), "datasetId": ds}
+	}
+	if len(q.args) > 0 {
+		params := make([]map[string]any, 0, len(q.args))
+		for _, v := range q.args {
+			params = append(params, map[string]any{"parameterType": map[string]string{"type": "STRING"}, "parameterValue": map[string]any{"value": v}})
+		}
+		body["parameterMode"], body["queryParameters"] = "POSITIONAL", params
+	}
+	return s.runBigQuerySelect(ctx, p, body, limit, 0)
+}
+
+func (s *Service) runBigQuerySelect(ctx context.Context, p model.Connection, body map[string]any, limit, offset int) (model.Page, error) {
 	type response struct {
 		Complete bool `json:"jobComplete"`
 		Schema   struct {
@@ -385,14 +410,27 @@ func (s *Service) bigQueryQuery(ctx context.Context, p model.Connection, e model
 			ID       string `json:"jobId"`
 			Location string `json:"location"`
 		} `json:"jobReference"`
-		Errors []struct {
+		PageToken string `json:"pageToken"`
+		Errors    []struct {
 			Message string `json:"message"`
 		} `json:"errors"`
 	}
 	var result response
-	query := fmt.Sprintf("SELECT * FROM `%s.%s.%s` LIMIT %d OFFSET %d", p.String("projectId"), e.Namespace, e.Name, limit+1, offset)
-	if err := s.request(ctx, p, "POST", bqBase(p)+"/queries", map[string]any{"query": query, "useLegacySql": false, "maxResults": limit + 1, "timeoutMs": 10000, "maximumBytesBilled": "1000000000"}, &result); err != nil {
+	if err := s.request(ctx, p, "POST", bqBase(p)+"/queries", body, &result); err != nil {
 		return model.Page{}, err
+	}
+	// A cancelled HTTP request does not stop a BigQuery job already accepted.
+	if !result.Complete && result.Job.ID != "" && body["jobTimeoutMs"] != nil {
+		defer func() {
+			if result.Complete || ctx.Err() == nil {
+				return
+			}
+			cancelCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+			defer cancel()
+			path := bqBase(p) + "/jobs/" + esc(result.Job.ID) + "/cancel?" + url.Values{"location": {result.Job.Location}}.Encode()
+			var reply struct{}
+			_ = s.request(cancelCtx, p, "POST", path, nil, &reply)
+		}()
 	}
 	for !result.Complete {
 		if len(result.Errors) > 0 {
@@ -407,11 +445,13 @@ func (s *Service) bigQueryQuery(ctx context.Context, p model.Connection, e model
 		case <-time.After(250 * time.Millisecond):
 		}
 		q := url.Values{"maxResults": {fmt.Sprint(limit + 1)}, "location": {result.Job.Location}}
+		result.Rows = nil
+		result.PageToken = ""
 		if err := s.request(ctx, p, "GET", bqBase(p)+"/queries/"+esc(result.Job.ID)+"?"+q.Encode(), nil, &result); err != nil {
 			return model.Page{}, err
 		}
 	}
-	page := model.Page{Rows: [][]any{}, Offset: offset}
+	page := model.Page{Rows: [][]any{}, Offset: offset, HasMore: result.PageToken != ""}
 	for _, f := range result.Schema.Fields {
 		page.Columns = append(page.Columns, f.Name)
 	}

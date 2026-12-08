@@ -17,12 +17,12 @@
 - Preserve the pre-native UI layout: 28px macOS title bar, catalog-only sidebar, entity tab strip, edge-to-edge table and 28px bottom status bar. Keep the connection card welcome screen and two-pane Preferences dialog. Do not redesign navigation or introduce a new toolbar during this rewrite.
 - Use only restrained light/dark palettes inspired by Linear: neutral surfaces, subtle borders and quieter navigation. System appearance selects between these two palettes; do not restore named themes.
 - No built-in AI runtime, SQL workbench or arbitrary SQL tools.
-- Connector-owned metadata SQL and bounded SELECT are allowed; identifiers must be quoted by dialect.
+- Connector-owned metadata SQL and bounded analytical SELECTs are allowed. Validate the SELECT syntax tree, bind string values, quote identifiers by dialect and enforce execution and output budgets.
 - Do not add column virtualization in this release. Use MyGo's built-in row-virtualized table.
 - Run I/O off the UI thread and apply state changes through `Window.Update`.
 - Call `Context.Key` before constructing stateful MyGo widgets.
 - Keep MCP connection identity independent of UI selection. Recheck access for every call.
-- MCP tools: `list_connections`, `get_connection_info`, `browse_catalog`, `get_entity_schema`, `read_entity`.
+- MCP tools: `list_connections`, `get_connection_info`, `browse_catalog`, `get_entity_schema`, `read_entity`, `query_readonly`.
 - Never expose decrypted connection options through MCP or logs.
 - Use on-demand metadata and bounded previews, without automatic exact row counts or full-catalog indexing.
 

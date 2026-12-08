@@ -1,0 +1,159 @@
+package connectors
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/zoubingwu/basedeck/internal/model"
+)
+
+const queryTimeout = 10 * time.Second
+
+var d1Namespace = regexp.MustCompile(`^[a-zA-Z0-9-]+:[a-zA-Z0-9-]+$`)
+
+type QueryResult struct {
+	Columns   []string `json:"columns"`
+	Rows      [][]any  `json:"rows"`
+	Truncated bool     `json:"truncated"`
+}
+
+func (s *Service) QueryReadOnly(ctx context.Context, p model.Connection, input, namespace string, limit int) (QueryResult, error) {
+	if limit < 1 || limit > MaxRows {
+		return QueryResult{}, fmt.Errorf("limit must be between 1 and %d", MaxRows)
+	}
+	if namespace != "" && p.Kind != "d1" {
+		return QueryResult{}, errors.New("namespace is only used for D1; qualify other tables in SQL")
+	}
+	select {
+	case s.querySlots <- struct{}{}:
+		defer func() { <-s.querySlots }()
+	default:
+		return QueryResult{}, errors.New("two analytical queries are already running; retry after one completes")
+	}
+	q, err := compileSelect(p.Kind, input, limit)
+	if err != nil {
+		return QueryResult{}, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
+	defer cancel()
+	var page model.Page
+	switch p.Kind {
+	case "d1":
+		if namespace == "" {
+			namespace = p.String("accountId") + ":" + p.String("databaseId")
+		}
+		if !d1Namespace.MatchString(namespace) {
+			return QueryResult{}, errors.New("D1 requires the accountId:databaseId namespace from browse_catalog")
+		}
+		p.Options = cloneOptions(p.Options)
+		p.Options["_namespace"] = namespace
+		page, err = s.d1AnalyticalQuery(ctx, p, q)
+	case "bigquery":
+		page, err = s.bigQueryAnalyticalQuery(ctx, p, q, limit)
+	case "postgres", "mysql", "tidb", "sqlite":
+		page, err = s.sqlAnalyticalQuery(ctx, p, q)
+	default:
+		return QueryResult{}, errors.New("unsupported database type")
+	}
+	if err != nil {
+		return QueryResult{}, err
+	}
+	return boundedQueryResult(page, limit)
+}
+
+func boundedQueryResult(page model.Page, limit int) (QueryResult, error) {
+	result := QueryResult{Columns: page.Columns, Rows: page.Rows, Truncated: page.HasMore || page.Truncated}
+	if len(result.Rows) > limit {
+		result.Rows = result.Rows[:limit]
+		result.Truncated = true
+	}
+	// Include column names, JSON punctuation and status in the result budget.
+	header, err := json.Marshal(QueryResult{Columns: result.Columns, Rows: [][]any{}})
+	if err != nil || len(header) > MaxBytes {
+		return QueryResult{}, errors.New("result column metadata exceeds the byte limit")
+	}
+	size := len(header)
+	for i, row := range result.Rows {
+		b, err := json.Marshal(row)
+		if err != nil {
+			return QueryResult{}, err
+		}
+		size += len(b)
+		if i > 0 {
+			size++
+		}
+		if size > MaxBytes {
+			result.Rows = result.Rows[:i]
+			result.Truncated = true
+			break
+		}
+	}
+	return result, nil
+}
+
+func (s *Service) sqlAnalyticalQuery(ctx context.Context, p model.Connection, q selectQuery) (model.Page, error) {
+	h, err := s.database(ctx, p)
+	if err != nil {
+		return model.Page{}, err
+	}
+	useSnapshot := p.Kind == "tidb"
+	if p.Kind == "mysql" {
+		// A MySQL-compatible profile may point to TiDB.
+		var version string
+		if err := h.db.QueryRowContext(ctx, "SELECT VERSION()").Scan(&version); err != nil {
+			return model.Page{}, err
+		}
+		useSnapshot = strings.Contains(strings.ToLower(version), "tidb")
+	}
+	if useSnapshot {
+		// TiDB's plain READ ONLY transaction mode is a compatibility no-op.
+		// A private physical session confines the snapshot to this request.
+		db := sql.OpenDB(h.connector)
+		defer db.Close()
+		conn, err := db.Conn(ctx)
+		if err != nil {
+			return model.Page{}, err
+		}
+		defer conn.Close()
+		if _, err := conn.ExecContext(ctx, "START TRANSACTION READ ONLY AS OF TIMESTAMP TIDB_BOUNDED_STALENESS(NOW(3) - INTERVAL 5 SECOND, NOW(3))"); err != nil {
+			return model.Page{}, err
+		}
+		return queryDB(ctx, conn, q.text, q.args...)
+	}
+	tx, err := h.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return model.Page{}, err
+	}
+	defer tx.Rollback()
+	if p.Kind == "postgres" {
+		if _, err := tx.ExecContext(ctx, "SET LOCAL statement_timeout = '10s'"); err != nil {
+			return model.Page{}, err
+		}
+	}
+	return queryDB(ctx, tx, q.text, q.args...)
+}
+
+// Ask D1's SQLite compiler whether this program opens any write transaction.
+// EXPLAIN only compiles the statement, including any referenced views.
+func (s *Service) d1AnalyticalQuery(ctx context.Context, p model.Connection, q selectQuery) (model.Page, error) {
+	plan, err := s.d1Query(ctx, p, "EXPLAIN "+q.text, q.args...)
+	if err != nil {
+		return model.Page{}, err
+	}
+	if plan.HasMore || len(plan.Rows) == 0 || len(plan.Columns) < 4 || !strings.EqualFold(plan.Columns[1], "opcode") || !strings.EqualFold(plan.Columns[3], "p2") {
+		return model.Page{}, errors.New("could not verify D1 read-only query plan")
+	}
+	for _, row := range plan.Rows {
+		op := cell(row, 1)
+		if op == "" || (op == "Transaction" && cell(row, 3) != "0") || op == "OpenWrite" || op == "VUpdate" {
+			return model.Page{}, errors.New("D1 requires a read-only query plan")
+		}
+	}
+	return s.d1Query(ctx, p, q.text, q.args...)
+}
