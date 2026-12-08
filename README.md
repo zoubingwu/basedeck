@@ -64,7 +64,7 @@ On upgrade, BaseDeck converts matching user registrations in detected clients fr
 
 Tools: `list_connections`, `get_connection_info`, `browse_catalog`, `get_entity_schema`, `read_entity`, `query_readonly`. Entity tools require an explicit connection ID. MCP keeps saved connection credentials private. Turning off MCP revokes access for existing sessions too.
 
-Use `query_readonly(connectionId, sql, namespace?, limit?)` for joins, aggregates, subqueries, non-recursive CTEs and window functions. The MCP sharing switch applies to every saved connection. Inspect the schema first, then send one analytical SELECT. For example:
+Use `query_readonly(connectionId, sql, namespace?, limit?)` for joins, aggregates, subqueries, non-recursive CTEs and window functions. The MCP sharing switch applies to every saved connection. Use the database kind returned by `list_connections` and the schema from `get_entity_schema` to write one analytical SELECT. For example:
 
 ```sql
 SELECT c.id, c.name, SUM(o.amount) AS paid_total
@@ -76,9 +76,9 @@ ORDER BY paid_total DESC, c.id
 LIMIT 10
 ```
 
-The tool accepts a common SELECT grammar and a set of built-in functions such as `COUNT`, `SUM`, `COALESCE`, and `ROW_NUMBER`. It rejects writes, multiple statements, locking clauses and custom functions before execution. Use single quotes for strings and qualify tables in the query. D1 takes the catalog entity's `accountId:databaseId` namespace when the saved connection spans databases. BigQuery accepts dataset-qualified tables or a fully qualified table path in backticks.
+Accepted SQL is sent verbatim, including its literals, quoting, ordering and limits. The validator accepts a common SELECT grammar and vetted built-ins such as `COUNT`, `SUM`, `COALESCE`, and `ROW_NUMBER`. It rejects writes, multiple statements, comments, locking clauses and unsupported syntax or functions before execution. Use single quotes for strings and qualify tables in the query. D1 takes the catalog entity's `accountId:databaseId` namespace when the saved connection spans databases. BigQuery accepts dataset-qualified tables or a fully qualified table path in backticks.
 
-Results contain `columns`, `rows` and `truncated`. The default is 100 rows. A call can return up to 500 rows and 2 MiB of structured JSON. For a truncated result, narrow the projection or page with a deterministic `ORDER BY` and SQL `LIMIT … OFFSET …`.
+Results contain `columns`, `rows` and `truncated`. The default is 100 rows. A call can return up to 500 rows and 2 MiB of structured JSON. The tool bounds the returned rows independently of the SQL. D1 returns a complete HTTP response, so include a SQL `LIMIT` on large D1 reads to stay within the 8 MiB transport limit. For a truncated result, narrow the projection or page with a deterministic `ORDER BY` and SQL `LIMIT … OFFSET …`.
 
 Each MCP process runs at most five analytical queries at once. Each call has a 30-second execution deadline. MySQL and PostgreSQL use read-only transactions, SQLite opens the file read-only, and TiDB uses a database-enforced read-only snapshot up to five seconds old. D1 checks the compiled SQLite plan before execution; its remote service enforces its own query duration limit. BigQuery uses the read-only OAuth scope and sets a 1 GB billed-byte ceiling and a 30-second job timeout. Cancellation of an accepted cloud job depends on the provider.
 

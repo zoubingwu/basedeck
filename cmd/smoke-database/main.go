@@ -36,6 +36,17 @@ func run(file, namespace, name string) error {
 	defer service.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+	if p.Kind == "postgres" {
+		// Distinct bind parameters in these two expressions break PostgreSQL GROUP BY.
+		const grouped = "WITH sample(region) AS (SELECT NULL) SELECT COALESCE(region, 'unknown'), COUNT(*) FROM sample GROUP BY COALESCE(region, 'unknown')"
+		result, err := service.QueryReadOnly(ctx, p, grouped, "", 1)
+		if err != nil {
+			return fmt.Errorf("grouped expression: %w", err)
+		}
+		if len(result.Rows) != 1 || result.Rows[0][0] != "unknown" || result.Truncated {
+			return fmt.Errorf("unexpected grouped expression result")
+		}
+	}
 	roots, err := service.OpenCatalog(ctx, p)
 	if err != nil {
 		return err

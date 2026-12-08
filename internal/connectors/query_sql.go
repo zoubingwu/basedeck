@@ -5,36 +5,33 @@ import (
 	"fmt"
 	"io"
 	"regexp"
-	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	ast "github.com/rqlite/sql"
 )
 
-type selectQuery struct {
-	text string
-	args []any
-}
-
 var queryIdentifier = regexp.MustCompile(`^[\pL\pN_.$ -]+$`)
 
-// Parse a common SELECT grammar and serialize only its supported nodes. Client
-// SQL never goes directly to a driver, including in a comment or string literal.
-func compileSelect(kind, input string, limit int) (selectQuery, error) {
+// Validate only. The caller submits the original input to the selected database.
+func validateSelect(kind, input string) error {
 	if len(input) > 16<<10 || strings.IndexByte(input, 0) >= 0 {
-		return selectQuery{}, errors.New("SQL must be at most 16 KiB without NUL characters")
+		return errors.New("SQL must be at most 16 KiB without NUL characters")
+	}
+	if err := validateQueryTokens(kind, input); err != nil {
+		return err
 	}
 	parser := ast.NewParser(strings.NewReader(input))
 	stmt, err := parser.ParseStatement()
 	if err != nil {
-		return selectQuery{}, fmt.Errorf("expected a single SELECT: %w", err)
+		return fmt.Errorf("expected a single SELECT: %w", err)
 	}
 	query, ok := stmt.(*ast.SelectStatement)
 	if !ok {
-		return selectQuery{}, errors.New("only SELECT queries are supported")
+		return errors.New("only SELECT queries are supported")
 	}
 	if _, err := parser.ParseStatement(); err != io.EOF {
-		return selectQuery{}, errors.New("exactly one SQL statement is required")
+		return errors.New("exactly one SQL statement is required")
 	}
 
 	nodes := 0
@@ -48,14 +45,10 @@ func compileSelect(kind, input string, limit int) (selectQuery, error) {
 			if !queryIdentifier.MatchString(n.Name) {
 				return nil, errors.New("unsupported identifier in analytical query")
 			}
-			if kind == "postgres" && !n.Quoted {
-				n.Name = strings.ToLower(n.Name)
-			}
 		case *ast.Call:
-			if n.Schema != nil || !analyticalFunction(n.Name.Name) {
+			if n.Schema != nil || n.Name.Quoted || !analyticalFunction(kind, n.Name.Name) {
 				return nil, fmt.Errorf("unsupported analytical function %q", n.Name.Name)
 			}
-			n.Name.Name = strings.ToLower(n.Name.Name)
 		case *ast.SelectStatement:
 			if !n.Select.IsValid() || n.OffsetComma.IsValid() {
 				return nil, errors.New("use SELECT and LIMIT ... OFFSET ...")
@@ -91,92 +84,57 @@ func compileSelect(kind, input string, limit int) (selectQuery, error) {
 		}
 		return node, nil
 	}), query)
-	if err != nil {
-		return selectQuery{}, err
-	}
-
-	// Keep a smaller user limit and fetch one extra row to detect truncation.
-	capRows := limit + 1
-	if query.LimitExpr != nil {
-		literal, ok := query.LimitExpr.(*ast.NumberLit)
-		if !ok {
-			return selectQuery{}, errors.New("LIMIT must be a nonnegative integer")
-		}
-		n, err := strconv.ParseUint(literal.Value, 10, 63)
-		if err != nil {
-			return selectQuery{}, errors.New("LIMIT must be a nonnegative integer")
-		}
-		capRows = int(min(n, uint64(capRows)))
-	}
-	query.LimitExpr = &ast.NumberLit{Value: strconv.Itoa(capRows)}
-	return renderSelect(kind, query.String())
+	return err
 }
 
-func analyticalFunction(name string) bool {
+// The AST parser uses SQLite quoting rules. Reject lexically ambiguous input
+// before admitting any unmodified statement to a different dialect's driver.
+func validateQueryTokens(kind, input string) error {
+	if !utf8.ValidString(input) {
+		return errors.New("SQL must be valid UTF-8")
+	}
+	sqlite := kind == "sqlite" || kind == "d1"
+	if !sqlite && strings.Contains(input, `\`) {
+		return errors.New("backslash escapes are not supported in analytical SQL")
+	}
+	if kind == "bigquery" && (strings.Contains(input, "'''") || strings.Contains(input, `"""`)) {
+		return errors.New("triple-quoted strings are not supported in analytical SQL")
+	}
+	runes := []rune(input)
+	scanner := ast.NewScanner(strings.NewReader(input))
+	for {
+		pos, token, _ := scanner.Scan()
+		switch token {
+		case ast.EOF:
+			return nil
+		case ast.ILLEGAL, ast.COMMENT, ast.BIND:
+			return errors.New("invalid token, comment, hint or placeholder in analytical SQL")
+		case ast.QIDENT:
+			if !sqlite && runes[pos.Offset] == '[' {
+				return errors.New("bracketed identifiers require SQLite")
+			}
+		case ast.BIDENT:
+			if kind == "postgres" {
+				return errors.New("PostgreSQL identifiers use double quotes")
+			}
+		}
+	}
+}
+
+func analyticalFunction(kind, name string) bool {
 	switch strings.ToLower(name) {
 	case "count", "sum", "avg", "min", "max", "round", "abs", "coalesce", "nullif",
 		"lower", "upper", "length", "trim", "substr", "row_number", "rank", "dense_rank",
 		"lag", "lead", "first_value", "last_value", "ntile":
 		return true
+	case "string_agg":
+		return kind == "postgres" || kind == "bigquery"
+	case "ifnull":
+		return kind != "postgres"
+	case "countif":
+		return kind == "bigquery"
+	case "group_concat":
+		return kind == "mysql" || kind == "tidb" || kind == "sqlite" || kind == "d1"
 	}
 	return false
-}
-
-// The AST formatter emits standard quoted identifiers. Convert those to the
-// target dialect and bind string values separately from the statement text.
-func renderSelect(kind, canonical string) (selectQuery, error) {
-	var out strings.Builder
-	var args []any
-	scanner := ast.NewScanner(strings.NewReader(canonical))
-	depth := 0
-	previous := ast.EOF
-	addTimeHint := kind == "mysql" || kind == "tidb"
-	for {
-		_, token, value := scanner.Scan()
-		if token == ast.EOF {
-			break
-		}
-		if previous != ast.EOF && !(token == ast.LP && previous == ast.IDENT) {
-			out.WriteByte(' ')
-		}
-		switch token {
-		case ast.QIDENT:
-			dialect := kind
-			if kind == "bigquery" {
-				dialect = "mysql"
-			}
-			out.WriteString(quote(dialect, value))
-		case ast.STRING:
-			args = append(args, value)
-			if kind == "postgres" {
-				fmt.Fprintf(&out, "$%d", len(args))
-			} else {
-				out.WriteByte('?')
-			}
-		case ast.IDENT:
-			if !analyticalFunction(value) {
-				return selectQuery{}, errors.New("unexpected unquoted name in analytical query")
-			}
-			if kind == "postgres" && value != "coalesce" && value != "nullif" {
-				out.WriteString("pg_catalog.")
-			}
-			out.WriteString(value)
-		case ast.ILLEGAL, ast.COMMENT, ast.SEMI, ast.BIND:
-			return selectQuery{}, errors.New("invalid token in analytical query")
-		default:
-			out.WriteString(value)
-		}
-		if token == ast.SELECT && depth == 0 && addTimeHint {
-			fmt.Fprintf(&out, " /*+ MAX_EXECUTION_TIME(%d) */", queryTimeout.Milliseconds())
-			addTimeHint = false
-		}
-		if token == ast.LP {
-			depth++
-		}
-		if token == ast.RP {
-			depth--
-		}
-		previous = token
-	}
-	return selectQuery{text: out.String(), args: args}, nil
 }

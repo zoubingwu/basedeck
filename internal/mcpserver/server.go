@@ -35,7 +35,7 @@ type readInput struct {
 }
 type queryInput struct {
 	ConnectionID string `json:"connectionId" jsonschema:"ID from list_connections"`
-	SQL          string `json:"sql" jsonschema:"One analytical SELECT using joins, CTEs, subqueries, aggregates or windows"`
+	SQL          string `json:"sql" jsonschema:"One analytical SELECT written for the kind returned by list_connections. Accepted SQL is executed verbatim."`
 	Namespace    string `json:"namespace,omitempty" jsonschema:"For D1: accountId:databaseId from a catalog entity; optional for a pinned database"`
 	Limit        int    `json:"limit,omitempty" jsonschema:"Maximum result rows; default 100, maximum 500"`
 }
@@ -132,7 +132,7 @@ func (s *server) protocol(version string) *mcp.Server {
 		out, err := s.data.Read(ctx, p, in.Entity, in.Limit, in.Offset)
 		return nil, out, err
 	})
-	mcp.AddTool(server, tool("query_readonly", "Run one read-only analytical SELECT on a saved connection. Supports JOIN, GROUP BY, subqueries, non-recursive CTEs and window functions. Use get_entity_schema first. Results contain columns, rows and truncated; maximum 500 rows and 2 MiB. Use an ordered SQL LIMIT/OFFSET for subsequent pages."), func(ctx context.Context, req *mcp.CallToolRequest, in queryInput) (*mcp.CallToolResult, connectors.QueryResult, error) {
+	mcp.AddTool(server, tool("query_readonly", "Run one read-only analytical SELECT on a saved connection. Supports JOIN, GROUP BY, subqueries, non-recursive CTEs and window functions. Use the kind from list_connections and fields from get_entity_schema. Validated SQL is executed verbatim. Results contain columns, rows and truncated; maximum 500 rows and 2 MiB. Use an ordered SQL LIMIT/OFFSET for subsequent pages."), func(ctx context.Context, req *mcp.CallToolRequest, in queryInput) (*mcp.CallToolResult, connectors.QueryResult, error) {
 		p, err := s.connection(in.ConnectionID)
 		if err != nil {
 			return nil, connectors.QueryResult{}, err

@@ -273,11 +273,21 @@ type rowQuerier interface {
 }
 
 func queryDB(ctx context.Context, db rowQuerier, query string, args ...any) (model.Page, error) {
+	return queryDBLimit(ctx, db, 10000, query, args...)
+}
+
+func queryDBLimit(ctx context.Context, db rowQuerier, limit int, query string, args ...any) (model.Page, error) {
+	ctx, cancel := context.WithCancel(ctx)
 	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
+		cancel()
 		return model.Page{}, err
 	}
-	defer rows.Close()
+	defer func() {
+		// Stop an unfinished query before Close can drain unread result rows.
+		cancel()
+		rows.Close()
+	}()
 	columns, err := rows.Columns()
 	if err != nil {
 		return model.Page{}, err
@@ -286,6 +296,10 @@ func queryDB(ctx context.Context, db rowQuerier, query string, args ...any) (mod
 	page := model.Page{Columns: columns, Rows: [][]any{}}
 	size := 0
 	for rows.Next() {
+		if len(page.Rows) == limit {
+			page.HasMore = true
+			break
+		}
 		values := make([]any, len(columns))
 		ptrs := make([]any, len(columns))
 		for i := range values {
@@ -298,7 +312,7 @@ func queryDB(ctx context.Context, db rowQuerier, query string, args ...any) (mod
 			switch x := v.(type) {
 			case []byte:
 				values[i] = string(x)
-			case int64:
+			case int64, uint64:
 				values[i] = fmt.Sprint(x)
 			case float64:
 				if math.IsNaN(x) || math.IsInf(x, 0) {
@@ -325,10 +339,6 @@ func queryDB(ctx context.Context, db rowQuerier, query string, args ...any) (mod
 		}
 		page.Rows = append(page.Rows, values)
 		page.NextOffset = len(page.Rows)
-		if len(page.Rows) >= 10000 {
-			page.HasMore = true
-			break
-		}
 	}
 	return page, rows.Err()
 }
