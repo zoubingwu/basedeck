@@ -20,14 +20,14 @@ import (
 type connectionEditor struct {
 	*App
 	windowState
-	importWindow           *mygo.Window
-	form                   model.Connection
-	fields                 map[string]*string
-	flags                  map[string]*bool
-	connectionTest         context.Context
-	cancelTest             context.CancelFunc
-	testLoaderAt           time.Time
-	importURL, importError string
+	importWindow   *mygo.Window
+	form           model.Connection
+	fields         map[string]*string
+	flags          map[string]*bool
+	connectionTest context.Context
+	cancelTest     context.CancelFunc
+	testLoaderAt   time.Time
+	importURL      string
 }
 
 func (e *connectionEditor) view(c *ui.Context, title string) {
@@ -119,9 +119,6 @@ func (e *connectionEditor) view(c *ui.Context, title string) {
 				e.saveConnection()
 			}
 		})
-		if e.status != "" {
-			ui.Text(c, e.status).SingleLine().TextColor(c.Theme().TextMuted)
-		}
 	})
 }
 func (e *connectionEditor) formRow(c *ui.Context, left, right func()) {
@@ -204,7 +201,6 @@ func (e *connectionEditor) testConnection(now time.Time) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	e.connectionTest, e.cancelTest = ctx, cancel
 	e.testLoaderAt = now.Add(200 * time.Millisecond)
-	e.status = ""
 	e.workIn(&e.windowState, "Couldn’t connect to "+p.Label(), func() error {
 		defer cancel()
 		if len(p.EncryptedOptions) > 0 {
@@ -219,7 +215,7 @@ func (e *connectionEditor) testConnection(now time.Time) {
 			}
 		}
 		return e.data.Test(ctx, p)
-	}, func() { e.status = "Connection successful" })
+	}, func() { e.showInfo(e.win, "Test Connection", "Connection successful") })
 }
 func (e *connectionEditor) saveConnection() {
 	p := e.formValue()
@@ -256,7 +252,7 @@ func (a *App) deleteConnection(p model.Connection) {
 func (e *connectionEditor) importConnectionURL() {
 	u, err := url.Parse(strings.TrimSpace(e.importURL))
 	if err != nil || u.Hostname() == "" {
-		e.importError = "Enter a valid database connection URL"
+		e.showError(e.importWindow, "Couldn’t import the connection", errors.New("Enter a valid database connection URL"))
 		return
 	}
 	kind := u.Scheme
@@ -264,7 +260,7 @@ func (e *connectionEditor) importConnectionURL() {
 		kind = "postgres"
 	}
 	if !slices.Contains([]string{"mysql", "tidb", "postgres"}, kind) {
-		e.importError = "Use a MySQL, TiDB or PostgreSQL URL"
+		e.showError(e.importWindow, "Couldn’t import the connection", errors.New("Use a MySQL, TiDB or PostgreSQL URL"))
 		return
 	}
 	e.form.Kind = kind
@@ -289,7 +285,6 @@ func (e *connectionEditor) importConnectionURL() {
 	*e.flags["useTLS"] = kind == "tidb" || query.Get("sslmode") == "require" || query.Get("sslmode") == "verify-full" || query.Get("tls") == "true"
 	e.importWindow.Update(e.importWindow.Close)
 	e.win.Invalidate()
-	e.status = ""
 }
 func (a *App) settingsView(c *ui.Context) {
 	ui.Column(c).Fill().Children(func() {
@@ -323,11 +318,6 @@ func (a *App) settingsView(c *ui.Context) {
 			})
 		})
 		ui.Row(c).FillWidth().Height(68).Padding(16, 24).Gap(8).AlignItems(ui.Center).Justify(ui.End).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border).Children(func() {
-			if a.preferences.status != "" {
-				ui.Text(c, a.preferences.status).SingleLine().FontSize(12).Grow(1)
-			} else {
-				ui.Box(c).Grow(1)
-			}
 			if ui.PrimaryButton(c, "Done").Key("preferences-done").Height(36).Clicked() {
 				w := a.preferences.win
 				w.Update(w.Close)
@@ -370,23 +360,13 @@ func (a *App) checkUpdates() {
 	if a.updateActivity.pending > 0 {
 		return
 	}
-	a.availableUpdate = nil
 	var update *mygo.Update
 	a.workIn(&a.updateActivity, "Couldn’t check for updates", func() error {
 		var err error
 		update, err = mygo.Updater.Check(context.Background())
 		return err
 	}, func() {
-		const current = "You’re up to date"
-		if a.connectionID != "" {
-			a.availableUpdate = update
-			a.status = ""
-			if update == nil {
-				a.status = current
-			}
-			return
-		}
-		options := mygo.MessageOptions{Parent: a.win, Type: mygo.MessageInfo, Title: "Software Update", Message: current}
+		options := mygo.MessageOptions{Parent: a.win, Type: mygo.MessageInfo, Title: "Software Update", Message: "You’re up to date"}
 		if update != nil {
 			options.Message = "BaseDeck " + update.Version + " is available"
 			options.Detail = "Install the update and restart BaseDeck?"
@@ -406,10 +386,6 @@ func (a *App) checkUpdates() {
 }
 
 func (a *App) installUpdate(update *mygo.Update) {
-	a.availableUpdate = nil
-	if a.connectionID != "" {
-		a.status = "Updating..."
-	}
 	a.workIn(&a.updateActivity, "Couldn’t install the update", func() error {
 		return update.Install(context.Background(), nil)
 	}, func() { mygo.App.Relaunch() })
@@ -464,7 +440,6 @@ func (a *App) mcpClientPicker(c *ui.Context, busy bool) {
 		c.Key("mcp-client-select")
 		if ui.Select(c, &a.mcpClientName, options).Label("MCP client").Grow(1).Height(32).Disabled(busy).Changed() {
 			a.mcpRegistration = nil
-			a.preferences.status = ""
 		}
 		index := slices.IndexFunc(a.mcpClients, func(client mcpclient.Client) bool { return client.Name == a.mcpClientName })
 		if index < 0 {
@@ -472,9 +447,6 @@ func (a *App) mcpClientPicker(c *ui.Context, busy bool) {
 		}
 		a.mcpRegistrationButton(c, a.mcpClients[index], busy)
 	})
-	if status := a.mcpRegistration; status != nil && status.client == a.mcpClientName && status.err != nil {
-		ui.Text(c, status.err.Error()).TextColor(c.Theme().TextMuted).FillWidth().Selectable()
-	}
 }
 
 type registrationStatus struct {
@@ -499,28 +471,32 @@ func (a *App) mcpRegistrationButton(c *ui.Context, client mcpclient.Client, busy
 	if ready {
 		switch {
 		case status.err != nil:
-			label = "Unavailable"
+			label = "View error…"
 		case status.added:
-			ui.Text(c, "Added").Key("mcp-client-added").TextColor(c.Theme().TextMuted)
 			label = "Remove server"
 		default:
 			label = "Add server"
 		}
 	}
 	c.Key("mcp-client-confirm")
-	if !ui.PrimaryButton(c, label).Height(32).Disabled(busy || !ready || status.err != nil).Clicked() {
+	if !ui.PrimaryButton(c, label).Height(32).Disabled(busy || !ready).Clicked() {
+		return
+	}
+	w := a.preferences.win
+	if status.err != nil {
+		a.showError(w, "Couldn’t check BaseDeck registration in "+client.Name, status.err)
 		return
 	}
 	a.mcpRegistration = nil
 	if status.added {
 		a.workIn(&a.preferences, "Couldn’t remove BaseDeck from "+client.Name, func() error {
 			return client.Remove(a.mcp)
-		}, func() { a.preferences.status = "BaseDeck removed from " + client.Name })
+		}, func() { a.showInfo(w, "MCP", "BaseDeck removed from "+client.Name) })
 		return
 	}
 	a.workIn(&a.preferences, "Couldn’t add BaseDeck to "+client.Name, func() error {
 		return client.Install(a.mcp)
-	}, func() { a.preferences.status = "BaseDeck added to " + client.Name })
+	}, func() { a.showInfo(w, "MCP", "BaseDeck added to "+client.Name) })
 }
 
 func (a *App) mcpConfigBlock(c *ui.Context, disabled bool) {

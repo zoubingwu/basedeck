@@ -10,7 +10,6 @@ import (
 type windowState struct {
 	win     *mygo.Window
 	pending int
-	status  string
 }
 
 func (a *App) workIn(activity *windowState, title string, operation func() error, done func()) {
@@ -20,7 +19,6 @@ func (a *App) workIn(activity *windowState, title string, operation func() error
 		err := operation()
 		w.Update(func() {
 			activity.pending--
-			activity.status = ""
 			if err != nil {
 				if !w.IsDestroyed() {
 					a.showError(w, title, err)
@@ -32,6 +30,20 @@ func (a *App) workIn(activity *windowState, title string, operation func() error
 				activity.win.Invalidate()
 			}
 		})
+	}()
+}
+
+func (a *App) showInfo(parent *mygo.Window, title, message string) {
+	if parent.IsDestroyed() {
+		return
+	}
+	go func() {
+		_, err := mygo.Dialog.Message(mygo.MessageOptions{
+			Parent: parent, Type: mygo.MessageInfo, Title: title, Message: message,
+		})
+		if err != nil {
+			parent.Update(func() { a.showError(parent, title, err) })
+		}
 	}()
 }
 
@@ -68,7 +80,7 @@ func (e *connectionEditor) openImport() {
 		focusWindow(e.importWindow)
 		return
 	}
-	e.importURL, e.importError = "", ""
+	e.importURL = ""
 	w := e.childWindow(mygo.WindowOptions{Parent: e.win, Title: "Import from URL", Width: 470, Height: 202, MinWidth: 360, MinHeight: 190}, e.importView)
 	e.importWindow = w
 	w.OnClosed(func() { e.importWindow = nil; e.importURL = "" })
@@ -78,12 +90,7 @@ func (e *connectionEditor) importView(c *ui.Context) {
 	ui.Column(c).Fill().Padding(12, 20, 16, 20).Gap(8).Children(func() {
 		ui.Text(c, "Connection URL").FontSize(16).FontWeight(600)
 		c.Key("connection-import-url")
-		if ui.TextInput(c, &e.importURL).Label("Connection URL").AutoFocus().FillWidth().Height(36).Changed() {
-			e.importError = ""
-		}
-		if e.importError != "" {
-			ui.Text(c, e.importError).TextColor(c.Theme().TextMuted)
-		}
+		ui.TextInput(c, &e.importURL).Label("Connection URL").AutoFocus().FillWidth().Height(36)
 		ui.Box(c).Grow(1)
 		ui.Row(c).FillWidth().Justify(ui.End).Gap(8).Children(func() {
 			if ui.Button(c, "Cancel").Clicked() {

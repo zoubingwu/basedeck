@@ -8,33 +8,33 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-type errorDialog struct {
+type messageDialog struct {
 	win            *mygo.Window
 	title, message string
 	copiedUntil    time.Time
 }
 
 func (a *App) showError(parent *mygo.Window, title string, err error) {
+	a.showDetails(parent, title, err.Error())
+}
+
+func (a *App) showDetails(parent *mygo.Window, title, message string) {
 	if parent.IsDestroyed() {
 		return
 	}
-	if parent == a.win && a.connectionID != "" {
-		a.status = title + ": " + err.Error()
-		return
-	}
-	if d := a.errorDialogs[parent]; d != nil {
-		d.title, d.message, d.copiedUntil = title, err.Error(), time.Time{}
+	if d := a.messageDialogs[parent]; d != nil {
+		d.title, d.message, d.copiedUntil = title, message, time.Time{}
 		d.win.SetTitle(title)
 		d.win.Invalidate()
 		focusWindow(d.win)
 		return
 	}
-	d := &errorDialog{title: title, message: err.Error()}
-	d.win = a.childWindow(mygo.WindowOptions{Parent: parent, Title: title, Width: 480, Height: 196, MinWidth: 320, MinHeight: 160, DisableMinimize: true}, func(c *ui.Context) { a.errorView(c, d) })
-	a.errorDialogs[parent] = d
-	d.win.OnClosed(func() { delete(a.errorDialogs, parent) })
+	d := &messageDialog{title: title, message: message}
+	d.win = a.childWindow(mygo.WindowOptions{Parent: parent, Title: title, Width: 480, Height: 196, MinWidth: 320, MinHeight: 160, DisableMinimize: true}, func(c *ui.Context) { a.messageView(c, d) })
+	a.messageDialogs[parent] = d
+	d.win.OnClosed(func() { delete(a.messageDialogs, parent) })
 }
-func (a *App) errorView(c *ui.Context, d *errorDialog) {
+func (a *App) messageView(c *ui.Context, d *messageDialog) {
 	ui.Column(c).Fill().Children(func() {
 		ui.Scroll(c).FillWidth().Grow(1).Padding(12, 20).Children(func() {
 			if runtime.GOOS == "darwin" {
@@ -51,7 +51,7 @@ func (a *App) errorView(c *ui.Context, d *errorDialog) {
 			c.Key("copy-error")
 			if ui.Button(c, label).Key("copy-error").MinWidth(80).Clicked() {
 				message := d.message
-				a.copyText(d.win, "Couldn’t copy the error message", func() (string, error) {
+				a.copyText(d.win, "Couldn’t copy the message", func() (string, error) {
 					return message, nil
 				}, func() {
 					if d.message == message {
