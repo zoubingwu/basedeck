@@ -65,7 +65,8 @@ type App struct {
 	configCopiedUntil  time.Time
 	promptCopiedUntil  time.Time
 	mcpClients         []mcpclient.Client
-	update             *mygo.Update
+	updateActivity     windowState
+	availableUpdate    *mygo.Update
 	errorDialogs       map[*mygo.Window]*errorDialog
 	detail             string
 	tabs               []*workspaceTab
@@ -105,6 +106,7 @@ func Run(store *storage.Store, version string) error {
 			options.TrafficLightPosition = &mygo.Point{X: 10, Y: 7}
 		}
 		a.win = mygo.NewWindow(options)
+		a.updateActivity.win = a.win
 		a.installMenu()
 		a.work("Couldn’t start the MCP server", func() error { return a.mcp.Start() }, nil)
 		if mygo.App.Version() != "" && os.Getenv("MYGO_AUTOMATION") == "" {
@@ -329,7 +331,6 @@ func (a *App) loadEntity(e model.Entity, offset int) {
 				report(err)
 			} else {
 				a.page = page
-				a.status = previewStatus(page)
 			}
 			a.rowState.ScrollTo(0, ui.Start)
 			a.rememberTab()
@@ -473,9 +474,6 @@ func (a *App) structureView(c *ui.Context) {
 		}
 		ui.Text(c, value).SingleLine()
 	}).Grow(1).FillWidth()
-	if a.schema.Warning != "" {
-		ui.Text(c, a.schema.Warning).TextColor(c.Theme().Warning)
-	}
 	if len(a.schema.Indexes) > 0 {
 		ui.Scroll(c).Height(min(140, float32(len(a.schema.Indexes))*26+28)).Gap(6).Children(func() {
 			ui.Text(c, "Indexes").Bold()

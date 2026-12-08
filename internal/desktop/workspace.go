@@ -63,7 +63,7 @@ func (a *App) activateEntity(entity model.Entity) {
 		}
 	}
 	a.page, a.schema, a.view, a.pageSize = chosen.Page, chosen.Schema, chosen.View, chosen.PageSize
-	a.busy, a.status, a.selected = false, previewStatus(a.page), -1
+	a.busy, a.status, a.selected = false, "", -1
 	a.selection.Clear()
 	a.rowState.ScrollTo(0, ui.Start)
 	if !chosen.Ready {
@@ -84,6 +84,7 @@ func (a *App) closeTab(id string) {
 	}
 	a.generation++
 	a.activeTab = ""
+	a.status = ""
 	a.entity = nil
 	a.page = model.Page{}
 	a.schema = model.Schema{}
@@ -102,6 +103,7 @@ func (a *App) disconnect() {
 	a.generation++
 	a.connectionGeneration++
 	a.connectingID = ""
+	a.availableUpdate = nil
 	a.connectionID, a.connectionName, a.activeTab, a.status = "", "", "", ""
 	a.tabs = nil
 	a.entity = nil
@@ -320,19 +322,32 @@ func (a *App) statusBar(c *ui.Context) {
 	background := mix(ui.Hex(a.palette(c)["sidebar"]), c.Theme().Background, .14)
 	ui.Row(c).Height(28).FillWidth().Padding(0, 8).Gap(6).AlignItems(ui.Center).Background(background).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.7)).Children(func() {
 		message := a.status
-		if a.busy {
-			message = "Loading..."
-		} else if a.pending > 0 {
-			message = "Working..."
-		}
-		if a.update != nil {
-			button := ui.ButtonBase(c).Label(message).Grow(1)
-			button.Children(func() { ui.Text(c, message).FontSize(11).SingleLine() })
-			if button.Clicked() {
-				a.installUpdate()
+		if message == "" {
+			switch {
+			case a.busy:
+				message = "Loading..."
+			case a.pending > 0:
+				message = "Working..."
+			case a.availableUpdate != nil:
+				message = "BaseDeck " + a.availableUpdate.Version + " is available"
+			case a.view == 1 && a.schema.Warning != "":
+				message = a.schema.Warning
+			default:
+				message = previewStatus(a.page)
 			}
+		}
+		label := ui.Text(c, message).FontSize(11).SingleLine().TextAlign(ui.Start).MinWidth(0).Tooltip(message).ContextMenu(func(m *ui.Menu) {
+			if message != "" && m.Item("Copy message").Chosen() {
+				a.copyText(a.win, "Couldn’t copy the status message", func() (string, error) { return message, nil }, nil)
+			}
+		})
+		if update := a.availableUpdate; update != nil {
+			if ui.Button(c, "Update and Restart").Height(22).FontSize(11).Key("install-update").Tooltip("Install BaseDeck " + update.Version).Clicked() {
+				a.installUpdate(update)
+			}
+			ui.Spacer(c)
 		} else {
-			ui.Text(c, message).FontSize(11).SingleLine().Grow(1)
+			label.Grow(1)
 		}
 		if a.entity != nil {
 			label := fmt.Sprintf("%d rows", len(a.page.Rows))
@@ -419,9 +434,6 @@ func (a *App) welcomeView(c *ui.Context) {
 						a.connectionCard(c, item)
 					}
 				})
-			}
-			if a.status != "" {
-				ui.Text(c, a.status).TextColor(c.Theme().TextMuted)
 			}
 		})
 	})
