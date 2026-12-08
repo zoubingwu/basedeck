@@ -6,7 +6,6 @@ import (
 	"net/url"
 	"os"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -419,7 +418,7 @@ func (a *App) installUpdate(update *mygo.Update) {
 func (a *App) mcpSettings(c *ui.Context) {
 	busy := a.preferences.pending > 0
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Children(func() {
-		const label = "Share all saved connections (read-only)"
+		const label = "Share all saved connections read-only, even when BaseDeck is closed"
 		ui.Text(c, label).Grow(1)
 		enabled := a.settings.MCPEnabled
 		c.Key("mcp-enabled")
@@ -437,7 +436,7 @@ func (a *App) mcpSettings(c *ui.Context) {
 		}
 		a.mcpConfigBlock(c, busy)
 		ui.Column(c).FillWidth().Gap(4).Children(func() {
-			ui.Text(c, "Keep BaseDeck open and paste this into your MCP client.").TextColor(c.Theme().TextMuted)
+			ui.Text(c, "Try this prompt in your MCP client.").TextColor(c.Theme().TextMuted)
 			const prompt = "Use BaseDeck to list my database connections and ask me which one to explore."
 			mcpSnippet(c, "", prompt, "mcp-example-prompt", func() {
 				if copyButton(c, "Copy example prompt", "mcp-prompt-copy", false, a.promptCopiedUntil) {
@@ -485,14 +484,13 @@ type registrationStatus struct {
 }
 
 func (a *App) mcpRegistrationButton(c *ui.Context, client mcpclient.Client, busy bool) {
-	endpoint := mcpclient.HTTPConnection("127.0.0.1:"+strconv.Itoa(a.settings.MCPPort), "").URL
 	status := a.mcpRegistration
 	if !busy && (status == nil || status.client != client.Name) {
 		status = &registrationStatus{client: client.Name}
 		a.mcpRegistration = status
 		w := a.preferences.win
 		go func() {
-			added, err := client.Registered(endpoint)
+			added, err := client.Registered(a.mcp)
 			w.Update(func() { status.added, status.err, status.ready = added, err, true })
 		}()
 	}
@@ -516,16 +514,12 @@ func (a *App) mcpRegistrationButton(c *ui.Context, client mcpclient.Client, busy
 	a.mcpRegistration = nil
 	if status.added {
 		a.workIn(&a.preferences, "Couldn’t remove BaseDeck from "+client.Name, func() error {
-			return client.Remove(endpoint)
+			return client.Remove(a.mcp)
 		}, func() { a.preferences.status = "BaseDeck removed from " + client.Name })
 		return
 	}
 	a.workIn(&a.preferences, "Couldn’t add BaseDeck to "+client.Name, func() error {
-		config, err := a.mcp.ClientConfig()
-		if err != nil {
-			return err
-		}
-		return client.Install(config)
+		return client.Install(a.mcp)
 	}, func() { a.preferences.status = "BaseDeck added to " + client.Name })
 }
 
@@ -535,21 +529,15 @@ func (a *App) mcpConfigBlock(c *ui.Context, disabled bool) {
 	if selected == "Codex" {
 		format = "TOML"
 	}
-	// Render only the applied endpoint and a placeholder; the token never enters the UI tree.
-	config := mcpclient.HTTPConnection("127.0.0.1:"+strconv.Itoa(a.settings.MCPPort), "••••••••")
-	preview, _ := config.ConfigText(selected)
+	preview, _ := a.mcp.ConfigText(selected)
 	mcpSnippet(c, format, preview, "mcp-config-preview", func() {
 		var until time.Time
 		if selected == a.copiedConfigClient {
 			until = a.configCopiedUntil
 		}
-		if copyButton(c, "Copy configuration with token", "mcp-config-copy", disabled, until) {
+		if copyButton(c, "Copy MCP configuration", "mcp-config-copy", disabled, until) {
 			a.copyText(a.preferences.win, "Couldn’t copy the MCP configuration", func() (string, error) {
-				live, err := a.mcp.ClientConfig()
-				if err != nil {
-					return "", err
-				}
-				return live.ConfigText(selected)
+				return a.mcp.ConfigText(selected)
 			}, func() {
 				a.copiedConfigClient = selected
 				a.configCopiedUntil = time.Now().Add(copyHold)
@@ -597,23 +585,7 @@ func mcpSnippet(c *ui.Context, title, text, key string, copyButton func()) {
 }
 
 func (a *App) setMCPEnabled(enabled bool) error {
-	if enabled {
-		if _, err := a.store.Token(true); err != nil {
-			return err
-		}
-	}
-	previous := a.store.Settings()
-	next := previous
-	next.MCPEnabled = enabled
-	if err := a.store.SaveSettings(next); err != nil {
-		return err
-	}
-	if !enabled {
-		a.mcp.Stop()
-		return nil
-	}
-	if err := a.mcp.Start(); err != nil {
-		return errors.Join(err, a.store.SaveSettings(previous))
-	}
-	return nil
+	settings := a.store.Settings()
+	settings.MCPEnabled = enabled
+	return a.store.SaveSettings(settings)
 }

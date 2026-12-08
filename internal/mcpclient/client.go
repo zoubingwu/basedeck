@@ -15,21 +15,31 @@ import (
 )
 
 type Connection struct {
-	Type    string            `json:"type"`
-	URL     string            `json:"url"`
-	Headers map[string]string `json:"headers"`
+	Command string
+	Args    []string
 }
 
-func HTTPConnection(address, token string) Connection {
-	return Connection{
-		Type: "http", URL: "http://" + address + "/mcp",
-		Headers: map[string]string{"Authorization": "Bearer " + token},
+// Use the installed executable, including its signature and credential-store identity.
+func LocalConnection(dir string) (Connection, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return Connection{}, err
 	}
+	dir, err = filepath.Abs(dir)
+	if err != nil {
+		return Connection{}, err
+	}
+	return Connection{Command: exe, Args: []string{"--mcp-stdio", "--config-dir", dir}}, nil
 }
 
 func (c Connection) ConfigText(client string) (string, error) {
 	if client == "Codex" {
-		return fmt.Sprintf("[mcp_servers.basedeck]\nurl = %q\n\n[mcp_servers.basedeck.http_headers]\nAuthorization = %q", c.URL, c.Headers["Authorization"]), nil
+		command, err := json.Marshal(c.Command)
+		if err != nil {
+			return "", err
+		}
+		args, err := json.Marshal(c.Args)
+		return fmt.Sprintf("[mcp_servers.basedeck]\ncommand = %s\nargs = %s", command, args), err
 	}
 	b, err := json.MarshalIndent(configObject(serverKeys(client), c.entry(client)), "", "  ")
 	return string(b), err
@@ -124,12 +134,12 @@ func (c Client) Install(conn Connection) error {
 		return c.updateFile(func(data []byte) ([]byte, error) { return c.mergeConfig(data, conn) })
 	}
 	if c.Name == "Codex" {
-		_, err := c.codexRegistration(conn, addRegistration)
+		_, err := c.codexRegistration(conn, addRegistration, nil)
 		return err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	body, err := json.Marshal(conn)
+	body, err := json.Marshal(conn.entry(c.Name))
 	if err != nil {
 		return err
 	}
@@ -139,7 +149,7 @@ func (c Client) Install(conn Connection) error {
 	if err != nil {
 		// Client diagnostics can contain headers. Only return our own messages.
 		if bytes.Contains(output, []byte("already exists")) {
-			if claudeHasConnection(conn) {
+			if added, _ := c.Registered(conn); added {
 				return nil
 			}
 			return errors.New("Claude Code already has a basedeck entry. To replace it, run claude mcp remove --scope user basedeck first.")
@@ -149,7 +159,6 @@ func (c Client) Install(conn Connection) error {
 	return nil
 }
 
-// Claude rejects duplicate names. Treat the same user-scoped entry as success.
 func claudeConfigPath() (string, error) {
 	dir := os.Getenv("CLAUDE_CONFIG_DIR")
 	if dir == "" {
@@ -160,25 +169,6 @@ func claudeConfigPath() (string, error) {
 		dir = home
 	}
 	return filepath.Join(dir, ".claude.json"), nil
-}
-
-func claudeHasConnection(want Connection) bool {
-	path, err := claudeConfigPath()
-	if err != nil {
-		return false
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return false
-	}
-	var config struct {
-		Servers map[string]Connection `json:"mcpServers"`
-	}
-	if json.Unmarshal(data, &config) != nil {
-		return false
-	}
-	entry := config.Servers["basedeck"]
-	return entry.Type == want.Type && entry.URL == want.URL && entry.Headers["Authorization"] == want.Headers["Authorization"]
 }
 
 func (c Client) command(ctx context.Context, args ...string) *exec.Cmd {

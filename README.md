@@ -6,7 +6,7 @@ A free native desktop browser for database structure and bounded data previews, 
 - Preserves the existing workspace, connection cards and Preferences layout, with restrained light/dark palettes and automatic system appearance.
 - MySQL, TiDB, PostgreSQL, SQLite, BigQuery and Cloudflare D1 connectors.
 - Lazy catalog navigation, field/key inspection, paginated previews, cell copying and CSV export.
-- Read-only access to all saved connections when the local authenticated MCP server is enabled.
+- Read-only access to all saved connections when MCP sharing is enabled.
 - No built-in AI chat, agent launcher, SQL editor or arbitrary SQL execution.
 
 ## Development
@@ -46,21 +46,21 @@ From the welcome screen of an isolated E2E build, run `python3 scripts/smoke-con
 
 ## MCP
 
-In Preferences → MCP, turn on the local server. All saved connections, including ones added later, are available read-only. Choose a detected client to preview its configuration, then click **Add server** to register it. Once registered, the button changes to **Remove server**. Removing it affects only that client. For manual setup, copy the standard JSON configuration. This is also available when no clients are detected. The preview masks the token; the copy icon includes the full token in the selected format. Keep BaseDeck running and try “Use BaseDeck to list my database connections and ask me which one to explore.” Turning the server off immediately stops access.
+In Preferences → MCP, enable read-only sharing and select **Add server** for your client, or copy the displayed configuration for manual setup. Each client starts the installed BaseDeck executable with `--mcp-stdio`. It can browse saved connections while the desktop app is closed. Closing the client’s pipe ends its server process. Turning sharing off blocks subsequent tool calls in every session. **Remove server** unregisters the selected client.
 
 | Client | Default user configuration | BaseDeck entry |
 | --- | --- | --- |
-| [Codex](https://developers.openai.com/codex/mcp/) | `~/.codex/config.toml` (honors `CODEX_HOME`) | `mcp_servers.basedeck` with `url` and `http_headers` |
-| [Claude Code](https://code.claude.com/docs/en/mcp#mcp-installation-scopes) | `~/.claude.json`, via the user-scoped CLI | `mcpServers.basedeck` with `type: "http"`, `url` and `headers` |
-| [Cursor](https://cursor.com/docs/context/mcp) | `~/.cursor/mcp.json` | `mcpServers.basedeck` with `url` and `headers` |
-| [Gemini CLI](https://geminicli.com/docs/tools/mcp-server/) | `~/.gemini/settings.json` (honors `GEMINI_CLI_HOME`) | `mcpServers.basedeck` with `httpUrl` and `headers` |
-| [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers) | `~/.copilot/mcp-config.json` (honors `COPILOT_HOME`) | `mcpServers.basedeck` with `type: "http"`, `url`, `headers` and `tools` |
-| [OpenCode](https://opencode.ai/docs/mcp-servers/) | `~/.config/opencode/opencode.json` or existing `opencode.jsonc` | `mcp.servers.basedeck` with `type: "remote"`, `url`, `headers` and `oauth: false` |
-| [VS Code](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) | Default editor profile, `Code/User/mcp.json` under the OS user configuration directory | `servers.basedeck` with `type: "http"`, `url` and `headers` |
-| [Windsurf](https://github.com/appcircleio/appcircle-mcp/blob/main/docs/installation_guides/windsurf.md) | `~/.codeium/windsurf/mcp_config.json` | `mcpServers.basedeck` with `serverUrl` and `headers` |
-| [Zed](https://zed.dev/docs/ai/mcp) | `~/.config/zed/settings.json` or `%APPDATA%/Zed/settings.json` on Windows | `context_servers.basedeck` with `url` and `headers` |
+| [Codex](https://developers.openai.com/codex/mcp/) | `~/.codex/config.toml` (honors `CODEX_HOME`) | `mcp_servers.basedeck` |
+| [Claude Code](https://code.claude.com/docs/en/mcp#mcp-installation-scopes) | `~/.claude.json`, via the user-scoped CLI | `mcpServers.basedeck` |
+| [Cursor](https://cursor.com/docs/context/mcp) | `~/.cursor/mcp.json` | `mcpServers.basedeck` |
+| [Gemini CLI](https://geminicli.com/docs/tools/mcp-server/) | `~/.gemini/settings.json` (honors `GEMINI_CLI_HOME`) | `mcpServers.basedeck` |
+| [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers) | `~/.copilot/mcp-config.json` (honors `COPILOT_HOME`) | `mcpServers.basedeck` |
+| [OpenCode](https://opencode.ai/docs/mcp-servers/) | `~/.config/opencode/opencode.json` or existing `opencode.jsonc` | `mcp.servers.basedeck` |
+| [VS Code](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) | Default editor profile, `Code/User/mcp.json` under the OS user configuration directory | `servers.basedeck` |
+| [Windsurf](https://github.com/appcircleio/appcircle-mcp/blob/main/docs/installation_guides/windsurf.md) | `~/.codeium/windsurf/mcp_config.json` | `mcpServers.basedeck` |
+| [Zed](https://zed.dev/docs/ai/mcp) | `~/.config/zed/settings.json` or `%APPDATA%/Zed/settings.json` on Windows | `context_servers.basedeck` |
 
-The default URL is `http://127.0.0.1:46867/mcp`. The selected client stores the bearer token in its user configuration. Reload the client if it was already open. These clients document their own MCP configuration locations. Codex documents `~/.agents/skills` for [skill discovery](https://developers.openai.com/codex/skills/).
+On upgrade, BaseDeck converts matching user registrations in detected clients from loopback HTTP to stdio. Customized entries are preserved. For a manually configured client, replace the old URL and authorization header with the configuration from Preferences. Reload the client to use the updated entry.
 
 Tools: `list_connections`, `get_connection_info`, `browse_catalog`, `get_entity_schema`, `read_entity`. Entity tools require an explicit connection ID. MCP never returns database passwords, private keys or API tokens, and never accepts arbitrary SQL. Turning off MCP revokes access for existing sessions too.
 

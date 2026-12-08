@@ -25,7 +25,10 @@ func (c Client) mergeConfig(data []byte, conn Connection) ([]byte, error) {
 		return nil, fmt.Errorf("%s configuration contains invalid JSON", c.Name)
 	}
 	if c.Name == "OpenCode" && root.Find("/mcp/basedeck") != nil {
-		return nil, errors.New("OpenCode already has a legacy basedeck entry. Rename or remove it before adding BaseDeck.")
+		if _, _, err := c.registeredEntry(data, conn); err != nil {
+			return nil, err
+		}
+		return data, nil
 	}
 	parent := &root
 	pointer := ""
@@ -41,11 +44,7 @@ func (c Client) mergeConfig(data []byte, conn Connection) ([]byte, error) {
 		}
 		parent = next
 	}
-	patch, err := json.Marshal([]map[string]any{{"op": "test", "path": pointer, "value": entry}})
-	if err != nil {
-		return nil, err
-	}
-	if root.Patch(patch) == nil {
+	if matchesEntry(parent.Pack(), entry) {
 		return data, nil
 	}
 	return nil, fmt.Errorf("%s already has a different basedeck entry. Rename or remove it before adding BaseDeck.", c.Name)
