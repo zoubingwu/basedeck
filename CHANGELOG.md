@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.34.2
+
+- Show update results in a native dialog on the connections screen.
+- Show workspace feedback in the bottom-left status bar. When an update is available, click “Click to restart and update” to install it. Hovering over the text shows a hand cursor without opening a tooltip.
+
 ## 0.34.1
 
 - Open connection editors, Preferences, URL import, cell inspection, and error details in native windows. Error messages support selection and copying.

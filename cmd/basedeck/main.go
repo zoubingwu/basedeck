@@ -10,7 +10,7 @@ import (
 	"github.com/zoubingwu/basedeck/internal/storage"
 )
 
-var version = "0.34.1"
+var version = "0.34.2"
 
 func main() {
 	dir := flag.String("config-dir", os.Getenv("BASEDECK_CONFIG_DIR"), "Configuration directory")
