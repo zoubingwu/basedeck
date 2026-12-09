@@ -1,3 +1,5 @@
+import { officialReleaseDownload, officialReleasePage } from "./release-source";
+
 export interface ReleaseAssetRecord {
   name: string;
   downloadUrl: string;
@@ -40,16 +42,27 @@ function parseReleaseRecord(row: AppReleaseRecord | null): StoredRelease | null 
     return null;
   }
 
+  const releaseUrl = officialReleasePage(row.tag_name);
+  if (!releaseUrl) {
+    return null;
+  }
+
+  // Protect downloads and legacy updater manifests even for rows written before validation.
+  const assets = (JSON.parse(row.assets_json) as ReleaseAssetRecord[]).filter((asset) => {
+    const expected = officialReleaseDownload(row.tag_name, asset.name);
+    return expected !== null && expected === asset.downloadUrl;
+  });
+
   return {
     tagName: row.tag_name,
     version: row.version,
     channel: row.channel,
     isPrerelease: row.is_prerelease !== 0,
     publishedAt: row.published_at,
-    releaseUrl: row.release_url,
+    releaseUrl,
     title: row.title,
     notes: row.notes,
-    assets: JSON.parse(row.assets_json) as ReleaseAssetRecord[],
+    assets,
     sourceCreatedAt: row.source_created_at,
     sourceUpdatedAt: row.source_updated_at,
     lastSyncedAt: row.last_synced_at,

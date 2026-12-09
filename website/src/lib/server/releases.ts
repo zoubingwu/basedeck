@@ -1,9 +1,34 @@
+import { z } from "zod";
+
 import {
   type AppReleaseRecord,
   type ReleaseAssetRecord,
   type StoredRelease,
   upsertAppReleases,
 } from "./release-db";
+import {
+  isReleaseTag,
+  officialReleaseDownload,
+  officialReleasePage,
+} from "./release-source";
+import { HttpError } from "./runtime";
+
+const releaseApiUrl =
+  "https://api.github.com/repos/zoubingwu/basedeck-releases/releases/tags";
+const publishedReleaseSchema = z.object({
+  tag_name: z.string(),
+  draft: z.literal(false),
+  prerelease: z.boolean(),
+  name: z.string().nullable().optional(),
+  body: z.string().nullable().optional(),
+  created_at: z.string().datetime().optional(),
+  published_at: z.string().datetime(),
+  assets: z.array(z.object({
+    name: z.string(),
+    size: z.number().int().nonnegative().optional(),
+    content_type: z.string().optional(),
+  })),
+});
 
 export interface GitHubReleaseAsset {
   name?: string;
@@ -50,18 +75,28 @@ export function toStoredReleaseRecord(
   release: GitHubRelease,
   syncedAt: string,
 ): AppReleaseRecord | null {
-  if (release.draft || !release.published_at || !release.tag_name || !release.html_url) {
+  if (release.draft || !release.published_at || !isReleaseTag(release.tag_name)) {
     return null;
   }
 
-  const assets: ReleaseAssetRecord[] = (release.assets ?? [])
-    .map((asset) => ({
-      name: asset.name?.trim() ?? "",
-      downloadUrl: asset.browser_download_url?.trim() ?? "",
-      size: typeof asset.size === "number" ? asset.size : null,
-      contentType: asset.content_type?.trim() ?? null,
-    }))
-    .filter((asset) => asset.name && asset.downloadUrl);
+  const tag = release.tag_name;
+  const releaseUrl = officialReleasePage(tag);
+  if (!releaseUrl) {
+    return null;
+  }
+
+  const assets: ReleaseAssetRecord[] = [];
+  for (const asset of release.assets ?? []) {
+    const downloadUrl = officialReleaseDownload(tag, asset.name);
+    if (asset.name && downloadUrl) {
+      assets.push({
+        name: asset.name,
+        downloadUrl,
+        size: typeof asset.size === "number" ? asset.size : null,
+        contentType: asset.content_type?.trim() ?? null,
+      });
+    }
+  }
 
   return {
     tag_name: release.tag_name,
@@ -69,7 +104,7 @@ export function toStoredReleaseRecord(
     channel: release.prerelease ? "beta" : "stable",
     is_prerelease: release.prerelease ? 1 : 0,
     published_at: new Date(release.published_at).toISOString(),
-    release_url: release.html_url,
+    release_url: releaseUrl,
     title: release.name?.trim() || null,
     notes: release.body?.trim() || null,
     assets_json: JSON.stringify(assets),
@@ -81,15 +116,54 @@ export function toStoredReleaseRecord(
   };
 }
 
+async function fetchPublishedRelease(tag: string): Promise<GitHubRelease> {
+  try {
+    const response = await fetch(`${releaseApiUrl}/${encodeURIComponent(tag)}`, {
+      headers: {
+        accept: "application/vnd.github+json",
+        "user-agent": "BaseDeck-Website",
+      },
+      redirect: "error",
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (response.ok) {
+      const parsed = publishedReleaseSchema.safeParse(await response.json());
+      if (parsed.success && parsed.data.tag_name === tag) {
+        return parsed.data;
+      }
+    }
+  } catch {
+    // Keep upstream errors and response contents out of the public response.
+  }
+  throw new HttpError(
+    502,
+    "release_lookup_failed",
+    "Could not read the published BaseDeck release from GitHub.",
+  );
+}
+
 export async function syncReleasePayloads(
   db: D1Database,
   releases: GitHubRelease[],
 ): Promise<number> {
-  const syncedAt = new Date().toISOString();
-  const records = releases
-    .map((release) => toStoredReleaseRecord(release, syncedAt))
-    .filter((record): record is AppReleaseRecord => record !== null);
+  // The caller may identify releases, but only the official repository supplies metadata.
+  const tags = new Set<string>();
+  for (const release of releases) {
+    if (!isReleaseTag(release.tag_name)) {
+      throw new HttpError(400, "invalid_release_tag", "Invalid BaseDeck release tag.");
+    }
+    tags.add(release.tag_name);
+  }
 
+  const syncedAt = new Date().toISOString();
+  const records: AppReleaseRecord[] = [];
+  for (const tag of tags) {
+    const release = await fetchPublishedRelease(tag);
+    const record = toStoredReleaseRecord(release, syncedAt);
+    if (record) records.push(record);
+  }
+
+  // Do not update D1 unless every requested GitHub lookup succeeded.
   await upsertAppReleases(db, records);
   return records.length;
 }
