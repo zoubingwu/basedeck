@@ -7,11 +7,11 @@ import {
 } from "../../lib/seo";
 
 const description =
-  "BaseDeck guides for database setup, credentials, and secure AI workflows with Codex and Claude Code.";
+  "BaseDeck setup guides for cloud database credentials, encrypted connections, and read-only MCP access.";
 ---
 
 <MarketingLayout
-  title="BaseDeck Guides for Codex, Claude Code, and Database Setup"
+  title="BaseDeck Guides for Database Connections & Read-Only MCP"
   description={description}
   activePage="guides"
   structuredData={[
@@ -24,10 +24,10 @@ const description =
 >
   <section class="section section-tight hero" data-testid="guides-hero">
     <p class="eyebrow">Guides</p>
-    <h1>Setup guides for secure AI database work.</h1>
+    <h1>Setup guides for database connections &amp; MCP.</h1>
     <p class="hero-lead">
-      Step-by-step instructions for BaseDeck setup, database credentials, and
-      local agent workflows with Codex and Claude Code.
+      Step-by-step instructions for connecting MCP clients over local stdio and
+      creating read-only cloud database credentials for BaseDeck.
     </p>
   </section>
 
@@ -42,8 +42,11 @@ const description =
     </div>
 
     <div class="guide-grid">
-      {guides.map((guide) => (
-        <article class="guide-step" data-testid="guides-card">
+      {guides.map((guide, index) => (
+        <article
+          class:list={["guide-step", index === 0 && "guide-step-featured"]}
+          data-testid="guides-card"
+        >
           <span class="guide-step-number">{guide.label}</span>
           <h3>{guide.title}</h3>
           <p>{guide.description}</p>
@@ -56,4 +59,16 @@ const description =
       ))}
     </div>
   </section>
+
+  <style>
+    .guide-step-featured {
+      grid-column: 1 / -1;
+    }
+
+    .guide-step .guide-step-number {
+      width: auto;
+      min-width: 2rem;
+      padding: 0 0.65rem;
+    }
+  </style>
 </MarketingLayout>

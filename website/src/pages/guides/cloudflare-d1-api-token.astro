@@ -7,10 +7,10 @@ import {
 } from "../../lib/seo";
 
 const description =
-  "Create a Cloudflare API token for D1, choose the right D1 permissions, and paste it into the BaseDeck connection form.";
-const d1EditPermission = "%5B%7B%22key%22%3A%22d1%22%2C%22type%22%3A%22edit%22%7D%5D";
-const userTokenTemplateUrl = `https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=${d1EditPermission}&accountId=%2A&zoneId=all&name=BaseDeck%20Cloudflare%20D1`;
-const accountTokenTemplateUrl = `https://dash.cloudflare.com/?to=/:account/api-tokens&permissionGroupKeys=${d1EditPermission}&name=BaseDeck%20Cloudflare%20D1`;
+  "Create a read-only Cloudflare API token for D1, choose D1 Read permissions, and paste it into the BaseDeck connection form.";
+const d1ReadPermission = "%5B%7B%22key%22%3A%22d1%22%2C%22type%22%3A%22read%22%7D%5D";
+const userTokenTemplateUrl = `https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=${d1ReadPermission}&accountId=%2A&zoneId=all&name=BaseDeck%20Cloudflare%20D1`;
+const accountTokenTemplateUrl = `https://dash.cloudflare.com/?to=/:account/api-tokens&permissionGroupKeys=${d1ReadPermission}&name=BaseDeck%20Cloudflare%20D1`;
 const genericCreateTokenDocsUrl =
   "https://developers.cloudflare.com/fundamentals/api/get-started/create-token/";
 const templateUrlDocsUrl =
@@ -38,7 +38,7 @@ const templateUrlDocsUrl =
         },
         {
           name: "Create a custom token for D1",
-          text: "Create a custom token, scope it to the target account, and grant D1 read access. Add D1 write or edit access as well if you want BaseDeck write queries to work.",
+          text: "Create a custom token, scope it to the target account, and grant D1 read access.",
         },
         {
           name: "Copy optional account and database IDs",
@@ -118,10 +118,9 @@ const templateUrlDocsUrl =
         <h3>Create a custom D1 token</h3>
         <p>
           The direct links on this page open Cloudflare's token builder with a
-          D1 edit token prefilled for BaseDeck. If you create the token
+          read-only D1 token prefilled for BaseDeck. If you create the token
           manually, scope it to the target account and grant
-          <code>D1 Read</code> for browsing or <code>D1 Edit</code> for full
-          BaseDeck support including approved write SQL.
+          <code>D1 Read</code>.
         </p>
       </article>
 
@@ -183,11 +182,11 @@ const templateUrlDocsUrl =
   <section class="section" data-testid="d1-guide-permissions">
     <div class="guide-note">
       <p class="kicker">Permission note</p>
-      <h2>Read-only browsing and write SQL do not need the same D1 token scope.</h2>
+      <h2>BaseDeck only needs read-only D1 access.</h2>
       <p>
-        Browsing schemas and running read queries only needs D1 read access.
-        Write SQL in BaseDeck still requires your approval in the app, and the
-        Cloudflare token must also include D1 write access.
+        Both desktop browsing and read-only MCP queries run against Cloudflare
+        D1 using <code>D1 Read</code> permissions—you do not need to grant D1
+        edit or write access.
       </p>
       <p>
         Cloudflare references:

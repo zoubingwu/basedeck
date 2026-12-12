@@ -1,0 +1,438 @@
+---
+import MarketingLayout from "../../layouts/MarketingLayout.astro";
+import { downloadUrl } from "../../lib/marketing-content";
+import {
+  createBreadcrumbList,
+  createHowToSchema,
+} from "../../lib/seo";
+
+const description =
+  "Enable read-only MCP sharing in BaseDeck, register Claude Code, Codex, Cursor, VS Code, Zed, or another MCP client over stdio, and review available tools and safety limits.";
+
+const mcpClients = [
+  {
+    name: "Claude Code",
+    configPath: "~/.claude.json (user-scoped CLI)",
+    entry: "mcpServers.basedeck",
+  },
+  {
+    name: "Codex",
+    configPath: "~/.codex/config.toml (honors CODEX_HOME)",
+    entry: "mcp_servers.basedeck",
+  },
+  {
+    name: "Cursor",
+    configPath: "~/.cursor/mcp.json",
+    entry: "mcpServers.basedeck",
+  },
+  {
+    name: "Gemini CLI",
+    configPath: "~/.gemini/settings.json (honors GEMINI_CLI_HOME)",
+    entry: "mcpServers.basedeck",
+  },
+  {
+    name: "GitHub Copilot CLI",
+    configPath: "~/.copilot/mcp-config.json (honors COPILOT_HOME)",
+    entry: "mcpServers.basedeck",
+  },
+  {
+    name: "OpenCode",
+    configPath: "~/.config/opencode/opencode.json or opencode.jsonc",
+    entry: "mcp.servers.basedeck",
+  },
+  {
+    name: "VS Code",
+    configPath: "Code/User/mcp.json (default editor profile)",
+    entry: "servers.basedeck",
+  },
+  {
+    name: "Windsurf",
+    configPath: "~/.codeium/windsurf/mcp_config.json",
+    entry: "mcpServers.basedeck",
+  },
+  {
+    name: "Zed",
+    configPath: "~/.config/zed/settings.json or %APPDATA%/Zed/settings.json",
+    entry: "context_servers.basedeck",
+  },
+] as const;
+
+const mcpTools = [
+  {
+    name: "list_connections",
+    summary:
+      "Lists all saved database connections with their ID, display name, database kind, and read-only flag. Credentials are never returned.",
+  },
+  {
+    name: "get_connection_info",
+    summary:
+      "Returns the identity, database kind, and read-only status for a specific saved connection ID.",
+  },
+  {
+    name: "browse_catalog",
+    summary:
+      "Lists namespaces (databases, schemas, or datasets) and tables or views on demand, paginated in pages of 200 items.",
+  },
+  {
+    name: "get_entity_schema",
+    summary:
+      "Inspects columns, data types, defaults, and available keys for a single table or view.",
+  },
+  {
+    name: "read_entity",
+    summary:
+      "Reads a bounded page of table rows (default 100, up to 500 rows and 2 MiB) using nextOffset while hasMore is true.",
+  },
+  {
+    name: "query_readonly",
+    summary:
+      "Runs a validated read-only analytical SELECT (JOIN, GROUP BY, subqueries, non-recursive CTEs, window functions) verbatim with native error diagnostics.",
+  },
+] as const;
+---
+
+<MarketingLayout
+  title="How to connect your MCP client to BaseDeck"
+  description={description}
+  activePage="guides"
+  structuredData={[
+    createBreadcrumbList([
+      { name: "Home", path: "/" },
+      { name: "Guides", path: "/guides" },
+      { name: "MCP Setup", path: "/guides/mcp-setup" },
+    ]),
+    createHowToSchema({
+      name: "Connect your MCP client to BaseDeck",
+      description,
+      path: "/guides/mcp-setup",
+      steps: [
+        {
+          name: "Save a database connection",
+          text: "Add and test your MySQL, PostgreSQL, BigQuery, SQLite, TiDB, or Cloudflare D1 connection in BaseDeck. Credentials stay encrypted locally.",
+        },
+        {
+          name: "Enable read-only MCP sharing",
+          text: "Open Preferences -> MCP and enable 'Share all saved connections read-only, even when BaseDeck is closed'.",
+        },
+        {
+          name: "Register your MCP client",
+          text: "Select a detected client and click Add server, or choose Manual (JSON) and copy the displayed stdio configuration into your MCP client.",
+        },
+        {
+          name: "Test with a read-only prompt",
+          text: "Reload your MCP client if needed and ask it to list your BaseDeck connections and explore a schema.",
+        },
+      ],
+    }),
+  ]}
+>
+  <section class="section section-tight hero guide-hero" data-testid="mcp-guide-hero">
+    <p class="eyebrow">MCP Setup</p>
+    <h1>How to connect your MCP client to BaseDeck.</h1>
+    <p class="hero-lead">
+      Enable read-only MCP sharing in Preferences, register your AI client over
+      local stdio, and let agents inspect schemas and run analytical queries
+      without ever seeing your database credentials.
+    </p>
+    <div class="hero-actions" data-testid="mcp-guide-hero-actions">
+      <a
+        href={downloadUrl}
+        class="btn btn-primary"
+        data-testid="mcp-guide-download-button"
+        data-download-link="true"
+        data-download-platform-link="true"
+      >
+        Download BaseDeck
+      </a>
+      <a
+        href="/guides"
+        class="btn btn-secondary"
+        data-testid="mcp-guide-all-guides-button"
+      >
+        Browse all guides
+      </a>
+    </div>
+  </section>
+
+  <section class="section" data-testid="mcp-guide-steps">
+    <div class="section-header">
+      <p class="kicker">4-step flow</p>
+      <h2>Save connections once, then share them read-only over stdio.</h2>
+      <p>
+        Each registered client launches BaseDeck with <code>--mcp-stdio</code>
+        on demand, so your AI tools can keep browsing saved connections even
+        when the BaseDeck desktop window is closed.
+      </p>
+    </div>
+
+    <div class="guide-grid">
+      <article class="guide-step" data-testid="mcp-guide-step-card">
+        <span class="guide-step-number">1</span>
+        <h3>Save a database connection</h3>
+        <p>
+          Create and test your connection in BaseDeck for MySQL, PostgreSQL,
+          BigQuery, SQLite, TiDB, or Cloudflare D1. Saved secrets remain
+          encrypted locally with OS credential store-backed protection.
+        </p>
+      </article>
+
+      <article class="guide-step" data-testid="mcp-guide-step-card">
+        <span class="guide-step-number">2</span>
+        <h3>Enable MCP sharing</h3>
+        <p>
+          Open <strong>Settings / Preferences -&gt; MCP</strong> and turn on
+          <strong> Share all saved connections read-only, even when BaseDeck is closed</strong>.
+          You can turn this switch off at any time to immediately block tool
+          calls across every session.
+        </p>
+      </article>
+
+      <article class="guide-step" data-testid="mcp-guide-step-card">
+        <span class="guide-step-number">3</span>
+        <h3>Add your MCP client</h3>
+        <p>
+          Pick a detected client from the <strong>MCP client</strong> selector
+          and click <strong>Add server</strong> (or <strong>Remove server</strong>
+          to unregister it). For any other client, select
+          <strong> Manual (JSON)</strong> and click
+          <strong> Copy MCP configuration</strong>.
+        </p>
+      </article>
+
+      <article class="guide-step" data-testid="mcp-guide-step-card">
+        <span class="guide-step-number">4</span>
+        <h3>Try a starter prompt</h3>
+        <p>
+          Reload your MCP client if required, then run a quick check using the
+          sample prompt from Preferences:
+        </p>
+        <p class="mcp-prompt-box">
+          <code>Use BaseDeck to list my database connections and ask me which one to explore.</code>
+        </p>
+      </article>
+    </div>
+  </section>
+
+  <section class="section" data-testid="mcp-guide-clients">
+    <div class="section-header">
+      <p class="kicker">Supported clients</p>
+      <h2>One-click registration for 9 popular clients, plus manual stdio setup.</h2>
+      <p>
+        BaseDeck detects installed MCP clients automatically and writes the
+        standard user-scoped entry for each one. Any other MCP client that
+        supports stdio servers works with the copied configuration.
+      </p>
+    </div>
+
+    <div class="mcp-table-shell">
+      <table class="mcp-table">
+        <thead>
+          <tr>
+            <th>Client</th>
+            <th>Default user configuration</th>
+            <th>BaseDeck entry</th>
+          </tr>
+        </thead>
+        <tbody>
+          {mcpClients.map((client) => (
+            <tr>
+              <td><strong>{client.name}</strong></td>
+              <td><code>{client.configPath}</code></td>
+              <td><code>{client.entry}</code></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="section" data-testid="mcp-guide-tools">
+    <div class="section-header">
+      <p class="kicker">Read-only tools</p>
+      <h2>Six focused tools for catalog discovery, schemas, and analytical queries.</h2>
+      <p>
+        Every tool is read-only and requires an explicit connection ID returned
+        by <code>list_connections</code>, independent of what is currently open
+        in the desktop app.
+      </p>
+    </div>
+
+    <div class="guide-grid">
+      {mcpTools.map((tool) => (
+        <article class="guide-step" data-testid="mcp-guide-tool-card">
+          <h3><code>{tool.name}</code></h3>
+          <p>{tool.summary}</p>
+        </article>
+      ))}
+    </div>
+  </section>
+
+  <section class="section" data-testid="mcp-guide-guardrails">
+    <div class="guide-grid">
+      <article class="guide-note">
+        <p class="kicker">Read-only enforcement</p>
+        <h2>Writes and credential leaks are blocked by design.</h2>
+        <p>
+          <code>query_readonly</code> validates a single analytical
+          <code>SELECT</code> statement before execution and rejects writes,
+          multiple statements, SQL comments, and locking clauses.
+        </p>
+        <p>
+          Each engine also runs with read-only safeguards: read-only
+          transactions on MySQL and PostgreSQL, read-only file access on SQLite,
+          read-only snapshots on TiDB, compiled plan checks on Cloudflare D1,
+          and the read-only OAuth scope on BigQuery.
+        </p>
+      </article>
+
+      <article class="guide-note">
+        <p class="kicker">Execution bounds</p>
+        <h2>Predictable row, byte, and timeout ceilings.</h2>
+        <p>
+          <code>read_entity</code> and <code>query_readonly</code> default to
+          100 rows and cap responses at <strong>500 rows</strong> and
+          <strong> 2 MiB</strong> of structured JSON. Analytical queries run
+          with a <strong>30-second</strong> execution deadline and up to
+          <strong> 5 concurrent queries</strong> per MCP process.
+        </p>
+        <p>
+          BigQuery queries additionally enforce a <strong>1 GB</strong>
+          billed-byte ceiling, and D1 responses respect Cloudflare's 8 MiB
+          transport limit—add a SQL <code>LIMIT</code> for large D1 reads.
+        </p>
+      </article>
+    </div>
+  </section>
+
+  <section class="section" data-testid="mcp-guide-migration">
+    <div class="guide-callout">
+      <p class="kicker">Upgrading from older versions</p>
+      <h2>Automatic migration from local HTTP to stdio.</h2>
+      <p>
+        If you registered BaseDeck with an earlier release that used a local
+        HTTP endpoint, BaseDeck automatically updates matching user entries in
+        detected clients to stdio while preserving customized configurations.
+        For manually configured clients, replace the old URL and authorization
+        header with the configuration from <strong>Preferences -&gt; MCP</strong>
+        and reload the client.
+      </p>
+    </div>
+  </section>
+
+  <section class="section" data-testid="mcp-guide-cta">
+    <div class="cta-panel">
+      <p class="kicker">Next step</p>
+      <h2>Enable MCP in Preferences and run your first read-only query.</h2>
+      <p>
+        Download BaseDeck, save your connections once, and connect any
+        MCP-compatible AI tool in under a minute.
+      </p>
+      <div class="hero-actions">
+        <a
+          href={downloadUrl}
+          class="btn btn-primary"
+          data-testid="mcp-guide-cta-download-button"
+          data-download-link="true"
+          data-download-platform-link="true"
+        >
+          Download BaseDeck
+        </a>
+        <a
+          href="/guides"
+          class="btn btn-secondary"
+          data-testid="mcp-guide-cta-guides-button"
+        >
+          Browse all guides
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <style>
+    .mcp-prompt-box {
+      margin-top: 0.9rem !important;
+      padding: 0.85rem 1rem;
+      border-radius: var(--radius-sm);
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+    }
+
+    .mcp-prompt-box code {
+      background: transparent;
+      padding: 0;
+      border-radius: 0;
+      font-size: 0.9rem;
+      line-height: 1.5;
+      word-break: break-word;
+    }
+
+    .mcp-table-shell {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      background: var(--surface);
+      box-shadow: var(--shadow-md);
+    }
+
+    .mcp-table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 0.94rem;
+    }
+
+    .mcp-table th,
+    .mcp-table td {
+      padding: 0.95rem 1.25rem;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    .mcp-table tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    .mcp-table th {
+      font-size: 0.8rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      color: var(--muted);
+      background: var(--surface-muted);
+    }
+
+    .mcp-table td {
+      color: var(--muted);
+    }
+
+    .mcp-table td strong {
+      color: var(--text);
+      white-space: nowrap;
+    }
+
+    .mcp-table code,
+    .guide-note code,
+    .guide-callout code,
+    .section-header code {
+      padding: 0.12rem 0.38rem;
+      border-radius: 999px;
+      background: var(--surface-muted);
+      color: var(--text);
+      font-family:
+        "SF Mono", "SFMono-Regular", ui-monospace, "Cascadia Code", monospace;
+      font-size: 0.9em;
+    }
+
+    @media (max-width: 720px) {
+      .mcp-table-shell {
+        border-radius: 1rem;
+      }
+
+      .mcp-table th,
+      .mcp-table td {
+        padding: 0.75rem 0.9rem;
+        font-size: 0.86rem;
+      }
+    }
+  </style>
+</MarketingLayout>

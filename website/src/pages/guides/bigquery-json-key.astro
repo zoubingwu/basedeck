@@ -31,7 +31,7 @@ const description =
         },
         {
           name: "Grant BigQuery access",
-          text: "Grant the service account BigQuery jobUser, metadataViewer, and dataViewer access or the equivalent permissions your workflow needs.",
+          text: "Grant the service account read-only BigQuery access: jobUser, metadataViewer, and dataViewer.",
         },
         {
           name: "Create a JSON key",
@@ -100,8 +100,8 @@ const description =
         <span class="guide-step-number">2</span>
         <h3>Grant BigQuery access</h3>
         <p>
-          Give the service account the permissions it needs. A common read-only
-          setup is:
+          BaseDeck connects with read-only BigQuery access. Grant the service
+          account:
         </p>
         <ul class="guide-role-list">
           <li><code>roles/bigquery.jobUser</code></li>
@@ -126,7 +126,7 @@ const description =
         <p>
           In the BigQuery connection form, enter your <code>projectId</code>,
           optionally set a <code>defaultDataset</code>, then click
-          <strong> Choose JSON Key</strong> and select the downloaded file.
+          <strong> Import JSON…</strong> and select the downloaded file.
         </p>
       </article>
     </div>

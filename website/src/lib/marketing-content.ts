@@ -14,14 +14,34 @@ export const supportedDatabases = [
   "Cloudflare D1",
 ] as const;
 
+export const supportedMcpClients = [
+  "Claude Code",
+  "Codex",
+  "Cursor",
+  "VS Code",
+  "Windsurf",
+  "Zed",
+  "Gemini CLI",
+  "GitHub Copilot CLI",
+  "OpenCode",
+] as const;
+
 export const guides = [
+  {
+    href: "/guides/mcp-setup",
+    label: "MCP",
+    kicker: "MCP Setup",
+    title: "Connect your MCP client to BaseDeck",
+    description:
+      "Enable read-only MCP sharing in Preferences, register your AI client over local stdio, and review available tools and safety limits.",
+  },
   {
     href: "/guides/bigquery-json-key",
     label: "BQ",
     kicker: "BigQuery Setup",
     title: "Create a BigQuery JSON key for BaseDeck",
     description:
-      "Create a service account, grant BigQuery access, download a JSON key, and import it into BaseDeck.",
+      "Create a service account, grant read-only BigQuery access, download a JSON key, and import it into BaseDeck.",
   },
   {
     href: "/guides/cloudflare-d1-api-token",
@@ -29,25 +49,25 @@ export const guides = [
     kicker: "Cloudflare D1 Setup",
     title: "Create a Cloudflare D1 API token for BaseDeck",
     description:
-      "Create a Cloudflare API token with D1 access, copy optional account and database IDs, and paste it into BaseDeck.",
+      "Create a read-only Cloudflare API token for D1, copy optional account and database IDs, and paste it into BaseDeck.",
   },
 ] as const;
 
 export const landingFeatures = [
   {
+    kicker: "Read-Only MCP",
+    title: "Connect any MCP client without exposing credentials or write access.",
+    body: "Enable MCP in Preferences to let Claude Code, Codex, Cursor, VS Code, Zed, and other MCP clients browse catalogs, inspect schemas, preview tables, and run bounded read-only analytical queries over stdio—even when the desktop app is closed. Writes are blocked by design, and one toggle revokes access across every session.",
+  },
+  {
     kicker: "Credential Security",
-    title: "Keep database credentials encrypted and out of AI prompts.",
-    body: "BaseDeck protects saved credentials with encrypted storage and system credential store-backed master-key protection on supported desktop platforms. Sensitive secrets are not injected into AI prompts, so agents can help without receiving your passwords or keys.",
+    title: "Keep database secrets encrypted and invisible to AI.",
+    body: "Saved connections stay encrypted locally with system credential store-backed master-key protection. BaseDeck never exposes passwords, API tokens, or service account keys through MCP or logs.",
   },
   {
-    kicker: "Data Exploration",
-    title: "See the data clearly before you decide what to do.",
-    body: "Browse databases, schemas, and tables in the explorer, then page through rows in the same workspace. It helps you understand unfamiliar data quickly before you write SQL or ask AI to act.",
-  },
-  {
-    kicker: "AI Guardrails",
-    title: "Give AI the right context without giving up control.",
-    body: "BaseDeck injects relevant schema and workspace context into Codex or Claude runs, so agents start grounded in your database. When an agent moves from reading to writing, execution pauses for explicit approval.",
+    kicker: "Native Workspace",
+    title: "Browse schemas and preview data at native speed.",
+    body: "Built as a lightweight native desktop app with no WebView overhead. Explore databases, inspect columns and keys, page through bounded table previews, copy cells, and export CSVs on demand—without automatic full-table counts.",
   },
 ] as const;
 
@@ -58,17 +78,19 @@ export const landingProofs = [
     items: supportedDatabases,
   },
   {
-    title: "Agents",
-    body: "Works with local Codex CLI and Claude Code setups.",
-    items: ["Codex CLI", "Claude Code"],
+    title: "MCP Clients",
+    body: "One-click setup for detected clients, plus manual stdio config for any other MCP client.",
+    items: supportedMcpClients,
   },
   {
-    title: "Secure by design",
-    body: "Encrypted credential storage, AI access without credential exposure, and explicit approval before writes.",
+    title: "Read-only by design",
+    body: "Encrypted local credentials, strict read-only query validation, and bounded outputs with one-switch revocation.",
     items: [
-      "AI never receives database credentials",
-      "Encrypted credential storage",
-      "Explicit approval before writes",
+      "Credentials never exposed via MCP",
+      "Encrypted local storage",
+      "Strict read-only enforcement",
+      "Works over local stdio",
+      "Bounded row & time limits",
     ],
   },
 ] as const;

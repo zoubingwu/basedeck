@@ -52,9 +52,10 @@ export function createSoftwareApplicationSchema(input: {
     downloadUrl: toAbsoluteUrl(downloadUrl),
     softwareHelp: toAbsoluteUrl("/guides"),
     featureList: [
-      "Local-first desktop database GUI",
-      "Schema-aware AI workflows for Codex and Claude Code",
-      "Explicit approval before write SQL executes",
+      "Native desktop database browser for macOS and Windows",
+      "Built-in read-only stdio MCP server for external AI clients",
+      "Encrypted local credential storage never exposed to MCP clients",
+      "Bounded read-only analytical SQL queries via MCP",
       `Supports ${supportedDatabases.join(", ")}`,
     ],
     isAccessibleForFree: true,
