@@ -39,13 +39,14 @@ function detectDownloadPlatform(context: APIContext): PublicDownloadPlatform {
 
 export async function GET(context: APIContext): Promise<Response> {
   const platform = detectDownloadPlatform(context);
+  const arch = context.url.searchParams.get("arch");
 
   try {
     const db = context.locals.runtime?.env?.BASEDECK_DB;
     if (db) {
       const latestRelease = await getLatestRelease(db, "stable");
       const archiveAsset = latestRelease
-        ? resolvePublicArchiveAsset(latestRelease, platform)
+        ? resolvePublicArchiveAsset(latestRelease, platform, arch)
         : null;
 
       if (latestRelease && archiveAsset) {

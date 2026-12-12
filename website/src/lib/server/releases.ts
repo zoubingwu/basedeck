@@ -192,16 +192,21 @@ export function resolveUpdateManifestAsset(
 export function resolvePublicArchiveAsset(
   release: StoredRelease,
   platform: PublicDownloadPlatform,
+  arch?: string | null,
 ): ResolvedReleaseAsset | null {
   const archivePrefix = `BaseDeck-${release.version}-${platform}-`;
   const extensions =
     platform === "windows" ? [".zip", ".exe", ".msi"] : [".tar.gz"];
 
-  const asset = release.assets.find(
-    (item) =>
+  const asset = release.assets.find((item) => {
+    if (platform === "macos" && (arch === "arm64" || arch === "x64")) {
+      return item.name === `${archivePrefix}${arch}.tar.gz`;
+    }
+    return (
       item.name.startsWith(archivePrefix) &&
-      extensions.some((extension) => item.name.endsWith(extension)),
-  );
+      extensions.some((extension) => item.name.endsWith(extension))
+    );
+  });
 
   return asset
     ? {
