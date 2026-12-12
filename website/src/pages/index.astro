@@ -3,10 +3,8 @@ import MarketingLayout from "../layouts/MarketingLayout.astro";
 import {
   allDownloadsUrl,
   downloadUrl,
-  guides,
   landingFeatures,
   landingProofs,
-  supportedDatabases,
 } from "../lib/marketing-content";
 import {
   createSoftwareApplicationSchema,
@@ -14,11 +12,11 @@ import {
 } from "../lib/seo";
 
 const description =
-  "BaseDeck is a secure AI-native database GUI for PostgreSQL, MySQL, BigQuery, SQLite, TiDB, and Cloudflare D1, with schema-aware Codex and Claude Code workflows.";
+  "BaseDeck is a free native desktop database browser and read-only MCP server for PostgreSQL, MySQL, BigQuery, SQLite, TiDB, and Cloudflare D1.";
 ---
 
 <MarketingLayout
-  title="BaseDeck | Secure AI-native Database Workspace"
+  title="BaseDeck | Native Database Browser & Read-Only MCP Server"
   description={description}
   activePage="home"
   structuredData={[
@@ -27,12 +25,13 @@ const description =
   ]}
 >
   <section class="section section-tight hero" data-testid="landing-hero">
-    <p class="eyebrow">Schema-aware agents. Zero-compromise security.</p>
-    <h1>Secure AI-native Database Workspace.</h1>
+    <p class="eyebrow">Native database browser. Read-only MCP server.</p>
+    <h1>Database Browser &amp; Read-Only MCP.</h1>
     <p class="hero-lead">
-      A secure desktop workspace for MySQL, PostgreSQL, BigQuery, and more,
-      with schema-aware Codex and Claude agents that understand context and
-      respect boundaries.
+      A fast, free native desktop app for MySQL, PostgreSQL, BigQuery, SQLite,
+      TiDB, and Cloudflare D1—with a local read-only MCP server so your AI
+      tools can inspect schemas and query data without ever seeing your
+      credentials.
     </p>
     <div class="hero-actions" data-testid="landing-hero-actions">
       <a
@@ -47,7 +46,8 @@ const description =
     </div>
 
     <p class="hero-support">
-      Bring your own Codex CLI or Claude Code setup.
+      Works with Claude Code, Codex, Cursor, VS Code, Zed, and other MCP
+      clients.
       <a
         href={allDownloadsUrl}
         class="download-inline-link"
@@ -62,7 +62,7 @@ const description =
     <div class="preview-shell" data-testid="landing-preview-image-shell">
       <img
         src="/screenshot.jpg"
-        alt="BaseDeck desktop workspace screenshot"
+        alt="BaseDeck native desktop database browser screenshot"
         width="2748"
         height="1772"
         class="preview-image"
@@ -74,10 +74,11 @@ const description =
   <section class="section" data-testid="landing-features-section">
     <div class="section-header">
       <p class="kicker">Core features</p>
-      <h2>Security, context, and database control.</h2>
+      <h2>Private credentials, native browsing, read-only MCP.</h2>
       <p>
-        A database client built for AI-assisted SQL work without handing over
-        your credentials or write access.
+        Manage your connections once, explore schemas in a fast native
+        workspace, and share read-only access with external AI clients—without
+        exposing passwords or allowing writes.
       </p>
     </div>
 
@@ -172,8 +173,8 @@ const description =
       <p class="kicker">Proof points</p>
       <h2>Built for the stack you already use.</h2>
       <p>
-        Connect your database, bring your agent, and keep explicit control over
-        every AI-assisted SQL action.
+        Save your connections once in BaseDeck, enable MCP in Preferences, and
+        query safely from your preferred MCP client.
       </p>
     </div>
 
@@ -202,6 +203,13 @@ const description =
           data-download-platform-link="true"
         >
           Download BaseDeck
+        </a>
+        <a
+          href="/guides/mcp-setup"
+          class="btn btn-secondary"
+          data-testid="landing-cta-mcp-guide-button"
+        >
+          MCP setup guide
         </a>
       </div>
     </div>
