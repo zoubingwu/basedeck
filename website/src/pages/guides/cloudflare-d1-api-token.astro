@@ -1,6 +1,6 @@
 ---
 import MarketingLayout from "../../layouts/MarketingLayout.astro";
-import { downloadUrl } from "../../lib/marketing-content";
+import { allDownloadsUrl } from "../../lib/marketing-content";
 import {
   createBreadcrumbList,
   createHowToSchema,
@@ -52,20 +52,18 @@ const templateUrlDocsUrl =
     }),
   ]}
 >
-  <section class="section section-tight hero guide-hero" data-testid="d1-guide-hero">
-    <p class="eyebrow">Cloudflare D1 Setup</p>
-    <h1>How to create a Cloudflare D1 API token for BaseDeck.</h1>
+  <section class="hero" data-testid="d1-guide-hero">
+    <a class="eyebrow" href="/guides">← Guides</a>
+    <h1>Connect to Cloudflare D1</h1>
     <p class="hero-lead">
       Create a Cloudflare API token with D1 access, optionally copy the
       account and database IDs, then paste everything into BaseDeck.
     </p>
     <div class="hero-actions" data-testid="d1-guide-hero-actions">
       <a
-        href={downloadUrl}
+        href={allDownloadsUrl}
         class="btn btn-primary"
         data-testid="d1-guide-download-button"
-        data-download-link="true"
-        data-download-platform-link="true"
       >
         Download BaseDeck
       </a>
@@ -92,8 +90,7 @@ const templateUrlDocsUrl =
 
   <section class="section" data-testid="d1-guide-steps">
     <div class="section-header">
-      <p class="kicker">4-step flow</p>
-      <h2>Create the token once, then keep it in secure storage inside BaseDeck.</h2>
+      <h2>Create a read-only D1 token</h2>
       <p>
         The API token is required. The <code>accountId</code> and
         <code>databaseId</code> fields are optional and only needed when you
@@ -149,8 +146,7 @@ const templateUrlDocsUrl =
 
   <section class="section" data-testid="d1-guide-scope">
     <div class="guide-callout">
-      <p class="kicker">Direct Link Note</p>
-      <h2>Cloudflare still documents template URLs, but the generic create-token page is the fallback.</h2>
+      <h2>If the token template doesn’t load</h2>
       <p>
         Cloudflare's official template URL docs still document
         <code>permissionGroupKeys</code> query parameters for prefilled token
@@ -181,8 +177,7 @@ const templateUrlDocsUrl =
 
   <section class="section" data-testid="d1-guide-permissions">
     <div class="guide-note">
-      <p class="kicker">Permission note</p>
-      <h2>BaseDeck only needs read-only D1 access.</h2>
+      <h2>Choose D1 Read</h2>
       <p>
         Both desktop browsing and read-only MCP queries run against Cloudflare
         D1 using <code>D1 Read</code> permissions—you do not need to grant D1
@@ -211,8 +206,7 @@ const templateUrlDocsUrl =
 
   <section class="section" data-testid="d1-guide-ids">
     <div class="guide-note">
-      <p class="kicker">Optional IDs</p>
-      <h2>Need the account ID? Cloudflare exposes it in Account Home and Workers &amp; Pages.</h2>
+      <h2>Find your account and database IDs</h2>
       <p>
         If you want to pin the connection to one account, copy the Account ID
         from Cloudflare Account Home or from the Workers &amp; Pages overview.
@@ -233,8 +227,7 @@ const templateUrlDocsUrl =
 
   <section class="section" data-testid="d1-guide-cta">
     <div class="cta-panel">
-      <p class="kicker">Next step</p>
-      <h2>Paste the token into BaseDeck and verify the database list loads.</h2>
+      <h2>Test your D1 connection</h2>
       <p>
         Once the token is ready, create the Cloudflare D1 connection in
         BaseDeck and confirm that the explorer can list your databases or the
@@ -242,11 +235,9 @@ const templateUrlDocsUrl =
       </p>
       <div class="hero-actions">
         <a
-          href={downloadUrl}
+          href={allDownloadsUrl}
           class="btn btn-primary"
           data-testid="d1-guide-cta-download-button"
-          data-download-link="true"
-          data-download-platform-link="true"
         >
           Download BaseDeck
         </a>

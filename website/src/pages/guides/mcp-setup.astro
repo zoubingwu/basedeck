@@ -1,6 +1,6 @@
 ---
 import MarketingLayout from "../../layouts/MarketingLayout.astro";
-import { downloadUrl } from "../../lib/marketing-content";
+import { allDownloadsUrl } from "../../lib/marketing-content";
 import {
   createBreadcrumbList,
   createHowToSchema,
@@ -126,9 +126,9 @@ const mcpTools = [
     }),
   ]}
 >
-  <section class="section section-tight hero guide-hero" data-testid="mcp-guide-hero">
-    <p class="eyebrow">MCP Setup</p>
-    <h1>How to connect your MCP client to BaseDeck.</h1>
+  <section class="hero" data-testid="mcp-guide-hero">
+    <a class="eyebrow" href="/guides">← Guides</a>
+    <h1>Connect an MCP client</h1>
     <p class="hero-lead">
       Enable read-only MCP sharing in Preferences, register your AI client over
       local stdio, and let agents inspect schemas and run analytical queries
@@ -136,28 +136,18 @@ const mcpTools = [
     </p>
     <div class="hero-actions" data-testid="mcp-guide-hero-actions">
       <a
-        href={downloadUrl}
+        href={allDownloadsUrl}
         class="btn btn-primary"
         data-testid="mcp-guide-download-button"
-        data-download-link="true"
-        data-download-platform-link="true"
       >
         Download BaseDeck
-      </a>
-      <a
-        href="/guides"
-        class="btn btn-secondary"
-        data-testid="mcp-guide-all-guides-button"
-      >
-        Browse all guides
       </a>
     </div>
   </section>
 
   <section class="section" data-testid="mcp-guide-steps">
     <div class="section-header">
-      <p class="kicker">4-step flow</p>
-      <h2>Save connections once, then share them read-only over stdio.</h2>
+      <h2>Share saved connections over stdio</h2>
       <p>
         Each registered client launches BaseDeck with <code>--mcp-stdio</code>
         on demand, so your AI tools can keep browsing saved connections even
@@ -185,6 +175,10 @@ const mcpTools = [
           You can turn this switch off at any time to immediately block tool
           calls across every session.
         </p>
+        <img
+          src="/mcp.webp" loading="lazy" width="552" height="189"
+          alt="MCP preferences with sharing enabled and Codex selected."
+        />
       </article>
 
       <article class="guide-step" data-testid="mcp-guide-step-card">
@@ -215,8 +209,7 @@ const mcpTools = [
 
   <section class="section" data-testid="mcp-guide-clients">
     <div class="section-header">
-      <p class="kicker">Supported clients</p>
-      <h2>One-click registration for 9 popular clients, plus manual stdio setup.</h2>
+      <h2>Register a client</h2>
       <p>
         BaseDeck detects installed MCP clients automatically and writes the
         standard user-scoped entry for each one. Any other MCP client that
@@ -248,12 +241,10 @@ const mcpTools = [
 
   <section class="section" data-testid="mcp-guide-tools">
     <div class="section-header">
-      <p class="kicker">Read-only tools</p>
-      <h2>Six focused tools for catalog discovery, schemas, and analytical queries.</h2>
+      <h2>Explore a database over MCP</h2>
       <p>
-        Every tool is read-only and requires an explicit connection ID returned
-        by <code>list_connections</code>, independent of what is currently open
-        in the desktop app.
+        Use <code>list_connections</code> to find a connection ID. The other
+        tools use that ID independently of the active desktop connection.
       </p>
     </div>
 
@@ -270,8 +261,7 @@ const mcpTools = [
   <section class="section" data-testid="mcp-guide-guardrails">
     <div class="guide-grid">
       <article class="guide-note">
-        <p class="kicker">Read-only enforcement</p>
-        <h2>Writes and credential leaks are blocked by design.</h2>
+        <h2>How BaseDeck checks queries</h2>
         <p>
           <code>query_readonly</code> validates a single analytical
           <code>SELECT</code> statement before execution and rejects writes,
@@ -286,8 +276,7 @@ const mcpTools = [
       </article>
 
       <article class="guide-note">
-        <p class="kicker">Execution bounds</p>
-        <h2>Predictable row, byte, and timeout ceilings.</h2>
+        <h2>Query and result limits</h2>
         <p>
           <code>read_entity</code> and <code>query_readonly</code> default to
           100 rows and cap responses at <strong>500 rows</strong> and
@@ -306,8 +295,7 @@ const mcpTools = [
 
   <section class="section" data-testid="mcp-guide-migration">
     <div class="guide-callout">
-      <p class="kicker">Upgrading from older versions</p>
-      <h2>Automatic migration from local HTTP to stdio.</h2>
+      <h2>Move from HTTP to stdio</h2>
       <p>
         If you registered BaseDeck with an earlier release that used a local
         HTTP endpoint, BaseDeck automatically updates matching user entries in
@@ -321,19 +309,16 @@ const mcpTools = [
 
   <section class="section" data-testid="mcp-guide-cta">
     <div class="cta-panel">
-      <p class="kicker">Next step</p>
-      <h2>Enable MCP in Preferences and run your first read-only query.</h2>
+      <h2>Run your first read-only query</h2>
       <p>
         Download BaseDeck, save your connections once, and connect any
-        MCP-compatible AI tool in under a minute.
+        MCP-compatible AI tool in a few steps.
       </p>
       <div class="hero-actions">
         <a
-          href={downloadUrl}
+          href={allDownloadsUrl}
           class="btn btn-primary"
           data-testid="mcp-guide-cta-download-button"
-          data-download-link="true"
-          data-download-platform-link="true"
         >
           Download BaseDeck
         </a>
@@ -349,8 +334,14 @@ const mcpTools = [
   </section>
 
   <style>
+    .guide-step img {
+      margin-top: 1.25rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+    }
+
     .mcp-prompt-box {
-      margin-top: 0.9rem !important;
+      margin-top: 0.9rem;
       padding: 0.85rem 1rem;
       border-radius: var(--radius-sm);
       background: var(--surface-muted);
@@ -371,7 +362,6 @@ const mcpTools = [
       border: 1px solid var(--border);
       border-radius: var(--radius-lg);
       background: var(--surface);
-      box-shadow: var(--shadow-md);
     }
 
     .mcp-table {
@@ -410,22 +400,9 @@ const mcpTools = [
       white-space: nowrap;
     }
 
-    .mcp-table code,
-    .guide-note code,
-    .guide-callout code,
-    .section-header code {
-      padding: 0.12rem 0.38rem;
-      border-radius: 999px;
-      background: var(--surface-muted);
-      color: var(--text);
-      font-family:
-        "SF Mono", "SFMono-Regular", ui-monospace, "Cascadia Code", monospace;
-      font-size: 0.9em;
-    }
-
     @media (max-width: 720px) {
       .mcp-table-shell {
-        border-radius: 1rem;
+        border-radius: var(--radius-sm);
       }
 
       .mcp-table th,

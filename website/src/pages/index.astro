@@ -1,15 +1,7 @@
 ---
 import MarketingLayout from "../layouts/MarketingLayout.astro";
-import {
-  allDownloadsUrl,
-  downloadUrl,
-  landingFeatures,
-  landingProofs,
-} from "../lib/marketing-content";
-import {
-  createSoftwareApplicationSchema,
-  createWebSiteSchema,
-} from "../lib/seo";
+import { allDownloadsUrl, supportedDatabases } from "../lib/marketing-content";
+import { createSoftwareApplicationSchema, createWebSiteSchema } from "../lib/seo";
 
 const description =
   "BaseDeck is a free native desktop database browser and read-only MCP server for PostgreSQL, MySQL, BigQuery, SQLite, TiDB, and Cloudflare D1.";
@@ -24,194 +16,293 @@ const description =
     createSoftwareApplicationSchema({ description }),
   ]}
 >
-  <section class="section section-tight hero" data-testid="landing-hero">
-    <p class="eyebrow">Native database browser. Read-only MCP server.</p>
-    <h1>Database Browser &amp; Read-Only MCP.</h1>
+  <section class="intro" data-testid="landing-hero">
+    <h1>A native database browser <span>for you and your agents.</span></h1>
     <p class="hero-lead">
-      A fast, free native desktop app for MySQL, PostgreSQL, BigQuery, SQLite,
-      TiDB, and Cloudflare D1—with a local read-only MCP server so your AI
-      tools can inspect schemas and query data without ever seeing your
-      credentials.
+      Browse tables and inspect schemas on your desktop. Give Claude Code,
+      Codex, and Cursor read-only access through MCP.
     </p>
     <div class="hero-actions" data-testid="landing-hero-actions">
-      <a
-        href={downloadUrl}
-        class="btn btn-primary"
-        data-testid="landing-download-button"
-        data-download-link="true"
-        data-download-platform-link="true"
-      >
-        Download BaseDeck
+      <a href={allDownloadsUrl} class="btn btn-primary" data-testid="landing-download-button">
+        <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M10 2v11m-4-4 4 4 4-4M3 13v3a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3" />
+        </svg>
+        Download for free
+      </a>
+      <a href="/guides/mcp-setup" class="setup-link" data-testid="landing-cta-mcp-guide-button">
+        Set up MCP <span aria-hidden="true">→</span>
       </a>
     </div>
-
-    <p class="hero-support">
-      Works with Claude Code, Codex, Cursor, VS Code, Zed, and other MCP
-      clients.
-      <a
-        href={allDownloadsUrl}
-        class="download-inline-link"
-        data-testid="landing-other-platforms-link"
-      >
-        Download for other platform
-      </a>.
-    </p>
   </section>
 
-  <section class="section" data-testid="landing-preview">
-    <div class="preview-shell" data-testid="landing-preview-image-shell">
+  <div class="preview" data-testid="landing-preview">
+    <div class="workspace" data-testid="landing-preview-image-shell">
+      <a href="/workspace.webp" aria-label="View the full-size BaseDeck workspace">
+        <img
+          src="/workspace.webp"
+          alt="The projects table in BaseDeck, with the database catalog on the left and four open tabs."
+          width="2748"
+          height="1772"
+          fetchpriority="high"
+          data-testid="landing-preview-image"
+        />
+      </a>
+    </div>
+  </div>
+
+  <ul class="databases" aria-label="Supported databases">
+    {supportedDatabases.map((database) => <li>{database}</li>)}
+  </ul>
+
+  <section class="features" aria-label="Features" data-testid="landing-features">
+    <article>
+      <h2>Explore table structure</h2>
+      <p>
+        Switch from rows to columns, keys, and defaults in the same tab.
+        BaseDeck loads a page at a time and lets you export it as CSV.
+      </p>
       <img
-        src="/screenshot.jpg"
-        alt="BaseDeck native desktop database browser screenshot"
-        width="2748"
-        height="1772"
-        class="preview-image"
-        data-testid="landing-preview-image"
+        src="/structure.webp" loading="lazy" width="1446" height="544"
+        alt="Field names, types, nullability, keys, and defaults for the projects table."
       />
-    </div>
-  </section>
-
-  <section class="section" data-testid="landing-features-section">
-    <div class="section-header">
-      <p class="kicker">Core features</p>
-      <h2>Private credentials, native browsing, read-only MCP.</h2>
+    </article>
+    <article>
+      <h2>Share read-only access</h2>
       <p>
-        Manage your connections once, explore schemas in a fast native
-        workspace, and share read-only access with external AI clients—without
-        exposing passwords or allowing writes.
+        Enable MCP to let agents query all saved connections, even when the app
+        is closed. Credentials stay encrypted on your device.
       </p>
-    </div>
-
-    <div data-testid="landing-features" class="bento-grid">
-      {landingFeatures.map((feature, index) => (
-        <article class={`bento-card ${index === 0 ? "bento-large" : ""}`} data-testid="landing-feature-card">
-        <div>
-          <span class="kicker bento-kicker">{feature.kicker}</span>
-        </div>
-        <div class="bento-content">
-          <h3 class="bento-title">{feature.title}</h3>
-          <p class="bento-description">{feature.body}</p>
-        </div>
-      </article>
-    ))}
-    </div>
+      <img
+        src="/mcp.webp" loading="lazy" width="1104" height="378"
+        alt="MCP sharing enabled in Preferences, with Codex selected and the Add server button."
+      />
+    </article>
   </section>
 
-  <style>
-    .bento-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 1.5rem;
-      margin-top: 1rem;
-    }
-    .bento-card {
-      background: color-mix(in srgb, var(--surface) 80%, transparent);
-      backdrop-filter: blur(12px);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-lg);
-      padding: clamp(2rem, 4vw, 3.5rem);
-      box-shadow: var(--shadow-md);
-      display: flex;
-      flex-direction: column;
-      transition: transform 0.3s ease, box-shadow 0.3s ease;
-    }
-    .bento-card:hover {
-      transform: translateY(-2px);
-      box-shadow: var(--shadow-lg);
-    }
-    .bento-large {
-      grid-column: 1 / -1;
-    }
-    .bento-kicker {
-      margin-bottom: 1.5rem;
-    }
-    .bento-content {
-      display: flex;
-      flex-direction: column;
-      flex-grow: 1;
-    }
-    .bento-large .bento-content {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: clamp(2rem, 5vw, 5rem);
-      align-items: start;
-    }
-    .bento-title {
-      font-family: inherit;
-      font-size: clamp(1.6rem, 2.5vw, 2.2rem);
-      margin: 0 0 1rem;
-      line-height: 1.2;
-      letter-spacing: -0.02em;
-      color: var(--text);
-    }
-    .bento-large .bento-title, .bento-title {
-      font-family: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
-    }
-    .bento-large .bento-title {
-      font-size: clamp(2rem, 3.5vw, 2.8rem);
-      letter-spacing: -0.03em;
-    }
-    .bento-description {
-      font-size: 1.1rem;
-      line-height: 1.6;
-      color: var(--muted);
-      margin: 0;
-    }
-    @media (max-width: 860px) {
-      .bento-grid {
-        grid-template-columns: 1fr;
-      }
-      .bento-large .bento-content {
-        grid-template-columns: 1fr;
-        gap: 1rem;
-      }
-    }
-  </style>
-
-  <section class="section" data-testid="landing-proof">
-    <div class="section-header">
-      <p class="kicker">Proof points</p>
-      <h2>Built for the stack you already use.</h2>
-      <p>
-        Save your connections once in BaseDeck, enable MCP in Preferences, and
-        query safely from your preferred MCP client.
-      </p>
+  <section class="get-started" data-testid="landing-cta">
+    <div>
+      <h2>Get BaseDeck</h2>
+      <p>Free for macOS and Windows.</p>
     </div>
-
-    <div class="proof-grid">
-      {landingProofs.map((proof) => (
-        <article class="proof-card" data-testid="landing-proof-card">
-          <h3>{proof.title}</h3>
-          <p>{proof.body}</p>
-          <div class="token-list">
-            {proof.items.map((item) => <span class="token">{item}</span>)}
-          </div>
-        </article>
-      ))}
-    </div>
-  </section>
-
-  <section class="section" data-testid="landing-cta">
-    <div class="cta-panel">
-      <h2>Download BaseDeck for free.</h2>
-      <div class="hero-actions">
-        <a
-          href={downloadUrl}
-          class="btn btn-primary"
-          data-testid="landing-cta-download-button"
-          data-download-link="true"
-          data-download-platform-link="true"
-        >
-          Download BaseDeck
-        </a>
-        <a
-          href="/guides/mcp-setup"
-          class="btn btn-secondary"
-          data-testid="landing-cta-mcp-guide-button"
-        >
-          MCP setup guide
-        </a>
-      </div>
-    </div>
+    <a href={allDownloadsUrl} class="btn btn-primary" data-testid="landing-cta-download-button">
+      Download BaseDeck
+    </a>
   </section>
 </MarketingLayout>
+
+<style>
+  .intro {
+    position: relative;
+    z-index: 1;
+    text-align: center;
+    padding-block: clamp(4rem, 6vw, 6rem) clamp(3.25rem, 5vw, 4.5rem);
+  }
+
+  h1 {
+    font-size: clamp(2.2rem, 5.5vw, 4.75rem);
+    font-weight: 600;
+    letter-spacing: -0.044em;
+  }
+
+  h1 span {
+    display: block;
+    background: linear-gradient(105deg, #eff3fa 12%, #b3d9ff 58%, #829fea);
+    background-clip: text;
+    color: transparent;
+  }
+
+  .hero-lead {
+    margin: 1.5rem auto 0;
+    max-width: 37rem;
+    text-wrap: balance;
+  }
+
+  .hero-actions {
+    justify-content: center;
+    gap: 1.8rem;
+  }
+
+  .setup-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-height: 44px;
+    font-size: 0.94rem;
+    font-weight: 510;
+    color: #d3dae5;
+  }
+
+  .setup-link:hover {
+    color: var(--accent);
+  }
+
+  .preview {
+    position: relative;
+    isolation: isolate;
+  }
+
+  .preview::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    pointer-events: none;
+    top: -272px;
+    left: 50%;
+    width: max(100vw, 1320px);
+    height: 660px;
+    transform: translateX(-50%);
+    background:
+      url("/orbit.svg") center / 100% 100% no-repeat,
+      radial-gradient(ellipse 47% 38% at 52% 56%, #4ba9ff55, #2667eb1a 70%, transparent),
+      radial-gradient(ellipse 35% 40% at 85% 47%, #3069db33, transparent);
+  }
+
+  .workspace {
+    border-radius: 16px;
+    padding: 6px;
+    border: 1px solid #c3ddff30;
+    background: linear-gradient(158deg, #c4dfff26, #9fb8ed08 55%, #ffffff0a);
+    box-shadow: 0 24px 80px #0008;
+  }
+
+  .workspace a {
+    display: block;
+    overflow: hidden;
+    border-radius: 10px;
+    border: 1px solid #ffffff26;
+    cursor: zoom-in;
+  }
+
+  .databases {
+    display: flex;
+    justify-content: space-evenly;
+    gap: 1.25rem;
+    padding: 0;
+    list-style: none;
+    text-align: center;
+    margin: clamp(2.5rem, 6vw, 5.5rem) 0;
+    font-size: clamp(1rem, 1.65vw, 1.3rem);
+    font-weight: 580;
+    letter-spacing: -0.035em;
+  }
+
+  .features {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    border-block: 1px solid var(--border);
+  }
+
+  article {
+    display: flex;
+    flex-direction: column;
+    align-items: start;
+    padding-block: clamp(2.5rem, 5vw, 4.5rem);
+    gap: 1rem;
+  }
+
+  article:first-child {
+    padding-right: 8%;
+    border-right: 1px solid var(--border);
+  }
+
+  article + article {
+    padding-left: 8%;
+  }
+
+  article h2 {
+    font-size: clamp(1.65rem, 2.5vw, 2rem);
+  }
+
+  article img {
+    margin-top: auto;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+  }
+
+  article p {
+    padding-bottom: 1.25rem;
+    max-width: 46ch;
+  }
+
+  .get-started {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 1.5rem;
+    padding-block: clamp(3rem, 7vw, 6.5rem);
+  }
+
+  .get-started p {
+    margin-top: 0.55rem;
+  }
+
+  @media (max-width: 760px) {
+    .databases {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1rem 0.25rem;
+      font-size: 0.95rem;
+    }
+
+    .features {
+      grid-template-columns: 1fr;
+    }
+
+    article:first-child {
+      padding-right: 0;
+      border: 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    article + article {
+      padding-left: 0;
+    }
+
+    .workspace a {
+      overflow-x: auto;
+      scrollbar-width: thin;
+    }
+
+    .workspace img {
+      max-width: none;
+      width: 920px;
+      height: 350px;
+      object-fit: cover;
+      object-position: top left;
+    }
+
+    .preview::before {
+      width: 155vw;
+      height: 460px;
+      top: -196px;
+    }
+  }
+
+  @media (max-width: 560px) {
+    h1 {
+      font-size: clamp(2.2rem, 10vw, 3.1rem);
+    }
+
+    h1 span {
+      display: inline;
+    }
+
+    .hero-actions {
+      gap: 1.1rem;
+    }
+  }
+
+  @media (max-width: 370px) {
+    .hero-actions {
+      flex-direction: column;
+      gap: 0.45rem;
+    }
+  }
+
+  @media (forced-colors: active) {
+    h1 span {
+      color: CanvasText;
+    }
+  }
+</style>

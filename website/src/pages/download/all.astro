@@ -2,193 +2,83 @@
 import MarketingLayout from "../../layouts/MarketingLayout.astro";
 import {
   allDownloadsUrl,
-  siteName,
+  downloadUrl,
+  releasePageUrl,
 } from "../../lib/marketing-content";
 import {
   createBreadcrumbList,
   createSoftwareApplicationSchema,
 } from "../../lib/seo";
 
-export const prerender = false;
-
-const description =
-  "Download the latest BaseDeck desktop builds for macOS and Windows, and check platform availability in one place.";
-
-type DownloadCard = {
-  platform: string;
-  status: string;
-  description: string;
-  href: string;
-  label: string;
-};
-
-const cards: DownloadCard[] = [
-  {
-    platform: "macOS",
-    status: "Latest stable",
-    description: "Desktop archive for local install on macOS.",
-    href: "/download?platform=macos",
-    label: "Download for macOS",
-  },
-  {
-    platform: "Windows",
-    status: "Latest stable",
-    description: "Installer package for Windows desktops.",
-    href: "/download?platform=windows",
-    label: "Download for Windows",
-  },
+const description = "Get BaseDeck for Mac with Apple silicon or Intel, or download the Windows x64 installer.";
+const builds = [
+  { platform: "macOS", processor: "Apple silicon", format: ".tar.gz", query: "platform=macos&arch=arm64" },
+  { platform: "macOS", processor: "Intel", format: ".tar.gz", query: "platform=macos&arch=x64" },
+  { platform: "Windows", processor: "x64", format: ".exe", query: "platform=windows" },
 ];
 ---
 
 <MarketingLayout
-  title={`${siteName} Downloads`}
+  title="Download BaseDeck for macOS and Windows"
   description={description}
+  activePage="downloads"
   structuredData={[
     createBreadcrumbList([
       { name: "Home", path: "/" },
       { name: "Downloads", path: allDownloadsUrl },
     ]),
-    createSoftwareApplicationSchema({
-      description,
-      path: allDownloadsUrl,
-    }),
+    createSoftwareApplicationSchema({ description, path: allDownloadsUrl }),
   ]}
 >
-  <section class="section section-tight hero" data-testid="downloads-hero">
-    <p class="eyebrow">Downloads</p>
-    <h1>All desktop download options in one place.</h1>
-    <p class="hero-lead">
-      Pick the latest stable build for your platform. Linux packaging is coming
-      soon.
-    </p>
+  <section class="hero" data-testid="downloads-hero">
+    <h1>Download BaseDeck</h1>
+    <p class="hero-lead">Free for macOS and Windows, including updates.</p>
   </section>
 
-  <section class="section" data-testid="downloads-platforms">
-    <div class="section-header">
-      <p class="kicker">Platforms</p>
-      <h2>Current release coverage.</h2>
-      <p>
-        The main <code>/download</code> link picks the best match for the
-        current device. This page keeps every platform path visible.
-      </p>
-    </div>
-
-    <div class="download-grid">
-      {cards.map((card) => (
-        <article
-          class="download-card"
-          data-testid="downloads-platform-card"
-          data-platform={card.platform.toLowerCase()}
-        >
-          <div class="download-card-header">
-            <h3>{card.platform}</h3>
-            <span class="download-status">{card.status}</span>
-          </div>
-          <p>{card.description}</p>
-          <div class="download-card-actions">
-            <a
-              href={card.href}
-              class="btn btn-primary"
-              data-testid="downloads-platform-button"
-              data-download-link="true"
-            >
-              {card.label}
-            </a>
-          </div>
-        </article>
-      ))}
-
-      <article
-        class="download-card download-card-muted"
-        data-testid="downloads-platform-card"
-        data-platform="linux"
-      >
-        <div class="download-card-header">
-          <h3>Linux</h3>
-          <span class="download-status">Coming soon</span>
+  <section class="directory" aria-label="Latest stable builds" data-testid="downloads-platforms">
+    {builds.map(({ platform, processor, format, query }) => (
+      <article class="build" data-testid="downloads-platform-card" data-platform={platform.toLowerCase()}>
+        <div>
+          <h2>{platform}</h2>
+          <p>{processor} · {format}</p>
         </div>
-        <p>
-          Linux packaging is coming soon.
-        </p>
-        <div class="download-card-actions">
-          <span class="download-pending" data-testid="downloads-platform-pending">
-            Coming soon
-          </span>
-          </div>
+        <a
+          href={`${downloadUrl}?${query}`}
+          class="btn btn-secondary"
+          aria-label={`Download for ${platform} (${processor})`}
+          data-testid="downloads-platform-button"
+        >
+          Download
+        </a>
       </article>
-    </div>
+    ))}
   </section>
-
-  <style>
-    .download-grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 1.25rem;
-      margin-top: 1rem;
-    }
-
-    .download-card {
-      background: color-mix(in srgb, var(--surface) 82%, transparent);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-lg);
-      padding: 1.6rem;
-      box-shadow: var(--shadow-md);
-      display: flex;
-      flex-direction: column;
-    }
-
-    .download-card-muted {
-      opacity: 0.86;
-    }
-
-    .download-card-header {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 1rem;
-      margin-bottom: 0.9rem;
-    }
-
-    .download-card h3 {
-      margin: 0;
-      font-size: 1.35rem;
-    }
-
-    .download-status {
-      display: inline-flex;
-      align-items: center;
-      min-height: 2rem;
-      padding: 0.2rem 0.7rem;
-      border-radius: 999px;
-      background: var(--surface-muted);
-      color: var(--muted);
-      font-size: 0.82rem;
-      font-weight: 700;
-      white-space: nowrap;
-    }
-
-    .download-card p {
-      margin: 0 0 1rem;
-      color: var(--muted);
-      flex: 1 1 auto;
-    }
-
-    .download-card-actions {
-      display: flex;
-      align-items: center;
-      min-height: 3rem;
-      margin-top: auto;
-    }
-
-    .download-pending {
-      color: var(--muted);
-      font-weight: 700;
-    }
-
-    @media (max-width: 980px) {
-      .download-grid {
-        grid-template-columns: 1fr;
-      }
-    }
-  </style>
+  <p class="help">
+    On a Mac, open the Apple menu and choose <strong>About This Mac</strong> to check your chip.
+  </p>
+  <a class="text-link" href={releasePageUrl}>Release notes and older versions ↗</a>
 </MarketingLayout>
+
+<style>
+  .build {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    padding: 1.6rem 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .build h2 {
+    font-size: 1.25rem;
+  }
+
+  .build p {
+    margin-top: 0.2rem;
+    font-size: 0.9rem;
+  }
+
+  .help {
+    margin: 2rem 0 0.75rem;
+  }
+</style>

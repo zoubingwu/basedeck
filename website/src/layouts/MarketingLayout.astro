@@ -1,14 +1,13 @@
 ---
-import { siteName, siteOrigin } from "../lib/marketing-content";
+import { allDownloadsUrl, releasePageUrl, siteName, siteOrigin } from "../lib/marketing-content";
 import { toAbsoluteUrl, type StructuredData } from "../lib/seo";
 import "../styles/marketing.css";
 
 interface Props {
   title: string;
   description: string;
-  activePage?: "home" | "guides";
+  activePage?: "home" | "guides" | "downloads";
   robots?: "index,follow" | "noindex,follow";
-  socialImagePath?: string;
   structuredData?: StructuredData | StructuredData[];
 }
 
@@ -17,12 +16,11 @@ const {
   description,
   activePage,
   robots = "index,follow",
-  socialImagePath = "/screenshot.jpg",
   structuredData,
 } = Astro.props;
 const currentYear = new Date().getFullYear();
 const canonicalUrl = new URL(Astro.url.pathname, siteOrigin).toString();
-const socialImageUrl = toAbsoluteUrl(socialImagePath);
+const socialImageUrl = toAbsoluteUrl("/basedeck-preview.jpg");
 if (robots.startsWith("noindex")) {
   Astro.response.headers.set("x-robots-tag", robots);
 }
@@ -51,12 +49,14 @@ const structuredDataEntries = (
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonicalUrl} />
     <meta property="og:image" content={socialImageUrl} />
-    <meta property="og:image:alt" content={`${siteName} application screenshot`} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="BaseDeck showing a table of projects" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={socialImageUrl} />
-    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <meta name="theme-color" content="#090a0c" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png" />
     <link rel="shortcut icon" href="/favicon.ico" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
@@ -79,114 +79,38 @@ const structuredDataEntries = (
       <header class="site-header" data-testid="marketing-header">
         <div class="container site-header-inner">
           <a href="/" class="site-brand" data-testid="marketing-brand">
-            <img
-              src="/icon.svg"
-              class="site-brand-logo"
-              width="704"
-              height="727"
-              alt=""
-            />
-            <span class="site-brand-name">{siteName}</span>
+            <img src="/apple-touch-icon.png" width="34" height="34" alt="" />
+            {siteName}
           </a>
-
-          <nav class="site-nav" data-testid="marketing-nav">
+          <nav class="site-nav" aria-label="Main" data-testid="marketing-nav">
+            <a href="/guides" aria-current={activePage === "guides" ? "page" : undefined}>Guides</a>
+            <a class="releases" href={releasePageUrl}>Releases ↗</a>
             <a
-              href="/"
-              class:list={["nav-link", activePage === "home" && "active"]}
-            >
-              Home
-            </a>
-            <a
-              href="/guides"
-              class:list={["nav-link", activePage === "guides" && "active"]}
-            >
-              Guides
-            </a>
+              class="nav-download"
+              href={allDownloadsUrl}
+              aria-current={activePage === "downloads" ? "page" : undefined}
+            >Download</a>
           </nav>
         </div>
       </header>
 
-      <main class="page-main">
-        <div class="container" data-testid="marketing-content">
-          <slot />
-        </div>
+      <main
+        class:list={["container", activePage !== "home" && "article"]}
+        data-testid="marketing-content"
+      >
+        <slot />
       </main>
 
       <footer class="site-footer" data-testid="marketing-footer">
         <div class="container site-footer-inner">
-          <div>&copy; {currentYear} {siteName}.</div>
+          <span>© {currentYear} {siteName}</span>
           <div class="site-footer-links">
+            <a href="/guides">Guides</a>
+            <a href={releasePageUrl}>Releases</a>
             <a href="/privacy">Privacy</a>
-            <span>Native database browser &amp; read-only MCP server.</span>
           </div>
         </div>
       </footer>
     </div>
-    <script is:inline>
-      const detectDownloadPlatform = () => {
-        const userAgent = navigator.userAgent.toLowerCase();
-
-        if (userAgent.includes("windows")) {
-          return "windows";
-        }
-
-        if (userAgent.includes("mac os x") || userAgent.includes("macintosh")) {
-          return "macos";
-        }
-
-        return null;
-      };
-
-      const platform = detectDownloadPlatform();
-      const label =
-        platform === "windows"
-          ? "Download for Windows"
-          : platform === "macos"
-            ? "Download for macOS"
-            : "Download BaseDeck";
-
-      const platformLabelLinks = document.querySelectorAll(
-        '[data-download-platform-link="true"]',
-      );
-
-      for (const link of platformLabelLinks) {
-        if (!(link instanceof HTMLAnchorElement)) {
-          continue;
-        }
-
-        link.textContent = label;
-      }
-
-      const downloadLinks = document.querySelectorAll(
-        '[data-download-link="true"]',
-      );
-
-      for (const link of downloadLinks) {
-        if (!(link instanceof HTMLAnchorElement)) {
-          continue;
-        }
-
-        const originalLabel = link.textContent ?? "Download BaseDeck";
-        link.dataset.downloadLabel = originalLabel;
-
-        link.addEventListener("click", () => {
-          if (link.dataset.downloadLocked === "true") {
-            return;
-          }
-
-          link.dataset.downloadLocked = "true";
-          link.setAttribute("aria-disabled", "true");
-          link.classList.add("btn-disabled");
-          link.textContent = "Opening download...";
-
-          window.setTimeout(() => {
-            link.dataset.downloadLocked = "false";
-            link.removeAttribute("aria-disabled");
-            link.classList.remove("btn-disabled");
-            link.textContent = link.dataset.downloadLabel ?? originalLabel;
-          }, 1500);
-        });
-      }
-    </script>
   </body>
 </html>

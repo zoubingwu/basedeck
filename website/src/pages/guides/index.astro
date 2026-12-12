@@ -22,53 +22,45 @@ const description =
     createGuidesCollectionSchema(),
   ]}
 >
-  <section class="section section-tight hero" data-testid="guides-hero">
-    <p class="eyebrow">Guides</p>
-    <h1>Setup guides for database connections &amp; MCP.</h1>
-    <p class="hero-lead">
-      Step-by-step instructions for connecting MCP clients over local stdio and
-      creating read-only cloud database credentials for BaseDeck.
-    </p>
+  <section class="hero" data-testid="guides-hero">
+    <h1>Setup guides</h1>
+    <p class="hero-lead">Connect a cloud database or give your AI tools read-only access.</p>
   </section>
 
-  <section class="section" data-testid="guides-list">
-    <div class="section-header">
-      <p class="kicker">Library</p>
-      <h2>Practical setup docs, not filler pages.</h2>
-      <p>
-        Each guide covers one concrete task so you can connect faster and avoid
-        trial-and-error security mistakes.
-      </p>
-    </div>
-
-    <div class="guide-grid">
-      {guides.map((guide, index) => (
-        <article
-          class:list={["guide-step", index === 0 && "guide-step-featured"]}
-          data-testid="guides-card"
-        >
-          <span class="guide-step-number">{guide.label}</span>
-          <h3>{guide.title}</h3>
+  <section class="directory" aria-label="Guides" data-testid="guides-list">
+    {guides.map((guide) => (
+      <article data-testid="guides-card">
+        <a href={guide.href} data-testid="guides-card-link">
+          <h2>{guide.title}</h2>
           <p>{guide.description}</p>
-          <div class="hero-actions">
-            <a href={guide.href} class="btn btn-secondary" data-testid="guides-card-link">
-              Read guide
-            </a>
-          </div>
-        </article>
-      ))}
-    </div>
+        </a>
+      </article>
+    ))}
   </section>
-
-  <style>
-    .guide-step-featured {
-      grid-column: 1 / -1;
-    }
-
-    .guide-step .guide-step-number {
-      width: auto;
-      min-width: 2rem;
-      padding: 0 0.65rem;
-    }
-  </style>
 </MarketingLayout>
+
+<style>
+  article a {
+    position: relative;
+    display: block;
+    padding: 2rem 3rem 2rem 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  article a::after {
+    content: "→";
+    position: absolute;
+    top: 1.8rem;
+    right: 0.5rem;
+    font-size: 1.4rem;
+  }
+
+  article h2 {
+    margin-bottom: 0.4rem;
+    font-size: 1.4rem;
+  }
+
+  article a:hover {
+    color: var(--accent);
+  }
+</style>
