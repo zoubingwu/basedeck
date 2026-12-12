@@ -1,5 +1,5 @@
 import {
-  downloadUrl,
+  allDownloadsUrl,
   guides,
   siteName,
   siteOrigin,
@@ -49,7 +49,8 @@ export function createSoftwareApplicationSchema(input: {
     applicationSubCategory: "Database Management Software",
     operatingSystem: "macOS, Windows",
     description: input.description,
-    downloadUrl: toAbsoluteUrl(downloadUrl),
+    downloadUrl: toAbsoluteUrl(allDownloadsUrl),
+    screenshot: toAbsoluteUrl("/workspace.webp"),
     softwareHelp: toAbsoluteUrl("/guides"),
     featureList: [
       "Native desktop database browser for macOS and Windows",

@@ -1,6 +1,6 @@
 ---
 import MarketingLayout from "../../layouts/MarketingLayout.astro";
-import { downloadUrl } from "../../lib/marketing-content";
+import { allDownloadsUrl } from "../../lib/marketing-content";
 import {
   createBreadcrumbList,
   createHowToSchema,
@@ -45,20 +45,18 @@ const description =
     }),
   ]}
 >
-  <section class="section section-tight hero guide-hero" data-testid="bigquery-guide-hero">
-    <p class="eyebrow">BigQuery Setup</p>
-    <h1>How to create a BigQuery JSON key for BaseDeck.</h1>
+  <section class="hero" data-testid="bigquery-guide-hero">
+    <a class="eyebrow" href="/guides">← Guides</a>
+    <h1>Connect to BigQuery</h1>
     <p class="hero-lead">
       Create a Google service account, grant the right BigQuery access,
       download a JSON key, then import it into BaseDeck.
     </p>
     <div class="hero-actions" data-testid="bigquery-guide-hero-actions">
       <a
-        href={downloadUrl}
+        href={allDownloadsUrl}
         class="btn btn-primary"
         data-testid="bigquery-guide-download-button"
-        data-download-link="true"
-        data-download-platform-link="true"
       >
         Download BaseDeck
       </a>
@@ -69,15 +67,14 @@ const description =
         rel="noreferrer"
         data-testid="bigquery-guide-google-docs-button"
       >
-        Open Google Docs
+        Google Cloud docs
       </a>
     </div>
   </section>
 
   <section class="section" data-testid="bigquery-guide-steps">
     <div class="section-header">
-      <p class="kicker">4-step flow</p>
-      <h2>Do the setup in Google Cloud Console, then come back and import once.</h2>
+      <h2>Create and import a service account key</h2>
       <p>
         The JSON file is only a transfer step. After import, BaseDeck stores
         the credential in secure storage and does not keep the original file
@@ -134,8 +131,7 @@ const description =
 
   <section class="section" data-testid="bigquery-guide-notes">
     <div class="guide-callout">
-      <p class="kicker">Important</p>
-      <h2>If you cannot create a key, check your IAM permissions and org policy.</h2>
+      <h2>If you can’t create a key</h2>
       <p>
         If the <strong>Create new key</strong> action is missing or disabled,
         you may not have permission to manage service account keys, or your
@@ -156,8 +152,7 @@ const description =
 
   <section class="section" data-testid="bigquery-guide-security">
     <div class="guide-note">
-      <p class="kicker">Security note</p>
-      <h2>Delete the downloaded file after import if you do not need it elsewhere.</h2>
+      <h2>Remove the downloaded key after import</h2>
       <p>
         After importing, BaseDeck stores the credential in secure storage and
         does not keep the original file path. If this JSON key is only for
@@ -168,8 +163,7 @@ const description =
 
   <section class="section" data-testid="bigquery-guide-cta">
     <div class="cta-panel">
-      <p class="kicker">Next step</p>
-      <h2>Import the key and test the connection in BaseDeck.</h2>
+      <h2>Test your BigQuery connection</h2>
       <p>
         Once the JSON key is ready, open BaseDeck, create the BigQuery
         connection, and verify that the schema explorer loads with the expected
@@ -177,11 +171,9 @@ const description =
       </p>
       <div class="hero-actions">
         <a
-          href={downloadUrl}
+          href={allDownloadsUrl}
           class="btn btn-primary"
           data-testid="bigquery-guide-cta-download-button"
-          data-download-link="true"
-          data-download-platform-link="true"
         >
           Download BaseDeck
         </a>
