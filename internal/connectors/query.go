@@ -61,10 +61,12 @@ func (s *Service) Query(ctx context.Context, p model.Connection, input, namespac
 		page, err = s.remoteSQLiteQuery(ctx, p, input, limit)
 	case "clickhouse", "trino", "influxdb", "snowflake", "athena":
 		page, err = s.apiQuery(ctx, p, input, limit)
+	case "duckdb":
+		page, err = duckQuery(ctx, p, input, limit)
 	case "bigquery":
 		page, err = s.bigQueryAnalyticalQuery(ctx, p, input, limit)
 	case "postgres", "mysql", "tidb", "sqlite", "mariadb", "doris", "starrocks", "singlestore",
-		"yugabytedb", "cockroachdb", "redshift", "greenplum", "sqlserver", "oracle", "vertica", "duckdb":
+		"yugabytedb", "cockroachdb", "redshift", "greenplum", "sqlserver", "oracle", "vertica":
 		page, err = s.sqlAnalyticalQuery(ctx, p, input, limit)
 	default:
 		return QueryResult{}, errors.New("unsupported database type")
@@ -113,20 +115,9 @@ func (s *Service) sqlAnalyticalQuery(ctx context.Context, p model.Connection, qu
 	switch p.Kind {
 	case "mysql", "tidb", "mariadb":
 		return mysqlQuery(ctx, h, p, query, limit)
-	case "duckdb", "sqlserver", "singlestore", "doris", "starrocks":
-		// DuckDB is opened read-only. These network drivers do not expose
-		// read-only transactions. Use one validated SELECT and a bounded cursor.
+	case "sqlserver", "singlestore", "doris", "starrocks":
+		// These drivers lack read-only transactions. Limit the validated SELECT at the cursor.
 		return queryDBLimit(ctx, h.db, limit, query)
-	case "oracle":
-		tx, err := h.db.BeginTx(ctx, nil)
-		if err != nil {
-			return model.Page{}, err
-		}
-		defer tx.Rollback()
-		if _, err = tx.ExecContext(ctx, "SET TRANSACTION READ ONLY"); err != nil {
-			return model.Page{}, err
-		}
-		return queryDBLimit(ctx, tx, limit, query)
 	}
 	tx, err := h.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {

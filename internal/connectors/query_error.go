@@ -5,9 +5,9 @@ import (
 	"errors"
 
 	"github.com/go-sql-driver/mysql"
+	"github.com/godror/godror"
 	"github.com/jackc/pgx/v5/pgconn"
 	mssql "github.com/microsoft/go-mssqldb"
-	"github.com/sijms/go-ora/v2/network"
 	"modernc.org/sqlite"
 )
 
@@ -18,7 +18,7 @@ func QueryDiagnostic(err error) (message string, details any) {
 	var my *mysql.MySQLError
 	var sq *sqlite.Error
 	var ms mssql.Error
-	var ora *network.OracleError
+	var ora *godror.OraErr
 	var cloud *providerError
 	switch {
 	case errors.As(err, &pg):
@@ -38,7 +38,7 @@ func QueryDiagnostic(err error) (message string, details any) {
 	case errors.As(err, &ms):
 		return ms.Message, map[string]any{"number": ms.Number, "state": ms.State, "class": ms.Class, "line": ms.LineNo}
 	case errors.As(err, &ora):
-		return ora.Error(), map[string]int{"code": ora.ErrCode}
+		return ora.Error(), map[string]int{"code": ora.Code()}
 	case errors.As(err, &sq):
 		return sq.Error(), map[string]int{"code": sq.Code()}
 	case errors.As(err, &cloud):

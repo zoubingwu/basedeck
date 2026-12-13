@@ -139,8 +139,8 @@ func columnSQL(kind string) string {
 	case "duckdb":
 		return `SELECT column_name,data_type,is_nullable,column_default,
 			CASE WHEN column_name IN (SELECT unnest(constraint_column_names) FROM duckdb_constraints()
-				WHERE database_name=current_database() AND schema_name=$1 AND table_name=$2 AND constraint_type='PRIMARY KEY') THEN 'PRI' END
-			FROM information_schema.columns WHERE table_catalog=current_database() AND table_schema=$1 AND table_name=$2 ORDER BY ordinal_position`
+				WHERE database_name=current_database() AND schema_name=? AND table_name=? AND constraint_type='PRIMARY KEY') THEN 'PRI' END
+			FROM information_schema.columns WHERE table_catalog=current_database() AND table_schema=? AND table_name=? ORDER BY ordinal_position`
 	case "snowflake":
 		return "SELECT column_name,data_type,is_nullable,column_default,'',comment FROM information_schema.columns WHERE table_schema=? AND table_name=? ORDER BY ordinal_position"
 	}
@@ -150,8 +150,8 @@ func columnSQL(kind string) string {
 	return "SELECT column_name,data_type,is_nullable,column_default FROM information_schema.columns WHERE table_schema=" + parameter(kind, 1) + " AND table_name=" + parameter(kind, 2) + " ORDER BY ordinal_position"
 }
 
-// Only connector-owned catalog statements use these placeholders. The HTTP
-// APIs have no common bind protocol. Never substitute into a user's SELECT.
+// These placeholders only occur in connector-owned metadata SQL for clients
+// without a shared binding protocol. User SELECTs bypass substitution.
 func metadataSQL(kind, query string, values []any) (string, error) {
 	var out strings.Builder
 	for _, arg := range values {
@@ -174,6 +174,9 @@ func (s *Service) columns(ctx context.Context, p model.Connection, e model.Entit
 	query := columnSQL(p.Kind)
 	if p.Kind == "vertica" && e.Kind == "view" {
 		query = "SELECT column_name,data_type,'YES',NULL FROM v_catalog.view_columns WHERE table_schema=? AND table_name=? ORDER BY ordinal_position"
+	}
+	if p.Kind == "duckdb" {
+		return s.query(ctx, p, query, e.Namespace, e.Name, e.Namespace, e.Name)
 	}
 	return s.query(ctx, p, query, e.Namespace, e.Name)
 }

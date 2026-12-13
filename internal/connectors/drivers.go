@@ -7,16 +7,13 @@ import (
 	"errors"
 	"net"
 	"net/url"
-	"path/filepath"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/go-sql-driver/mysql"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
 	mssql "github.com/microsoft/go-mssqldb"
-	oracle "github.com/sijms/go-ora/v2"
 	_ "github.com/vertica/vertica-sql-go"
 	"github.com/vertica/vertica-sql-go/logger"
 	"github.com/zoubingwu/basedeck/internal/model"
@@ -104,21 +101,7 @@ func sqlConnector(p model.Connection, server string) (driver.Connector, error) {
 		}
 		return connector, nil
 	case "oracle":
-		if name == "" {
-			return nil, errors.New("Oracle service name is required")
-		}
-		u.Path = "/" + name
-		params.Set("CONNECTION TIMEOUT", "15")
-		if p.Bool("useTLS") {
-			params.Set("SSL", "true")
-			params.Set("SSL VERIFY", "true")
-		}
-		u.RawQuery = params.Encode()
-		connector := oracle.NewConnector(u.String()).(*oracle.OracleConnector)
-		if p.Bool("useTLS") {
-			connector.WithTLSConfig(&tls.Config{ServerName: server, MinVersion: tls.VersionTLS12})
-		}
-		return connector, nil
+		return oracleConnector(p)
 	default:
 		return nil, errors.New("unsupported SQL driver")
 	}
@@ -131,18 +114,4 @@ func openVertica(p model.Connection) (*sql.DB, error) {
 	}
 	u := url.URL{Scheme: "vertica", Host: databaseAddress(p), User: url.UserPassword(p.String("user"), p.String("password")), Path: "/" + p.String("dbName"), RawQuery: "tlsmode=" + mode + "&use_prepared_statements=1"}
 	return sql.Open("vertica", u.String())
-}
-
-func openDuckDB(p model.Connection) (*sql.DB, error) {
-	path := p.String("filePath")
-	if path == "" || strings.ContainsAny(path, "?#\x00") {
-		return nil, errors.New("choose a DuckDB file without ? or # in its path")
-	}
-	path, err := filepath.Abs(expandHome(path))
-	if err != nil {
-		return nil, err
-	}
-	// DuckDB interprets strings as paths in FROM. Disable external files,
-	// network access and extension autoloading even in stored views.
-	return sql.Open("duckdb", filepath.ToSlash(path)+"?access_mode=read_only&enable_external_access=false&autoinstall_known_extensions=false&autoload_known_extensions=false")
 }

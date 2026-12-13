@@ -82,6 +82,9 @@ func (s *Service) database(ctx context.Context, p model.Connection) (*handle, er
 	var db *sql.DB
 	var err error
 	var forwarding *sshTunnel
+	if p.Kind == "oracle" && oracleDirectory() == "" {
+		return nil, errOracle
+	}
 	originalHost := p.String("host")
 	originalPort := databasePort(p)
 	if p.Bool("sshEnabled") {
@@ -94,8 +97,6 @@ func (s *Service) database(ctx context.Context, p model.Connection) (*handle, er
 		p.Options["port"] = forwarding.port
 	}
 	switch p.Driver() {
-	case "duckdb":
-		db, err = openDuckDB(p)
 	case "vertica":
 		db, err = openVertica(p)
 	case "sqlite":
@@ -205,10 +206,13 @@ func (s *Service) query(ctx context.Context, p model.Connection, query string, a
 	switch p.Kind {
 	case "d1":
 		return s.d1Query(ctx, p, query, args...)
-	case "libsql", "clickhouse", "trino", "influxdb", "snowflake", "athena":
+	case "duckdb", "libsql", "clickhouse", "trino", "influxdb", "snowflake", "athena":
 		statement, err := metadataSQL(p.Kind, query, args)
 		if err != nil {
 			return model.Page{}, err
+		}
+		if p.Kind == "duckdb" {
+			return duckQuery(ctx, p, statement, 10000)
 		}
 		return s.apiQuery(ctx, p, statement, 10000)
 	}

@@ -3,6 +3,7 @@ package connectors
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
 	"net/http"
@@ -20,7 +21,8 @@ func (s *Service) OpenCatalog(ctx context.Context, p model.Connection) ([]model.
 			return nil, err
 		}
 		// Reuse the transport (including an SSH tunnel), but authenticate a new SQL session.
-		db := sql.OpenDB(h.connector)
+		// Only the long-lived pool owns the connector and may close it.
+		db := sql.OpenDB(struct{ driver.Connector }{h.connector})
 		defer db.Close()
 		page, err := queryDB(ctx, db, rootSQL(p.Kind))
 		roots, err := rootNodes(p.Kind, page, err)
