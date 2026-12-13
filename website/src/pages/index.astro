@@ -99,6 +99,7 @@ const description =
   }
 
   h1 {
+    display: flow-root;
     font-size: clamp(2.2rem, 5.5vw, 4.75rem);
     font-weight: 600;
     letter-spacing: -0.044em;
@@ -106,6 +107,9 @@ const description =
 
   h1 span {
     display: block;
+    /* Give descenders room inside the gradient without adding space below. */
+    padding-bottom: 0.12em;
+    margin-bottom: -0.12em;
     background: linear-gradient(105deg, #eff3fa 12%, #b3d9ff 58%, #829fea);
     background-clip: text;
     color: transparent;
