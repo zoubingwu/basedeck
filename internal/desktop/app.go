@@ -175,7 +175,17 @@ func (a *App) newForm(p model.Connection) {
 	}
 	a.editors[p.ID] = e
 	e.win = a.childWindow(mygo.WindowOptions{Parent: a.win, Title: title, Width: 720, Height: 582, MinWidth: 540, MinHeight: 340}, func(c *ui.Context) { e.view(c, title) })
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		types := connectors.ConnectionTypes(ctx, p.Kind)
+		e.win.Update(func() {
+			if !e.win.IsDestroyed() {
+				e.types = types
+			}
+		})
+	}()
 	e.win.OnClosed(func() {
+		cancel()
 		delete(a.editors, p.ID)
 		if e.cancelTest != nil {
 			e.cancelTest()
@@ -236,7 +246,11 @@ func (a *App) connect(p model.Connection) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	a.cancel = cancel
 	go func() {
-		profile, err := a.store.Connection(p.ID)
+		var profile model.Connection
+		err := connectors.ClientError(ctx, p.Kind)
+		if err == nil {
+			profile, err = a.store.Connection(p.ID)
+		}
 		var nodes []model.Node
 		if err == nil {
 			nodes, err = a.data.OpenCatalog(ctx, profile)

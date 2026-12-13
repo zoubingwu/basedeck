@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
+	"github.com/zoubingwu/basedeck/internal/connectors"
 	"github.com/zoubingwu/basedeck/internal/mcpclient"
 	"github.com/zoubingwu/basedeck/internal/model"
 	"github.com/zoubingwu/basedeck/internal/platform"
@@ -24,6 +25,7 @@ type connectionEditor struct {
 	importWindow   *mygo.Window
 	form           model.Connection
 	drafts         map[string]model.Connection
+	types          []model.DatabaseType
 	fields         map[string]*string
 	flags          map[string]*bool
 	connectionTest context.Context
@@ -36,7 +38,7 @@ func (e *connectionEditor) loadForm(p model.Connection) {
 	e.form = p
 	e.fields = map[string]*string{"name": new(p.Name)}
 	e.flags = map[string]*bool{}
-	keys := []string{"host", "port", "user", "dbName", "filePath", "projectId", "defaultDataset", "accountId", "databaseId", "sshHost", "sshPort", "sshUser", "sshPrivateKeyPath", "schema", "warehouse", "role", "region", "workgroup", "outputLocation"}
+	keys := []string{"host", "port", "user", "dbName", "filePath", "projectId", "defaultDataset", "accountId", "databaseId", "sshHost", "sshPort", "sshUser", "sshPrivateKeyPath", "schema", "warehouse", "role", "serverCertDN", "region", "workgroup", "outputLocation"}
 	for _, key := range append(keys, model.SecretFields...) {
 		e.fields[key] = new(p.String(key))
 	}
@@ -81,13 +83,16 @@ func (e *connectionEditor) selectType(kind string) {
 func (e *connectionEditor) typeSelector(c *ui.Context) {
 	ui.Text(c, "Type")
 	kind := model.Database(e.form.Kind).Label
-	labels := make([]string, len(model.Databases))
-	for i, db := range model.Databases {
+	labels := make([]string, len(e.types))
+	for i, db := range e.types {
 		labels[i] = db.Label
 	}
+	if e.types == nil {
+		labels = []string{kind}
+	}
 	c.Key("connection-type")
-	if ui.Select(c, &kind, labels).Label("Type").FillWidth().Height(36).Disabled(e.pending > 0).Changed() {
-		for _, db := range model.Databases {
+	if ui.Select(c, &kind, labels).Label("Type").FillWidth().Height(36).Disabled(e.pending > 0 || e.types == nil).Changed() {
+		for _, db := range e.types {
 			if db.Label == kind {
 				e.selectType(db.Kind)
 				break
@@ -142,7 +147,7 @@ func (e *connectionEditor) view(c *ui.Context, title string) {
 		})
 		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 			if canImport(e.form.Kind) {
-				if ui.Button(c, "Import from URL").Key("open-import-url").Height(36).Clicked() {
+				if ui.Button(c, "Import from URL").Key("open-import-url").Height(36).Disabled(e.types == nil).Clicked() {
 					e.openImport()
 				}
 			}
@@ -185,6 +190,9 @@ func (e *connectionEditor) serverFields(c *ui.Context) {
 	}
 	e.formCheckbox(c, "sshEnabled", "SSH Tunnel")
 	if *e.flags["sshEnabled"] {
+		if e.form.Kind == "oracle" && *e.flags["useTLS"] {
+			e.input(c, "serverCertDN", "Server Certificate DN", false)
+		}
 		sshFields(c, "ssh-fields", func() {
 			e.formRow(c, func() { e.input(c, "sshHost", "SSH Host / Alias", false) }, func() { e.input(c, "sshPort", "SSH Port", false) })
 			e.formRow(c, func() { e.input(c, "sshUser", "SSH User", false) }, func() { e.input(c, "sshPassword", "SSH Password", true) })
@@ -307,6 +315,9 @@ func (e *connectionEditor) testConnection(now time.Time) {
 	e.testLoaderAt = now.Add(200 * time.Millisecond)
 	e.workIn(&e.windowState, "Couldn’t connect to "+p.Label(), func() error {
 		defer cancel()
+		if err := connectors.ClientError(ctx, p.Kind); err != nil {
+			return err
+		}
 		if len(p.EncryptedOptions) > 0 {
 			stored, err := e.store.Connection(p.ID)
 			if err != nil {
@@ -386,6 +397,10 @@ func (e *connectionEditor) importConnectionURL() {
 	}
 	if (kind == "mysql" || kind == "postgres") && e.form.Driver() == kind {
 		kind = e.form.Kind
+	}
+	if !slices.ContainsFunc(e.types, func(db model.DatabaseType) bool { return db.Kind == kind }) {
+		e.showError(e.importWindow, "Couldn’t import the connection", errors.New("Install the local client for "+model.Database(kind).Label+" and reopen the connection editor"))
+		return
 	}
 	e.selectType(kind)
 	*e.fields["host"] = u.Hostname()

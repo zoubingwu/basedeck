@@ -10,6 +10,8 @@ import time
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--session", required=True)
+    parser.add_argument("--duckdb", action="store_true")
+    parser.add_argument("--oracle", action="store_true")
     args = parser.parse_args()
 
     def run(*command):
@@ -50,7 +52,13 @@ def main():
     fill("Host", "mysql-only")
     host = node("textField", "Host")
     assert host["key"] == "connection-field-host"
-    kind("BigQuery")
+    press("popUpButton", "Type")
+    nodes = json.loads(run("snapshot", "--full", "--json"))["nodes"]
+    labels = [n["label"] for n in nodes if n.get("role") == "listItem"]
+    assert ("DuckDB" in labels) == args.duckdb, labels
+    assert ("Oracle" in labels) == args.oracle, labels
+    assert len(labels) == 22 + args.duckdb + args.oracle, labels
+    press("listItem", "BigQuery")
     project = node("textField", "Project ID")
     assert project["id"] != host["id"], "Unrelated fields reuse the same editor"
     assert not project.get("value"), "Host leaked into Project ID"
@@ -67,8 +75,9 @@ def main():
     kind("libSQL / Turso")
     assert not node("textField", "API Token").get("value"), "D1 token crossed providers"
     assert node("textField", "Port")["value"] == "443"
-    kind("DuckDB")
-    assert not node("textField", "Database file").get("value"), "SQLite path crossed providers"
+    if args.duckdb:
+        kind("DuckDB")
+        assert not node("textField", "Database file").get("value"), "SQLite path crossed providers"
     kind("Amazon Athena")
     assert node("textField", "AWS Region")["value"] == "us-east-1"
     assert node("textField", "Workgroup")["value"] == "primary"
@@ -83,6 +92,8 @@ def main():
         ("SingleStore", 3306), ("StarRocks", 9030), ("Trino", 8080),
         ("Vertica", 5433), ("YugabyteDB", 5433),
     ]:
+        if database == "Oracle" and not args.oracle:
+            continue
         kind(database)
         assert node("textField", "Port")["value"] == str(port), database
         if database == "ClickHouse":
@@ -123,7 +134,7 @@ def main():
     node("checkBox", "Share optional usage statistics")
     run("press", "key=preferences-done")
     window("BaseDeck")
-    print("PASS: 24 connector types, distinct field identities, preserved values, TLS/SSH controls and Preferences tabs")
+    print(f"PASS: {len(labels)} connector types, distinct field identities, preserved values, TLS/SSH controls and Preferences tabs")
 
 
 if __name__ == "__main__":
