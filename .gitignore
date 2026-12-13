@@ -2,6 +2,11 @@
 .env
 .env.*
 
+/.agents/
+/.codex/
+/.vscode/
+/skills-lock.json
+
 node_modules/
 
 bun.lockb
@@ -11,10 +16,6 @@ dist-electrobun/
 out/
 build/
 artifacts/
-
-build/bin/
-native/keychain-macos/build/
-native/auth-prompt-macos/build/
 
 .astro/
 .mygo/
