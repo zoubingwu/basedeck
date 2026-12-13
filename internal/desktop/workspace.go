@@ -226,11 +226,14 @@ func (a *App) sidebarView(c *ui.Context) {
 			})
 		}).Grow(1).FillWidth().Gap(4)
 		if tree.Changed() && a.treeRow >= 0 && a.treeRow < a.outline.Rows() {
-			n := a.nodes[a.outline.Item(a.treeRow)]
-			if n.Entity != nil {
+			id := a.outline.Item(a.treeRow)
+			n := a.nodes[id]
+			if _, more := a.more[id]; more {
+				a.treeRow = -1
+				a.loadChildren(id)
+			} else if n.Entity != nil {
 				a.loadEntity(*n.Entity, 0)
 			} else if n.Branch {
-				id := a.outline.Item(a.treeRow)
 				if a.outline.Open.Has(id) {
 					a.outline.Open.Remove(id)
 				} else {

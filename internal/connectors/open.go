@@ -24,7 +24,7 @@ func (s *Service) OpenCatalog(ctx context.Context, p model.Connection) ([]model.
 		// Only the long-lived pool owns the connector and may close it.
 		db := sql.OpenDB(struct{ driver.Connector }{h.connector})
 		defer db.Close()
-		page, err := queryDB(ctx, db, rootSQL(p.Kind))
+		page, err := queryDB(ctx, db, catalogSQL(p.Kind, rootSQL(p.Kind), 0))
 		roots, err := rootNodes(p.Kind, page, err)
 		if err == nil && len(roots) == 0 {
 			return nil, errors.New("No databases or schemas are visible to this connection. Check the database name and catalog permissions.")
@@ -33,7 +33,7 @@ func (s *Service) OpenCatalog(ctx context.Context, p model.Connection) ([]model.
 	}
 	probe := NewWithClient(s.client)
 	defer probe.Close()
-	roots, err := probe.Catalog(ctx, p, "")
+	roots, err := probe.catalogWindow(ctx, p, "", 0)
 	if err != nil {
 		return nil, err
 	}

@@ -56,7 +56,7 @@ func checkNamespace(kind, name string) error {
 func rootSQL(kind string) string {
 	switch kind {
 	case "sqlite", "libsql":
-		return "SELECT name FROM main.sqlite_master LIMIT 1"
+		return "SELECT 1 FROM (SELECT name FROM main.sqlite_master LIMIT 1) AS probe"
 	case "oracle":
 		return "SELECT DISTINCT owner FROM all_tables UNION SELECT DISTINCT owner FROM all_views ORDER BY 1"
 	case "vertica":
@@ -69,9 +69,20 @@ func rootSQL(kind string) string {
 		return "SELECT schema_name FROM svv_redshift_schemas WHERE database_name=current_database() ORDER BY schema_name"
 	}
 	if model.Database(kind).Driver == "mysql" {
-		return "SHOW DATABASES"
+		return "SELECT schema_name FROM information_schema.schemata ORDER BY schema_name"
 	}
 	return "SELECT schema_name FROM information_schema.schemata ORDER BY schema_name"
+}
+
+func catalogSQL(kind, query string, offset int) string {
+
+	switch kind {
+	case "sqlserver", "oracle":
+		return fmt.Sprintf("%s OFFSET %d ROWS FETCH NEXT %d ROWS ONLY", query, offset, CatalogSize+1)
+	case "athena", "trino":
+		return fmt.Sprintf("%s OFFSET %d LIMIT %d", query, offset, CatalogSize+1)
+	}
+	return fmt.Sprintf("%s LIMIT %d OFFSET %d", query, CatalogSize+1, offset)
 }
 
 func tableSQL(kind string) string {

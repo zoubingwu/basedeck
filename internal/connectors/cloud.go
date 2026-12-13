@@ -255,7 +255,7 @@ type bqTable struct {
 }
 
 func bqBase(p model.Connection) string { return "/projects/" + esc(p.String("projectId")) }
-func (s *Service) bigQueryCatalog(ctx context.Context, p model.Connection, parent string) ([]model.Node, error) {
+func (s *Service) bigQueryCatalog(ctx context.Context, p model.Connection, parent string, end int) ([]model.Node, error) {
 	result := []model.Node{}
 	token := ""
 	namespace := ""
@@ -306,7 +306,7 @@ func (s *Service) bigQueryCatalog(ctx context.Context, p model.Connection, paren
 			}
 			token = body.Next
 		}
-		if token == "" {
+		if token == "" || (parent != "" && len(result) >= end) {
 			return result, nil
 		}
 	}

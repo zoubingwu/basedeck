@@ -105,13 +105,12 @@ func (s *server) protocol(version string) *mcp.Server {
 		}
 		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
-		items, err := s.data.Catalog(ctx, p, in.Parent)
+		items, err := s.data.Browse(ctx, p, connectors.CatalogRequest{Parent: in.Parent, Offset: in.Offset})
 		if err != nil {
 			return nil, catalogResult{}, err
 		}
-		start := min(in.Offset, len(items))
-		end := min(start+200, len(items))
-		return nil, catalogResult{Items: items[start:end], HasMore: end < len(items), NextOffset: end}, nil
+		end := min(connectors.CatalogSize, len(items))
+		return nil, catalogResult{Items: items[:end], HasMore: end < len(items), NextOffset: in.Offset + end}, nil
 	})
 	mcp.AddTool(server, tool("get_entity_schema", "Inspect fields, types, defaults and available keys of one table or view."), func(ctx context.Context, req *mcp.CallToolRequest, in entityInput) (*mcp.CallToolResult, model.Schema, error) {
 		p, err := s.connection(in.ConnectionID)
