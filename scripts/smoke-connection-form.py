@@ -63,6 +63,35 @@ def main():
     kind("Cloudflare D1")
     fill("Account ID", "account-fixture")
     assert node("textField", "API Token")["key"] == "connection-field-apiToken"
+    fill("API Token", "d1-fixture-token")
+    kind("libSQL / Turso")
+    assert not node("textField", "API Token").get("value"), "D1 token crossed providers"
+    assert node("textField", "Port")["value"] == "443"
+    kind("DuckDB")
+    assert not node("textField", "Database file").get("value"), "SQLite path crossed providers"
+    kind("Amazon Athena")
+    assert node("textField", "AWS Region")["value"] == "us-east-1"
+    assert node("textField", "Workgroup")["value"] == "primary"
+    node("textField", "Secret Access Key")
+    kind("Snowflake")
+    node("textField", "Programmatic Access Token")
+    node("textField", "Warehouse")
+    for database, port in [
+        ("Amazon Redshift", 5439), ("Apache Doris", 9030), ("ClickHouse", 8123),
+        ("CockroachDB", 26257), ("Greenplum", 5432), ("InfluxDB 3", 8181),
+        ("MariaDB", 3306), ("Microsoft SQL Server", 1433), ("Oracle", 1521),
+        ("SingleStore", 3306), ("StarRocks", 9030), ("Trino", 8080),
+        ("Vertica", 5433), ("YugabyteDB", 5433),
+    ]:
+        kind(database)
+        assert node("textField", "Port")["value"] == str(port), database
+        if database == "ClickHouse":
+            press("checkBox", "TLS")
+            assert node("textField", "Port")["value"] == "8443"
+        if database == "Oracle":
+            node("textField", "Service Name")
+        if database == "Trino":
+            node("textField", "Catalog")
     kind("PostgreSQL")
     assert node("textField", "Port")["value"] == "5432"
     kind("TiDB")
@@ -94,7 +123,7 @@ def main():
     node("checkBox", "Share optional usage statistics")
     run("press", "key=preferences-done")
     window("BaseDeck")
-    print("PASS: six connector types, distinct field identities, preserved values, TLS/SSH controls and Preferences tabs")
+    print("PASS: 24 connector types, distinct field identities, preserved values, TLS/SSH controls and Preferences tabs")
 
 
 if __name__ == "__main__":

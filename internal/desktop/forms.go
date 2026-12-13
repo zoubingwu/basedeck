@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -22,6 +23,7 @@ type connectionEditor struct {
 	windowState
 	importWindow   *mygo.Window
 	form           model.Connection
+	drafts         map[string]model.Connection
 	fields         map[string]*string
 	flags          map[string]*bool
 	connectionTest context.Context
@@ -30,39 +32,79 @@ type connectionEditor struct {
 	importURL      string
 }
 
+func (e *connectionEditor) loadForm(p model.Connection) {
+	e.form = p
+	e.fields = map[string]*string{"name": new(p.Name)}
+	e.flags = map[string]*bool{}
+	keys := []string{"host", "port", "user", "dbName", "filePath", "projectId", "defaultDataset", "accountId", "databaseId", "sshHost", "sshPort", "sshUser", "sshPrivateKeyPath", "schema", "warehouse", "role", "region", "workgroup", "outputLocation"}
+	for _, key := range append(keys, model.SecretFields...) {
+		e.fields[key] = new(p.String(key))
+	}
+	for _, key := range []string{"useTLS", "sshEnabled", "sshUseKey"} {
+		e.flags[key] = new(p.Bool(key))
+	}
+}
+
+// Keep unsaved edits per provider. A token or password must never migrate
+// into another type when the user switches the selector and clicks Test.
+func (e *connectionEditor) selectType(kind string) {
+	if kind == e.form.Kind {
+		return
+	}
+	name := ""
+	if e.form.Kind != "" {
+		name = *e.fields["name"]
+		e.drafts[e.form.Kind] = e.formValue()
+	}
+	p, ok := e.drafts[kind]
+	if !ok {
+		db := model.Database(kind)
+		p = model.Connection{ID: e.form.ID, Kind: kind, Options: map[string]any{}}
+		if db.Port > 0 {
+			p.Options["port"] = strconv.Itoa(db.Port)
+			if !db.TLS || kind == "sqlserver" || kind == "tidb" {
+				p.Options["host"] = "localhost"
+			}
+		}
+		switch kind {
+		case "athena":
+			p.Options["region"] = "us-east-1"
+			p.Options["workgroup"] = "primary"
+		case "clickhouse":
+			p.Options["user"] = "default"
+		}
+	}
+	p.Name = name
+	e.loadForm(p)
+}
+
+func (e *connectionEditor) typeSelector(c *ui.Context) {
+	ui.Text(c, "Type")
+	kind := model.Database(e.form.Kind).Label
+	labels := make([]string, len(model.Databases))
+	for i, db := range model.Databases {
+		labels[i] = db.Label
+	}
+	c.Key("connection-type")
+	if ui.Select(c, &kind, labels).Label("Type").FillWidth().Height(36).Disabled(e.pending > 0).Changed() {
+		for _, db := range model.Databases {
+			if db.Label == kind {
+				e.selectType(db.Kind)
+				break
+			}
+		}
+	}
+}
+
 func (e *connectionEditor) view(c *ui.Context, title string) {
 	ui.Column(c).Fill().Padding(12, 24, 20, 24).Gap(10).Children(func() {
 		ui.Text(c, title).FontSize(18).FontWeight(600)
 		c.Key("connection-fields")
 		ui.Scroll(c).FillWidth().Grow(1).Padding(16, 1).Children(func() {
 			ui.Column(c).FillWidth().Gap(16).Children(func() {
-				e.formRow(c, func() { e.input(c, "name", "Name", false) }, func() {
-					ui.Text(c, "Type")
-					kind := connectorLabel(e.form.Kind)
-					labels := []string{}
-					for _, k := range model.Kinds {
-						labels = append(labels, connectorLabel(k))
-					}
-					c.Key("connection-type")
-					if ui.Select(c, &kind, labels).Label("Type").FillWidth().Height(36).Changed() {
-						for _, k := range model.Kinds {
-							if connectorLabel(k) == kind {
-								e.form.Kind = k
-							}
-						}
-						port := "3306"
-						if e.form.Kind == "postgres" {
-							port = "5432"
-						}
-						if e.form.Kind == "tidb" {
-							port = "4000"
-						}
-						*e.fields["port"] = port
-						*e.flags["useTLS"] = e.form.Kind == "tidb"
-					}
-				})
+				e.formRow(c, func() { e.input(c, "name", "Name", false) }, func() { e.typeSelector(c) })
 				switch e.form.Kind {
-				case "sqlite":
+				case "sqlite", "duckdb":
 					ui.Column(c).FillWidth().Gap(8).Children(func() {
 						ui.Text(c, "Database File")
 						ui.Row(c).FillWidth().Gap(8).Children(func() {
@@ -84,28 +126,22 @@ func (e *connectionEditor) view(c *ui.Context, title string) {
 				case "d1":
 					e.input(c, "apiToken", "API Token", true)
 					e.formRow(c, func() { e.input(c, "accountId", "Account ID", false) }, func() { e.input(c, "databaseId", "Database ID", false) })
+				case "athena":
+					e.formRow(c, func() { e.input(c, "region", "AWS Region", false) }, func() { e.input(c, "workgroup", "Workgroup", false) })
+					e.formRow(c, func() { e.input(c, "accessKeyId", "Access Key ID", true) }, func() { e.input(c, "secretAccessKey", "Secret Access Key", true) })
+					e.formRow(c, func() { e.input(c, "sessionToken", "Session Token", true) }, func() { e.input(c, "dbName", "Database", false) })
+					e.input(c, "outputLocation", "S3 Output Location", false)
+				case "snowflake":
+					e.formRow(c, func() { e.input(c, "host", "Account Host", false) }, func() { e.input(c, "apiToken", "Programmatic Access Token", true) })
+					e.formRow(c, func() { e.input(c, "dbName", "Database", false) }, func() { e.input(c, "schema", "Schema", false) })
+					e.formRow(c, func() { e.input(c, "warehouse", "Warehouse", false) }, func() { e.input(c, "role", "Role", false) })
 				default:
-					e.formRow(c, func() { e.input(c, "host", "Host", false) }, func() { e.input(c, "port", "Port", false) })
-					e.formRow(c, func() { e.input(c, "user", "User", false) }, func() { e.input(c, "password", "Password", true) })
-					e.formRow(c, func() { e.input(c, "dbName", "Database", false) }, func() { e.formCheckbox(c, "useTLS", "TLS") })
-					e.formCheckbox(c, "sshEnabled", "SSH Tunnel")
-					if *e.flags["sshEnabled"] {
-						sshFields(c, "ssh-fields", func() {
-							e.formRow(c, func() { e.input(c, "sshHost", "SSH Host / Alias", false) }, func() { e.input(c, "sshPort", "SSH Port", false) })
-							e.formRow(c, func() { e.input(c, "sshUser", "SSH User", false) }, func() { e.input(c, "sshPassword", "SSH Password", true) })
-							e.formCheckbox(c, "sshUseKey", "Private Key")
-							if *e.flags["sshUseKey"] {
-								sshFields(c, "ssh-key-fields", func() {
-									e.formRow(c, func() { e.input(c, "sshPrivateKeyPath", "Private Key Path", false) }, func() { e.input(c, "sshPassphrase", "Key Passphrase", true) })
-								})
-							}
-						})
-					}
+					e.serverFields(c)
 				}
 			})
 		})
 		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-			if e.form.Kind == "mysql" || e.form.Kind == "tidb" || e.form.Kind == "postgres" {
+			if canImport(e.form.Kind) {
 				if ui.Button(c, "Import from URL").Key("open-import-url").Height(36).Clicked() {
 					e.openImport()
 				}
@@ -121,6 +157,71 @@ func (e *connectionEditor) view(c *ui.Context, title string) {
 		})
 	})
 }
+func (e *connectionEditor) serverFields(c *ui.Context) {
+	e.formRow(c, func() { e.input(c, "host", "Host", false) }, func() { e.input(c, "port", "Port", false) })
+	switch e.form.Kind {
+	case "libsql", "influxdb":
+		e.input(c, "apiToken", "API Token", true)
+	default:
+		e.formRow(c, func() { e.input(c, "user", "User", false) }, func() { e.input(c, "password", "Password", true) })
+	}
+	if e.form.Kind == "libsql" {
+		e.tls(c)
+		return
+	}
+	label := "Database"
+	switch e.form.Kind {
+	case "oracle":
+		label = "Service Name"
+	case "trino":
+		label = "Catalog"
+	}
+	e.formRow(c, func() { e.input(c, "dbName", label, false) }, func() { e.tls(c) })
+	if e.form.Kind == "trino" {
+		e.input(c, "schema", "Schema", false)
+	}
+	if !model.Database(e.form.Kind).SupportsSSH() {
+		return
+	}
+	e.formCheckbox(c, "sshEnabled", "SSH Tunnel")
+	if *e.flags["sshEnabled"] {
+		sshFields(c, "ssh-fields", func() {
+			e.formRow(c, func() { e.input(c, "sshHost", "SSH Host / Alias", false) }, func() { e.input(c, "sshPort", "SSH Port", false) })
+			e.formRow(c, func() { e.input(c, "sshUser", "SSH User", false) }, func() { e.input(c, "sshPassword", "SSH Password", true) })
+			e.formCheckbox(c, "sshUseKey", "Private Key")
+			if *e.flags["sshUseKey"] {
+				sshFields(c, "ssh-key-fields", func() {
+					e.formRow(c, func() { e.input(c, "sshPrivateKeyPath", "Private Key Path", false) }, func() { e.input(c, "sshPassphrase", "Key Passphrase", true) })
+				})
+			}
+		})
+	}
+}
+
+func (e *connectionEditor) tls(c *ui.Context) {
+	enabled := *e.flags["useTLS"]
+	e.formCheckbox(c, "useTLS", "TLS")
+	if enabled == *e.flags["useTLS"] {
+		return
+	}
+	switch e.form.Kind {
+	case "clickhouse":
+		if !enabled && *e.fields["port"] == "8123" {
+			*e.fields["port"] = "8443"
+		}
+		if enabled && *e.fields["port"] == "8443" {
+			*e.fields["port"] = "8123"
+		}
+	case "libsql":
+		if !enabled && *e.fields["port"] == "8080" {
+			*e.fields["port"] = "443"
+		}
+		if enabled && *e.fields["port"] == "443" {
+			*e.fields["port"] = "8080"
+		}
+	}
+}
+
 func (e *connectionEditor) formRow(c *ui.Context, left, right func()) {
 	ui.Row(c).FillWidth().Gap(16).AlignItems(ui.End).Children(func() {
 		ui.Column(c).Grow(1).Basis(0).Gap(8).Children(left)
@@ -132,7 +233,10 @@ func (e *connectionEditor) input(c *ui.Context, key, label string, password bool
 	c.Key("connection-field-" + key)
 	in := ui.TextInput(c, e.fields[key]).Label(label).FillWidth().Height(36)
 	if password {
-		in.Password().Placeholder("Leave blank to keep saved secret")
+		in.Password()
+		if _, saved := e.form.EncryptedOptions[key]; saved {
+			in.Placeholder("Leave blank to keep saved secret")
+		}
 	}
 }
 func (e *connectionEditor) formCheckbox(c *ui.Context, key, label string) {
@@ -249,6 +353,11 @@ func (a *App) deleteConnection(p model.Connection) {
 		}
 	})
 }
+func canImport(kind string) bool {
+	db := model.Database(kind)
+	return db.Port != 0 && kind != "snowflake"
+}
+
 func (e *connectionEditor) importConnectionURL() {
 	u, err := url.Parse(strings.TrimSpace(e.importURL))
 	if err != nil || u.Hostname() == "" {
@@ -256,36 +365,69 @@ func (e *connectionEditor) importConnectionURL() {
 		return
 	}
 	kind := u.Scheme
-	if kind == "postgresql" {
+	switch kind {
+	case "postgresql":
 		kind = "postgres"
+	case "mssql":
+		kind = "sqlserver"
+	case "cockroach":
+		kind = "cockroachdb"
+	case "turso":
+		kind = "libsql"
+	case "http", "https":
+		switch e.form.Kind {
+		case "libsql", "clickhouse", "influxdb", "trino":
+			kind = e.form.Kind
+		}
 	}
-	if !slices.Contains([]string{"mysql", "tidb", "postgres"}, kind) {
-		e.showError(e.importWindow, "Couldn’t import the connection", errors.New("Use a MySQL, TiDB or PostgreSQL URL"))
+	if !canImport(kind) {
+		e.showError(e.importWindow, "Couldn’t import the connection", errors.New("Use a supported database URL scheme"))
 		return
 	}
-	e.form.Kind = kind
+	if (kind == "mysql" || kind == "postgres") && e.form.Driver() == kind {
+		kind = e.form.Kind
+	}
+	e.selectType(kind)
 	*e.fields["host"] = u.Hostname()
+	query := u.Query()
+	db := model.Database(kind)
+	tls := db.TLS || u.Scheme == "https" || query.Get("tls") == "true" || query.Get("sslmode") == "require" || query.Get("sslmode") == "verify-full" || query.Get("encrypt") == "true"
+	if u.Scheme == "http" || query.Get("sslmode") == "disable" || query.Get("tls") == "false" || query.Get("encrypt") == "disable" {
+		tls = false
+	}
+	*e.flags["useTLS"] = tls
 	port := u.Port()
 	if port == "" {
-		port = "3306"
-		if kind == "tidb" {
-			port = "4000"
-		}
-		if kind == "postgres" {
-			port = "5432"
+		port = strconv.Itoa(db.Port)
+		switch {
+		case u.Scheme == "https":
+			port = "443"
+		case u.Scheme == "http":
+			port = "80"
+		case kind == "clickhouse" && tls:
+			port = "8443"
 		}
 	}
 	*e.fields["port"] = port
 	*e.fields["dbName"] = strings.TrimPrefix(u.Path, "/")
-	if u.User != nil {
+	if kind == "trino" {
+		*e.fields["dbName"], *e.fields["schema"], _ = strings.Cut(*e.fields["dbName"], "/")
+	}
+	if kind == "sqlserver" && query.Has("database") {
+		*e.fields["dbName"] = query.Get("database")
+	}
+	if kind == "libsql" || kind == "influxdb" {
+		if token := query.Get("authToken"); token != "" {
+			*e.fields["apiToken"] = token
+		}
+	} else if u.User != nil {
 		*e.fields["user"] = u.User.Username()
 		*e.fields["password"], _ = u.User.Password()
 	}
-	query := u.Query()
-	*e.flags["useTLS"] = kind == "tidb" || query.Get("sslmode") == "require" || query.Get("sslmode") == "verify-full" || query.Get("tls") == "true"
 	e.importWindow.Update(e.importWindow.Close)
 	e.win.Invalidate()
 }
+
 func (a *App) settingsView(c *ui.Context) {
 	ui.Column(c).Fill().Children(func() {
 		ui.Row(c).FillWidth().Grow(1).Children(func() {

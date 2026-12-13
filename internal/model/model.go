@@ -126,5 +126,4 @@ func Value(v any) string {
 	return string(b)
 }
 
-var Kinds = []string{"mysql", "tidb", "postgres", "sqlite", "bigquery", "d1"}
 var SecretFields = []string{"password", "sshPassword", "sshPassphrase", "serviceAccountJson", "apiToken", "accessKeyId", "secretAccessKey", "sessionToken"}

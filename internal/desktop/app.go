@@ -166,21 +166,12 @@ func (a *App) newForm(p model.Connection) {
 	if p.ID == "" {
 		title = "Add Connection"
 	}
-	e.form = p
-	if e.form.Kind == "" {
-		e.form = model.Connection{ID: rand.Text(), Kind: "mysql", Options: map[string]any{"host": "localhost", "port": "3306"}}
-	}
-	e.fields = map[string]*string{}
-	e.flags = map[string]*bool{}
-	name := p.Name
-	e.fields["name"] = &name
-	for _, key := range []string{"host", "port", "user", "password", "dbName", "filePath", "projectId", "defaultDataset", "serviceAccountJson", "apiToken", "accountId", "databaseId", "sshHost", "sshPort", "sshUser", "sshPassword", "sshPrivateKeyPath", "sshPassphrase"} {
-		v := e.form.String(key)
-		e.fields[key] = &v
-	}
-	for _, key := range []string{"useTLS", "sshEnabled", "sshUseKey"} {
-		v := e.form.Bool(key)
-		e.flags[key] = &v
+	e.drafts = make(map[string]model.Connection)
+	if p.Kind == "" {
+		e.form.ID = rand.Text()
+		e.selectType("mysql")
+	} else {
+		e.loadForm(p)
 	}
 	a.editors[p.ID] = e
 	e.win = a.childWindow(mygo.WindowOptions{Parent: a.win, Title: title, Width: 720, Height: 582, MinWidth: 540, MinHeight: 340}, func(c *ui.Context) { e.view(c, title) })
@@ -199,12 +190,14 @@ func (e *connectionEditor) formValue() model.Connection {
 		p.Options[key] = value
 	}
 	for key, value := range e.fields {
-		if key != "name" {
+		if key != "name" && (*value != "" || p.Options[key] != nil) {
 			p.Options[key] = *value
 		}
 	}
 	for key, value := range e.flags {
-		p.Options[key] = *value
+		if key == "useTLS" || *value || p.Options[key] != nil {
+			p.Options[key] = *value
+		}
 	}
 	return p
 }
