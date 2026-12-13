@@ -13,41 +13,58 @@ import (
 
 var queryIdentifier = regexp.MustCompile(`^[\pL\pN_.$ -]+$`)
 
-// Validate only. The caller submits the original input to the selected database.
 func validateSelect(kind, input string) error {
+	stmt, err := parseStatement(kind, input)
+	if err != nil {
+		return err
+	}
+	if _, ok := stmt.(*ast.SelectStatement); !ok {
+		return errors.New("query requires a single SELECT")
+	}
+	return validateSyntax(kind, stmt)
+}
+
+// Parse for validation only. Both tools send the original SQL to the driver.
+func parseStatement(kind, input string) (ast.Statement, error) {
 	if len(input) > 16<<10 || strings.IndexByte(input, 0) >= 0 {
-		return errors.New("SQL must be at most 16 KiB without NUL characters")
+		return nil, errors.New("SQL must be at most 16 KiB without NUL characters")
 	}
 	if err := validateQueryTokens(kind, input); err != nil {
-		return err
+		return nil, err
 	}
 	parser := ast.NewParser(strings.NewReader(input))
 	stmt, err := parser.ParseStatement()
 	if err != nil {
-		return fmt.Errorf("expected a single SELECT: %w", err)
-	}
-	query, ok := stmt.(*ast.SelectStatement)
-	if !ok {
-		return errors.New("only SELECT queries are supported")
+		return nil, fmt.Errorf("expected one SQL statement: %w", err)
 	}
 	if _, err := parser.ParseStatement(); err != io.EOF {
-		return errors.New("exactly one SQL statement is required")
+		return nil, errors.New("exactly one SQL statement is required")
 	}
+	return stmt, nil
+}
 
+func validateSyntax(kind string, stmt ast.Statement) error {
 	nodes := 0
-	_, err = ast.Walk(ast.VisitFunc(func(node ast.Node) (ast.Node, error) {
+	_, err := ast.Walk(ast.VisitFunc(func(node ast.Node) (ast.Node, error) {
 		nodes++
 		if nodes > 512 {
 			return nil, errors.New("query exceeds 512 syntax nodes")
 		}
 		switch n := node.(type) {
+		case *ast.InsertStatement, *ast.UpdateStatement, *ast.DeleteStatement:
+			if node != ast.Node(stmt) {
+				return nil, errors.New("nested writes are not supported")
+			}
+		case *ast.Assignment, *ast.UpsertClause, *ast.IndexedColumn:
+		case *ast.ReturningClause:
+			return nil, errors.New("execute returns rowsAffected, omit RETURNING")
 		case *ast.Ident:
 			if !queryIdentifier.MatchString(n.Name) {
-				return nil, errors.New("unsupported identifier in analytical query")
+				return nil, errors.New("unsupported identifier in SQL")
 			}
 		case *ast.Call:
-			if n.Schema != nil || n.Name.Quoted || !analyticalFunction(kind, n.Name.Name) {
-				return nil, fmt.Errorf("unsupported analytical function %q", n.Name.Name)
+			if n.Schema != nil || n.Name.Quoted || !supportedFunction(kind, n.Name.Name) {
+				return nil, fmt.Errorf("unsupported SQL function %q", n.Name.Name)
 			}
 		case *ast.SelectStatement:
 			if !n.Select.IsValid() || n.OffsetComma.IsValid() {
@@ -80,10 +97,10 @@ func validateSelect(kind, input string) error {
 			*ast.CaseExpr, *ast.CaseBlock, *ast.OrderingTerm, *ast.FilterClause, *ast.OverClause,
 			*ast.Window, *ast.WindowDefinition, *ast.FrameSpec:
 		default:
-			return nil, fmt.Errorf("unsupported analytical SQL construct %T", node)
+			return nil, fmt.Errorf("unsupported SQL construct %T", node)
 		}
 		return node, nil
-	}), query)
+	}), stmt)
 	return err
 }
 
@@ -95,10 +112,10 @@ func validateQueryTokens(kind, input string) error {
 	}
 	sqlite := kind == "sqlite" || kind == "d1"
 	if !sqlite && strings.Contains(input, `\`) {
-		return errors.New("backslash escapes are not supported in analytical SQL")
+		return errors.New("backslash escapes are not supported in SQL")
 	}
 	if kind == "bigquery" && (strings.Contains(input, "'''") || strings.Contains(input, `"""`)) {
-		return errors.New("triple-quoted strings are not supported in analytical SQL")
+		return errors.New("triple-quoted strings are not supported in SQL")
 	}
 	runes := []rune(input)
 	scanner := ast.NewScanner(strings.NewReader(input))
@@ -108,7 +125,7 @@ func validateQueryTokens(kind, input string) error {
 		case ast.EOF:
 			return nil
 		case ast.ILLEGAL, ast.COMMENT, ast.BIND:
-			return errors.New("invalid token, comment, hint or placeholder in analytical SQL")
+			return errors.New("invalid token, comment, hint or placeholder in SQL")
 		case ast.QIDENT:
 			if !sqlite && runes[pos.Offset] == '[' {
 				return errors.New("bracketed identifiers require SQLite")
@@ -121,7 +138,7 @@ func validateQueryTokens(kind, input string) error {
 	}
 }
 
-func analyticalFunction(kind, name string) bool {
+func supportedFunction(kind, name string) bool {
 	switch strings.ToLower(name) {
 	case "count", "sum", "avg", "min", "max", "round", "abs", "coalesce", "nullif",
 		"lower", "upper", "length", "trim", "substr", "row_number", "rank", "dense_rank",

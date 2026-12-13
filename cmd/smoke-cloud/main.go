@@ -256,11 +256,11 @@ func main() {
 		if p.Kind == "d1" {
 			namespace = tables[0].Entity.Namespace
 		}
-		result, err := service.QueryReadOnly(ctx, p, analyticalSQL, namespace, 2)
+		result, err := service.Query(ctx, p, analyticalSQL, namespace, 2)
 		must(err)
 		check(len(result.Rows) == 2 && result.Truncated, "cloud analytical query did not report truncated rows")
 		failure := connectors.NewWithClient(&http.Client{Transport: fixtureTransport{queryError: true}})
-		_, err = failure.QueryReadOnly(ctx, p, analyticalSQL, namespace, 2)
+		_, err = failure.Query(ctx, p, analyticalSQL, namespace, 2)
 		failure.Close()
 		check(err != nil, "expected a provider query error")
 		message, details := connectors.QueryDiagnostic(err)
@@ -274,9 +274,9 @@ func main() {
 		}
 		if p.Kind == "d1" {
 			blocked := connectors.NewWithClient(&http.Client{Transport: fixtureTransport{d1WritePlan: true}})
-			_, err := blocked.QueryReadOnly(ctx, p, analyticalSQL, namespace, 2)
+			_, err := blocked.Query(ctx, p, analyticalSQL, namespace, 2)
 			blocked.Close()
-			check(err != nil && strings.Contains(err.Error(), "read-only query plan"), "D1 accepted a write-capable query plan")
+			check(err != nil && strings.Contains(err.Error(), "query plan may write data"), "D1 accepted a write-capable query plan")
 		}
 
 		for _, table := range tables {

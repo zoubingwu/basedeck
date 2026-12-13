@@ -26,7 +26,7 @@ type QueryResult struct {
 	Truncated bool     `json:"truncated"`
 }
 
-func (s *Service) QueryReadOnly(ctx context.Context, p model.Connection, input, namespace string, limit int) (QueryResult, error) {
+func (s *Service) Query(ctx context.Context, p model.Connection, input, namespace string, limit int) (QueryResult, error) {
 	if limit < 1 || limit > MaxRows {
 		return QueryResult{}, fmt.Errorf("limit must be between 1 and %d", MaxRows)
 	}
@@ -37,7 +37,7 @@ func (s *Service) QueryReadOnly(ctx context.Context, p model.Connection, input, 
 	case s.querySlots <- struct{}{}:
 		defer func() { <-s.querySlots }()
 	default:
-		return QueryResult{}, fmt.Errorf("%d analytical queries are already running; retry after one completes", maxConcurrentQueries)
+		return QueryResult{}, fmt.Errorf("%d SQL statements are already running", maxConcurrentQueries)
 	}
 	if err := validateSelect(p.Kind, input); err != nil {
 		return QueryResult{}, err
@@ -156,12 +156,12 @@ func (s *Service) d1AnalyticalQuery(ctx context.Context, p model.Connection, que
 		return model.Page{}, err
 	}
 	if plan.HasMore || len(plan.Rows) == 0 || len(plan.Columns) < 4 || !strings.EqualFold(plan.Columns[1], "opcode") || !strings.EqualFold(plan.Columns[3], "p2") {
-		return model.Page{}, errors.New("could not verify D1 read-only query plan")
+		return model.Page{}, errors.New("could not verify the D1 query plan")
 	}
 	for _, row := range plan.Rows {
 		op := cell(row, 1)
 		if op == "" || (op == "Transaction" && cell(row, 3) != "0") || op == "OpenWrite" || op == "VUpdate" {
-			return model.Page{}, errors.New("D1 requires a read-only query plan")
+			return model.Page{}, errors.New("D1 query plan may write data")
 		}
 	}
 	return s.d1Query(ctx, p, query)
