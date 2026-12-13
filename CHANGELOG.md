@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.35.0
+
+- Use `execute` to run an INSERT, UPDATE or DELETE on SQLite, PostgreSQL, MySQL or TiDB. Review the connection and full SQL in your MCP client before approving each statement. One statement can change multiple rows.
+- The MCP tool `query_readonly` is now `query`. Refresh your client's tool list and update any prompts or scripts that use the old name.
+- Check `supportsExecute` in `list_connections` or `get_connection_info` to see where you can request writes. Only use clients you trust to ask for approval. Clients without MCP form support can still run queries.
+- Find **Enable MCP server** in Preferences → MCP.
+
 ## 0.34.5
 
 - Download BaseDeck for Linux x64 or ARM64. The Linux installer adds a desktop entry and supports signed updates.
