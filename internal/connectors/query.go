@@ -61,12 +61,14 @@ func (s *Service) Query(ctx context.Context, p model.Connection, input, namespac
 		page, err = s.remoteSQLiteQuery(ctx, p, input, limit)
 	case "clickhouse", "trino", "influxdb", "snowflake", "athena":
 		page, err = s.apiQuery(ctx, p, input, limit)
+	case "vertica":
+		page, err = verticaQuery(ctx, p, input, limit)
 	case "duckdb":
 		page, err = duckQuery(ctx, p, input, limit)
 	case "bigquery":
 		page, err = s.bigQueryAnalyticalQuery(ctx, p, input, limit)
 	case "postgres", "mysql", "tidb", "sqlite", "mariadb", "doris", "starrocks", "singlestore",
-		"yugabytedb", "cockroachdb", "redshift", "greenplum", "sqlserver", "oracle", "vertica":
+		"yugabytedb", "cockroachdb", "redshift", "greenplum", "sqlserver", "oracle":
 		page, err = s.sqlAnalyticalQuery(ctx, p, input, limit)
 	default:
 		return QueryResult{}, errors.New("unsupported database type")

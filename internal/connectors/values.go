@@ -38,14 +38,18 @@ func (b *pageBuffer) addRow(row []any) bool {
 	encoded, err := json.Marshal(row)
 	b.size += len(encoded)
 	if err != nil || b.size > MaxBytes {
-		b.Truncated = true
-		b.HasMore = true
-		b.NextOffset = max(1, len(b.Rows))
+		b.markTruncated()
 		return false
 	}
 	b.Rows = append(b.Rows, row)
 	b.NextOffset = len(b.Rows)
 	return true
+}
+
+func (b *pageBuffer) markTruncated() {
+	b.Truncated = true
+	b.HasMore = true
+	b.NextOffset = max(1, len(b.Rows))
 }
 
 func sqlValue(v any, typ string) any {

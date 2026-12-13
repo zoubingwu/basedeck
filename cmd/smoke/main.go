@@ -67,6 +67,10 @@ func main() {
 	check(nativeErr != nil, "SQLite fixture unexpectedly accepted a missing column")
 	must(db.Close())
 	must(checkSSHUsers(dbPath))
+	for _, stage := range []string{"login", "TLS", "rows", "bytes"} {
+		checkVertica(dbPath, stage)
+	}
+	fmt.Println("PASS: Vertica login cancellation, independent SQLite access, TLS deadline and bounded reads")
 	// Ciphertext below was generated with the old Bun/node:crypto implementation.
 	legacy := map[string]any{"connections": map[string]any{"old-id": map[string]any{"name": "Migration fixture", "kind": "sqlite", "options": map[string]any{"filePath": dbPath}, "encryptedOptions": map[string]any{"password": model.Envelope{Version: 1, IV: "AwMDAwMDAwMDAwMD", Tag: "/e3334eOUsviMZz045NK3g==", Ciphertext: "SJfEcTtcNy0UbSwyhy7Sf4hfkorA"}}}}, "license": map[string]any{"licenseKey": "fixture-license", "instanceId": "existing-device", "status": "active", "updatesUntil": "2030-01-01"}, "customUnknown": map[string]any{"keep": true}}
 	legacy["native"] = map[string]any{"mcpConnections": []string{"previous-selection"}}

@@ -2,7 +2,6 @@ package connectors
 
 import (
 	"crypto/tls"
-	"database/sql"
 	"database/sql/driver"
 	"errors"
 	"net"
@@ -14,15 +13,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
 	mssql "github.com/microsoft/go-mssqldb"
-	_ "github.com/vertica/vertica-sql-go"
-	"github.com/vertica/vertica-sql-go/logger"
 	"github.com/zoubingwu/basedeck/internal/model"
 )
-
-func init() {
-	// Vertica's default logger writes to the MCP stdio transport.
-	logger.SetLogLevel(logger.NONE)
-}
 
 func databasePort(p model.Connection) int {
 	return p.Int("port", model.Database(p.Kind).Port)
@@ -105,13 +97,4 @@ func sqlConnector(p model.Connection, server string) (driver.Connector, error) {
 	default:
 		return nil, errors.New("unsupported SQL driver")
 	}
-}
-
-func openVertica(p model.Connection) (*sql.DB, error) {
-	mode := "none"
-	if p.Bool("useTLS") {
-		mode = "server-strict"
-	}
-	u := url.URL{Scheme: "vertica", Host: databaseAddress(p), User: url.UserPassword(p.String("user"), p.String("password")), Path: "/" + p.String("dbName"), RawQuery: "tlsmode=" + mode + "&use_prepared_statements=1"}
-	return sql.Open("vertica", u.String())
 }
