@@ -116,24 +116,54 @@ export function toStoredReleaseRecord(
   };
 }
 
+async function fetchReleaseMetadata(tag: string): Promise<Response> {
+  const url = officialReleaseDownload(tag, "release-metadata.json");
+  if (!url) throw new Error("Invalid release tag");
+  const options = { redirect: "manual", signal: AbortSignal.timeout(8_000) } as const;
+  const response = await fetch(url, options);
+  if (response.status !== 302) return response;
+
+  const location = new URL(response.headers.get("location") ?? "");
+  if (location.origin !== "https://release-assets.githubusercontent.com") {
+    throw new Error("Unexpected release asset host");
+  }
+  return fetch(location, options);
+}
+
 async function fetchPublishedRelease(tag: string): Promise<GitHubRelease> {
   try {
-    const response = await fetch(`${releaseApiUrl}/${encodeURIComponent(tag)}`, {
+    let response = await fetch(`${releaseApiUrl}/${encodeURIComponent(tag)}`, {
       headers: {
         accept: "application/vnd.github+json",
         "user-agent": "BaseDeck-Website",
       },
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(8_000),
     });
+    if (response.status === 429 ||
+        (response.status === 403 && response.headers.get("x-ratelimit-remaining") === "0")) {
+      console.info("Using published release metadata after GitHub rate limit", { tag });
+      response = await fetchReleaseMetadata(tag);
+    }
     if (response.ok) {
       const parsed = publishedReleaseSchema.safeParse(await response.json());
       if (parsed.success && parsed.data.tag_name === tag) {
         return parsed.data;
       }
+      console.error("Invalid GitHub release metadata", { tag });
+    } else {
+      console.error("GitHub release lookup failed", {
+        tag,
+        status: response.status,
+        remaining: response.headers.get("x-ratelimit-remaining"),
+        reset: response.headers.get("x-ratelimit-reset"),
+      });
     }
-  } catch {
-    // Keep upstream errors and response contents out of the public response.
+  } catch (error) {
+    console.error("GitHub release request failed", {
+      tag,
+      error: error instanceof Error ? error.name : "UnknownError",
+    });
   }
   throw new HttpError(
     502,

@@ -136,6 +136,20 @@ jobs:
           fi
           gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false
 
+      - name: Publish release metadata for website sync during GitHub API rate limits
+        if: github.event.repository.private == false
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.metadata.outputs.tag }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" > published.json
+          if jq -e 'any(.assets[]; .name == "release-metadata.json")' published.json >/dev/null; then
+            exit 0
+          fi
+          jq '{tag_name, name, body, draft, prerelease, created_at, published_at,
+               assets: [.assets[] | {name, size, content_type}]}' published.json > release-metadata.json
+          gh release upload "$RELEASE_TAG" release-metadata.json --repo "$GITHUB_REPOSITORY"
+
   sync:
     needs: [metadata, publish]
     runs-on: ubuntu-latest

@@ -84,7 +84,7 @@ describe("website release sync and downloads", () => {
     expect(github).toHaveBeenCalledOnce();
     expect(github).toHaveBeenCalledWith(
       `https://api.github.com/repos/zoubingwu/basedeck/releases/tags/${tag}`,
-      expect.objectContaining({ redirect: "error" }),
+      expect.objectContaining({ redirect: "manual" }),
     );
     expect(store.read()?.title).toBe("Published by BaseDeck");
 
