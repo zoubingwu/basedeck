@@ -1,5 +1,5 @@
 ---
-import { allDownloadsUrl, releasePageUrl, repositoryUrl, siteName, siteOrigin } from "../lib/marketing-content";
+import { allDownloadsUrl, guidesUrl, privacyUrl, releasePageUrl, repositoryUrl, siteName } from "../lib/marketing-content";
 import { toAbsoluteUrl, type StructuredData } from "../lib/seo";
 import GitHub from "../assets/github.svg";
 import "../styles/marketing.css";
@@ -8,7 +8,6 @@ interface Props {
   title: string;
   description: string;
   activePage?: "home" | "guides" | "downloads";
-  robots?: "index,follow" | "noindex,follow";
   structuredData?: StructuredData | StructuredData[];
 }
 
@@ -16,15 +15,11 @@ const {
   title,
   description,
   activePage,
-  robots = "index,follow",
   structuredData,
 } = Astro.props;
 const currentYear = new Date().getFullYear();
-const canonicalUrl = new URL(Astro.url.pathname, siteOrigin).toString();
+const canonicalUrl = toAbsoluteUrl(Astro.url.pathname);
 const socialImageUrl = toAbsoluteUrl("/basedeck-preview.jpg");
-if (robots.startsWith("noindex")) {
-  Astro.response.headers.set("x-robots-tag", robots);
-}
 const structuredDataEntries = (
   Array.isArray(structuredData)
     ? structuredData
@@ -41,8 +36,7 @@ const structuredDataEntries = (
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>{title}</title>
     <meta name="description" content={description} />
-    <meta name="robots" content={robots} />
-    <meta name="googlebot" content={robots} />
+    <meta name="robots" content="index,follow,max-image-preview:large" />
     <link rel="canonical" href={canonicalUrl} />
     <meta property="og:site_name" content={siteName} />
     <meta property="og:type" content="website" />
@@ -57,8 +51,10 @@ const structuredDataEntries = (
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={socialImageUrl} />
+    <meta name="twitter:image:alt" content="BaseDeck showing a table of projects" />
     <meta name="theme-color" content="#090a0c" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png" />
+    <link rel="icon" type="image/png" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="shortcut icon" href="/favicon.ico" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <meta property="og:image:secure_url" content={socialImageUrl} />
@@ -84,7 +80,7 @@ const structuredDataEntries = (
             {siteName}
           </a>
           <nav class="site-nav" aria-label="Main" data-testid="marketing-nav">
-            <a href="/guides" aria-current={activePage === "guides" ? "page" : undefined}>Guides</a>
+            <a href={guidesUrl} aria-current={activePage === "guides" ? "page" : undefined}>Guides</a>
             <a class="releases" href={releasePageUrl}>Releases ↗</a>
             <a class="nav-github" href={repositoryUrl} aria-label="BaseDeck on GitHub" title="BaseDeck on GitHub">
               <GitHub width="20" height="20" aria-hidden="true" />
@@ -109,9 +105,9 @@ const structuredDataEntries = (
         <div class="container site-footer-inner">
           <span>© {currentYear} {siteName}</span>
           <div class="site-footer-links">
-            <a href="/guides">Guides</a>
+            <a href={guidesUrl}>Guides</a>
             <a href={releasePageUrl}>Releases</a>
-            <a href="/privacy">Privacy</a>
+            <a href={privacyUrl}>Privacy</a>
           </div>
         </div>
       </footer>

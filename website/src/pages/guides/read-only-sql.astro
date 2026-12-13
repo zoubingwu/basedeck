@@ -1,0 +1,75 @@
+---
+import GuideLayout from "../../layouts/GuideLayout.astro";
+import { guides } from "../../lib/marketing-content";
+
+const example = `SELECT c.id, c.name, SUM(o.amount) AS paid_total
+FROM customers AS c
+JOIN orders AS o ON o.customer_id = c.id
+WHERE o.status = 'paid'
+GROUP BY c.id, c.name
+ORDER BY paid_total DESC, c.id
+LIMIT 10`;
+---
+
+<GuideLayout guide={guides.queries} id="queries">
+  <Fragment slot="intro">
+    BaseDeck’s <code>query_readonly</code> tool runs one analytical SELECT on a saved
+    database connection. Use it from an <a href={guides.mcp.href}>MCP client</a>
+    to join tables, group rows, or calculate totals. For a preview of one table,
+    use <code>read_entity</code>.
+  </Fragment>
+
+  <section class="section">
+    <h2>Find the right tables</h2>
+    <ol class="instructions">
+      <li>Call <code>list_connections</code> and choose the database by name and kind. Pass its ID as <code>connectionId</code> to each subsequent tool. The selected desktop tab has no effect.</li>
+      <li>Call <code>browse_catalog</code> with that ID. Pass a namespace node’s ID as <code>parent</code> to list its tables and views.</li>
+      <li>Pass the returned <code>entity</code> to <code>get_entity_schema</code> for each table. Check the join keys, column names, and types before writing SQL.</li>
+    </ol>
+  </section>
+
+  <section class="section">
+    <h2>Example query for the top ten customers</h2>
+    <p>
+      Suppose your store records one amount per order. Ask your client to
+      “Use BaseDeck to show the ten customers with the highest total paid order
+      amounts. Check the schema first and show the SQL you use.”
+    </p>
+    <p>
+      For tables named <code>customers</code> and <code>orders</code>, the
+      client could pass this statement as <code>sql</code> to <code>query_readonly</code>.
+    </p>
+    <pre><code class="language-sql">{example}</code></pre>
+    <p>
+      The filter excludes unpaid orders before the sum. Grouping by customer ID
+      keeps people with the same name separate. The final sort uses the ID to break ties.
+      BaseDeck passes accepted SQL to the database unchanged.
+    </p>
+  </section>
+
+  <section class="section">
+    <h2>How to reference each database</h2>
+    <ul class="instructions">
+      <li><a href={guides.sql.href}>PostgreSQL, MySQL, and TiDB</a> can use qualified names such as <code>public.orders</code> for a PostgreSQL schema or <code>shop.orders</code> for a MySQL or TiDB database.</li>
+      <li><a href={guides.sqlite.href}>SQLite</a> uses the open file’s <code>main</code> database. You can use <code>main.orders</code>.</li>
+      <li><a href={guides.bigquery.href}>BigQuery</a> accepts a dataset-qualified table name or a full project, dataset, and table path in backticks. BaseDeck sets a 1 GB billed-byte ceiling per analytical query.</li>
+      <li><a href={guides.d1.href}>Cloudflare D1</a> uses the catalog entity’s <code>accountId:databaseId</code> as the separate <code>namespace</code> argument. You can omit it when both IDs are pinned. Use a SQL <code>LIMIT</code> to keep the response within the 8 MiB transport limit.</li>
+    </ul>
+  </section>
+
+  <section class="section guide-note">
+    <h2>What if a result is truncated?</h2>
+    <p>
+      The result contains <code>columns</code>, <code>rows</code>, and
+      <code>truncated</code>. The default is 100 rows. A response can contain
+      up to 500 rows and 2 MiB of structured JSON. If <code>truncated</code> is
+      true, select fewer columns or use a stable <code>ORDER BY</code> and
+      smaller SQL pages with <code>LIMIT</code> and <code>OFFSET</code>.
+    </p>
+    <p>
+      The tool’s <code>limit</code> caps returned rows. Put limits in the SQL
+      itself to control the result the database produces. Each analytical query
+      has a 30-second deadline. See the <a href={guides.mcp.href + "#limits"}>MCP limits and safeguards</a>.
+    </p>
+  </section>
+</GuideLayout>

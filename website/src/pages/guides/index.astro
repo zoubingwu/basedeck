@@ -1,34 +1,34 @@
 ---
 import MarketingLayout from "../../layouts/MarketingLayout.astro";
-import { guides } from "../../lib/marketing-content";
+import { guideList, guidesUrl } from "../../lib/marketing-content";
 import {
   createBreadcrumbList,
   createGuidesCollectionSchema,
 } from "../../lib/seo";
 
 const description =
-  "BaseDeck setup guides for cloud database credentials, encrypted connections, and read-only MCP access.";
+  "Connect PostgreSQL, MySQL, SQLite, TiDB, BigQuery, or Cloudflare D1 to BaseDeck. Set up a read-only MCP server and query your database from an AI client.";
 ---
 
 <MarketingLayout
-  title="BaseDeck Guides for Database Connections & Read-Only MCP"
+  title="Database Connection and Read-Only MCP Guides | BaseDeck"
   description={description}
   activePage="guides"
   structuredData={[
     createBreadcrumbList([
       { name: "Home", path: "/" },
-      { name: "Guides", path: "/guides" },
+      { name: "Guides", path: guidesUrl },
     ]),
     createGuidesCollectionSchema(),
   ]}
 >
   <section class="hero" data-testid="guides-hero">
-    <h1>Setup guides</h1>
-    <p class="hero-lead">Connect a cloud database or give your AI tools read-only access.</p>
+    <h1>Database and MCP guides</h1>
+    <p class="hero-lead">Connect your database to BaseDeck, browse tables, or run read-only queries from your AI tools.</p>
   </section>
 
   <section class="directory" aria-label="Guides" data-testid="guides-list">
-    {guides.map((guide) => (
+    {guideList.map((guide) => (
       <article data-testid="guides-card">
         <a href={guide.href} data-testid="guides-card-link">
           <h2>{guide.title}</h2>

@@ -1,13 +1,6 @@
 ---
-import MarketingLayout from "../../layouts/MarketingLayout.astro";
-import { allDownloadsUrl } from "../../lib/marketing-content";
-import {
-  createBreadcrumbList,
-  createHowToSchema,
-} from "../../lib/seo";
-
-const description =
-  "Enable read-only MCP sharing in BaseDeck, register Claude Code, Codex, Cursor, VS Code, Zed, or another MCP client over stdio, and review available tools and safety limits.";
+import GuideLayout from "../../layouts/GuideLayout.astro";
+import { allDownloadsUrl, guides, guidesUrl } from "../../lib/marketing-content";
 
 const mcpClients = [
   {
@@ -89,61 +82,33 @@ const mcpTools = [
       "Runs a validated read-only analytical SELECT (JOIN, GROUP BY, subqueries, non-recursive CTEs, window functions) verbatim with native error diagnostics.",
   },
 ] as const;
+
+const steps = [
+  {
+    name: "Save a database connection",
+    text: "Add and test your MySQL, PostgreSQL, BigQuery, SQLite, TiDB, or Cloudflare D1 connection in BaseDeck. Credentials stay encrypted locally.",
+  },
+  {
+    name: "Enable read-only MCP sharing",
+    text: "Open Preferences → MCP and enable 'Share all saved connections read-only, even when BaseDeck is closed'.",
+  },
+  {
+    name: "Register your MCP client",
+    text: "Select a detected client and click Add server, or choose Manual (JSON) and copy the displayed stdio configuration into your MCP client.",
+  },
+  {
+    name: "Test with a read-only prompt",
+    text: "Reload your MCP client if needed and ask it to list your BaseDeck connections and explore a schema.",
+  },
+];
 ---
 
-<MarketingLayout
-  title="How to connect your MCP client to BaseDeck"
-  description={description}
-  activePage="guides"
-  structuredData={[
-    createBreadcrumbList([
-      { name: "Home", path: "/" },
-      { name: "Guides", path: "/guides" },
-      { name: "MCP Setup", path: "/guides/mcp-setup" },
-    ]),
-    createHowToSchema({
-      name: "Connect your MCP client to BaseDeck",
-      description,
-      path: "/guides/mcp-setup",
-      steps: [
-        {
-          name: "Save a database connection",
-          text: "Add and test your MySQL, PostgreSQL, BigQuery, SQLite, TiDB, or Cloudflare D1 connection in BaseDeck. Credentials stay encrypted locally.",
-        },
-        {
-          name: "Enable read-only MCP sharing",
-          text: "Open Preferences -> MCP and enable 'Share all saved connections read-only, even when BaseDeck is closed'.",
-        },
-        {
-          name: "Register your MCP client",
-          text: "Select a detected client and click Add server, or choose Manual (JSON) and copy the displayed stdio configuration into your MCP client.",
-        },
-        {
-          name: "Test with a read-only prompt",
-          text: "Reload your MCP client if needed and ask it to list your BaseDeck connections and explore a schema.",
-        },
-      ],
-    }),
-  ]}
->
-  <section class="hero" data-testid="mcp-guide-hero">
-    <a class="eyebrow" href="/guides">← Guides</a>
-    <h1>Connect an MCP client</h1>
-    <p class="hero-lead">
-      Enable read-only MCP sharing in Preferences, register your AI client over
-      local stdio, and let agents inspect schemas and run analytical queries
-      without ever seeing your database credentials.
-    </p>
-    <div class="hero-actions" data-testid="mcp-guide-hero-actions">
-      <a
-        href={allDownloadsUrl}
-        class="btn btn-primary"
-        data-testid="mcp-guide-download-button"
-      >
-        Download BaseDeck
-      </a>
-    </div>
-  </section>
+<GuideLayout guide={guides.mcp} id="mcp" steps={steps}>
+  <Fragment slot="intro">
+    Use BaseDeck as a local Model Context Protocol (MCP) server for Claude Code,
+    Codex, Cursor, and other clients. Your client can inspect schemas and run
+    read-only SQL without receiving your saved database credentials.
+  </Fragment>
 
   <section class="section" data-testid="mcp-guide-steps">
     <div class="section-header">
@@ -160,9 +125,12 @@ const mcpTools = [
         <span class="guide-step-number">1</span>
         <h3>Save a database connection</h3>
         <p>
-          Create and test your connection in BaseDeck for MySQL, PostgreSQL,
-          BigQuery, SQLite, TiDB, or Cloudflare D1. Saved secrets remain
-          encrypted locally with OS credential store-backed protection.
+          Create and test a connection to
+          <a href={guides.sql.href}>MySQL, PostgreSQL, or TiDB</a>,
+          <a href={guides.bigquery.href}>BigQuery</a>,
+          <a href={guides.sqlite.href}>SQLite</a>, or
+          <a href={guides.d1.href}>Cloudflare D1</a>.
+          BaseDeck encrypts saved credentials on your computer.
         </p>
       </article>
 
@@ -170,10 +138,10 @@ const mcpTools = [
         <span class="guide-step-number">2</span>
         <h3>Enable MCP sharing</h3>
         <p>
-          Open <strong>Settings / Preferences -&gt; MCP</strong> and turn on
-          <strong> Share all saved connections read-only, even when BaseDeck is closed</strong>.
-          You can turn this switch off at any time to immediately block tool
-          calls across every session.
+          Open <strong>Preferences → MCP</strong> and turn on
+          <strong>Share all saved connections read-only, even when BaseDeck is closed</strong>.
+          This shares every saved connection. Turn the switch off to block
+          further calls across all sessions.
         </p>
         <img
           src="/mcp.webp" loading="lazy" width="552" height="189"
@@ -188,8 +156,8 @@ const mcpTools = [
           Pick a detected client from the <strong>MCP client</strong> selector
           and click <strong>Add server</strong> (or <strong>Remove server</strong>
           to unregister it). For any other client, select
-          <strong> Manual (JSON)</strong> and click
-          <strong> Copy MCP configuration</strong>.
+          <strong>Manual (JSON)</strong> and click
+          <strong>Copy MCP configuration</strong>.
         </p>
       </article>
 
@@ -197,8 +165,7 @@ const mcpTools = [
         <span class="guide-step-number">4</span>
         <h3>Try a starter prompt</h3>
         <p>
-          Reload your MCP client if required, then run a quick check using the
-          sample prompt from Preferences:
+          Reload the client if needed and try the example from Preferences.
         </p>
         <p class="mcp-prompt-box">
           <code>Use BaseDeck to list my database connections and ask me which one to explore.</code>
@@ -207,9 +174,9 @@ const mcpTools = [
     </div>
   </section>
 
-  <section class="section" data-testid="mcp-guide-clients">
+  <section class="section" id="clients" data-testid="mcp-guide-clients">
     <div class="section-header">
-      <h2>Register a client</h2>
+      <h2>Where does each MCP client store its configuration?</h2>
       <p>
         BaseDeck detects installed MCP clients automatically and writes the
         standard user-scoped entry for each one. Any other MCP client that
@@ -239,18 +206,19 @@ const mcpTools = [
     </div>
   </section>
 
-  <section class="section" data-testid="mcp-guide-tools">
+  <section class="section" id="tools" data-testid="mcp-guide-tools">
     <div class="section-header">
       <h2>Explore a database over MCP</h2>
       <p>
         Use <code>list_connections</code> to find a connection ID. The other
         tools use that ID independently of the active desktop connection.
+        For a worked example, see <a href={guides.queries.href}>how to run a read-only SQL query</a>.
       </p>
     </div>
 
     <div class="guide-grid">
       {mcpTools.map((tool) => (
-        <article class="guide-step" data-testid="mcp-guide-tool-card">
+        <article class="guide-step" id={tool.name} data-testid="mcp-guide-tool-card">
           <h3><code>{tool.name}</code></h3>
           <p>{tool.summary}</p>
         </article>
@@ -258,7 +226,7 @@ const mcpTools = [
     </div>
   </section>
 
-  <section class="section" data-testid="mcp-guide-guardrails">
+  <section class="section" id="limits" data-testid="mcp-guide-guardrails">
     <div class="guide-grid">
       <article class="guide-note">
         <h2>How BaseDeck checks queries</h2>
@@ -268,10 +236,9 @@ const mcpTools = [
           multiple statements, SQL comments, and locking clauses.
         </p>
         <p>
-          Each engine also runs with read-only safeguards: read-only
-          transactions on MySQL and PostgreSQL, read-only file access on SQLite,
-          read-only snapshots on TiDB, compiled plan checks on Cloudflare D1,
-          and the read-only OAuth scope on BigQuery.
+          BaseDeck uses read-only transactions on MySQL and PostgreSQL,
+          read-only file access on SQLite, read-only snapshots on TiDB,
+          compiled plan checks on Cloudflare D1, and the read-only OAuth scope on BigQuery.
         </p>
       </article>
 
@@ -280,14 +247,14 @@ const mcpTools = [
         <p>
           <code>read_entity</code> and <code>query_readonly</code> default to
           100 rows and cap responses at <strong>500 rows</strong> and
-          <strong> 2 MiB</strong> of structured JSON. Analytical queries run
+          <strong>2 MiB</strong> of structured JSON. Analytical queries run
           with a <strong>30-second</strong> execution deadline and up to
-          <strong> 5 concurrent queries</strong> per MCP process.
+          <strong>5 concurrent queries</strong> per MCP process.
         </p>
         <p>
           BigQuery queries additionally enforce a <strong>1 GB</strong>
           billed-byte ceiling, and D1 responses respect Cloudflare's 8 MiB
-          transport limit—add a SQL <code>LIMIT</code> for large D1 reads.
+          transport limit. Add a SQL <code>LIMIT</code> for large D1 reads.
         </p>
       </article>
     </div>
@@ -301,7 +268,7 @@ const mcpTools = [
         HTTP endpoint, BaseDeck automatically updates matching user entries in
         detected clients to stdio while preserving customized configurations.
         For manually configured clients, replace the old URL and authorization
-        header with the configuration from <strong>Preferences -&gt; MCP</strong>
+        header with the configuration from <strong>Preferences → MCP</strong>
         and reload the client.
       </p>
     </div>
@@ -323,7 +290,7 @@ const mcpTools = [
           Download BaseDeck
         </a>
         <a
-          href="/guides"
+          href={guidesUrl}
           class="btn btn-secondary"
           data-testid="mcp-guide-cta-guides-button"
         >
@@ -412,4 +379,4 @@ const mcpTools = [
       }
     }
   </style>
-</MarketingLayout>
+</GuideLayout>

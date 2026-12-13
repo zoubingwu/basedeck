@@ -1,76 +1,43 @@
 ---
-import MarketingLayout from "../../layouts/MarketingLayout.astro";
-import { allDownloadsUrl } from "../../lib/marketing-content";
-import {
-  createBreadcrumbList,
-  createHowToSchema,
-} from "../../lib/seo";
+import GuideLayout from "../../layouts/GuideLayout.astro";
+import { allDownloadsUrl, guides, guidesUrl } from "../../lib/marketing-content";
 
-const description =
-  "Create a Google service account, grant BigQuery permissions, download a JSON key, and import it into the BaseDeck database client.";
+const steps = [
+  {
+    name: "Create a service account",
+    text: "Open Google Cloud Console, switch to the target project, and create a service account for BaseDeck.",
+  },
+  {
+    name: "Grant BigQuery access",
+    text: "Grant BigQuery Job User on the project and BigQuery Data Viewer on the datasets you want to browse.",
+  },
+  {
+    name: "Create a JSON key",
+    text: "Open the service account keys screen and create a new JSON key file.",
+  },
+  {
+    name: "Import the key into BaseDeck",
+    text: "Enter the project ID, optionally set the default dataset, and select the downloaded JSON file in the BaseDeck BigQuery connection form.",
+  },
+];
 ---
 
-<MarketingLayout
-  title="How to create a BigQuery JSON key for BaseDeck"
-  description={description}
-  activePage="guides"
-  structuredData={[
-    createBreadcrumbList([
-      { name: "Home", path: "/" },
-      { name: "Guides", path: "/guides" },
-      { name: "BigQuery JSON Key", path: "/guides/bigquery-json-key" },
-    ]),
-    createHowToSchema({
-      name: "Create a BigQuery JSON key for BaseDeck",
-      description,
-      path: "/guides/bigquery-json-key",
-      steps: [
-        {
-          name: "Create a service account",
-          text: "Open Google Cloud Console, switch to the target project, and create a service account for BaseDeck.",
-        },
-        {
-          name: "Grant BigQuery access",
-          text: "Grant the service account read-only BigQuery access: jobUser, metadataViewer, and dataViewer.",
-        },
-        {
-          name: "Create a JSON key",
-          text: "Open the service account keys screen and create a new JSON key file.",
-        },
-        {
-          name: "Import the key into BaseDeck",
-          text: "Enter the project ID, optionally set the default dataset, and select the downloaded JSON file in the BaseDeck BigQuery connection form.",
-        },
-      ],
-    }),
-  ]}
->
-  <section class="hero" data-testid="bigquery-guide-hero">
-    <a class="eyebrow" href="/guides">← Guides</a>
-    <h1>Connect to BigQuery</h1>
-    <p class="hero-lead">
-      Create a Google service account, grant the right BigQuery access,
-      download a JSON key, then import it into BaseDeck.
-    </p>
-    <div class="hero-actions" data-testid="bigquery-guide-hero-actions">
-      <a
-        href={allDownloadsUrl}
-        class="btn btn-primary"
-        data-testid="bigquery-guide-download-button"
-      >
-        Download BaseDeck
-      </a>
-      <a
-        href="https://cloud.google.com/iam/docs/keys-create-delete"
-        class="btn btn-secondary"
-        target="_blank"
-        rel="noreferrer"
-        data-testid="bigquery-guide-google-docs-button"
-      >
-        Google Cloud docs
-      </a>
-    </div>
-  </section>
+<GuideLayout guide={guides.bigquery} id="bigquery" steps={steps}>
+  <Fragment slot="intro">
+    Use a service account to browse BigQuery tables from BaseDeck. Grant access
+    to the datasets you need, then import the JSON key once on your computer.
+  </Fragment>
+  <Fragment slot="actions">
+    <a
+      href="https://cloud.google.com/iam/docs/keys-create-delete"
+      class="btn btn-secondary"
+      target="_blank"
+      rel="noreferrer"
+      data-testid="bigquery-guide-google-docs-button"
+    >
+      Google Cloud docs
+    </a>
+  </Fragment>
 
   <section class="section" data-testid="bigquery-guide-steps">
     <div class="section-header">
@@ -88,7 +55,7 @@ const description =
         <h3>Create a service account</h3>
         <p>
           In Google Cloud Console, switch to the target project and open
-          <strong> IAM &amp; Admin -&gt; Service Accounts</strong>. Create a new
+          <strong>IAM &amp; Admin → Service Accounts</strong>. Create a new
           service account for BaseDeck.
         </p>
       </article>
@@ -97,13 +64,13 @@ const description =
         <span class="guide-step-number">2</span>
         <h3>Grant BigQuery access</h3>
         <p>
-          BaseDeck connects with read-only BigQuery access. Grant the service
-          account:
+          For browsing and running queries, grant the service account the
+          <a href="https://docs.cloud.google.com/bigquery/docs/running-queries">BigQuery roles</a>
+          at the appropriate scope.
         </p>
         <ul class="guide-role-list">
-          <li><code>roles/bigquery.jobUser</code></li>
-          <li><code>roles/bigquery.metadataViewer</code></li>
-          <li><code>roles/bigquery.dataViewer</code></li>
+          <li><code>roles/bigquery.jobUser</code> on the project that runs query jobs.</li>
+          <li><code>roles/bigquery.dataViewer</code> on each dataset you need to browse.</li>
         </ul>
       </article>
 
@@ -112,7 +79,7 @@ const description =
         <h3>Create a JSON key</h3>
         <p>
           Open the service account, go to <strong>Keys</strong>, then click
-          <strong> Add key -&gt; Create new key -&gt; JSON</strong>. Your browser
+          <strong>Add key → Create new key → JSON</strong>. Your browser
           will download a <code>.json</code> file.
         </p>
       </article>
@@ -121,9 +88,9 @@ const description =
         <span class="guide-step-number">4</span>
         <h3>Import it into BaseDeck</h3>
         <p>
-          In the BigQuery connection form, enter your <code>projectId</code>,
-          optionally set a <code>defaultDataset</code>, then click
-          <strong> Import JSON…</strong> and select the downloaded file.
+          In the BigQuery connection form, enter your <strong>Project ID</strong>,
+          optionally set a <strong>Default Dataset</strong>, then click
+          <strong>Import JSON…</strong> and select the downloaded file.
         </p>
       </article>
     </div>
@@ -138,7 +105,7 @@ const description =
         Google Cloud organization may block key creation by policy.
       </p>
       <p>
-        Google Cloud reference:
+        See the Google Cloud guide to
         <a
           href="https://cloud.google.com/iam/docs/keys-create-delete"
           target="_blank"
@@ -165,9 +132,11 @@ const description =
     <div class="cta-panel">
       <h2>Test your BigQuery connection</h2>
       <p>
-        Once the JSON key is ready, open BaseDeck, create the BigQuery
-        connection, and verify that the schema explorer loads with the expected
-        datasets.
+        Choose <strong>Test Connection</strong>. If you set a default dataset,
+        BaseDeck checks whether it can list that dataset’s tables. An empty dataset
+        can pass this check. Without a default, BaseDeck looks for at least one
+        accessible dataset. Open a table to check row access before
+        <a href={guides.mcp.href}>connecting an MCP client</a>.
       </p>
       <div class="hero-actions">
         <a
@@ -177,10 +146,10 @@ const description =
         >
           Download BaseDeck
         </a>
-        <a href="/guides" class="btn btn-secondary" data-testid="bigquery-guide-cta-guides-button">
+        <a href={guidesUrl} class="btn btn-secondary" data-testid="bigquery-guide-cta-guides-button">
           Browse all guides
         </a>
       </div>
     </div>
   </section>
-</MarketingLayout>
+</GuideLayout>

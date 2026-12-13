@@ -1,23 +1,34 @@
 import {
   allDownloadsUrl,
-  guides,
+  guideList,
+  guidesUrl,
+  licenseUrl,
+  productDescription,
+  repositoryUrl,
   siteName,
   siteOrigin,
   supportedDatabases,
+  type Guide,
 } from "./marketing-content";
 
 export type StructuredData = Record<string, unknown>;
 
 export function toAbsoluteUrl(path: string): string {
-  return new URL(path, siteOrigin).toString();
+  return new URL(path, siteOrigin).href;
 }
+
+const softwareId = toAbsoluteUrl("/#software");
+const websiteId = toAbsoluteUrl("/#website");
 
 export function createWebSiteSchema(): StructuredData {
   return {
     "@context": "https://schema.org",
     "@type": "WebSite",
+    "@id": websiteId,
     name: siteName,
-    url: siteOrigin,
+    url: toAbsoluteUrl("/"),
+    inLanguage: "en",
+    about: { "@id": softwareId },
   };
 }
 
@@ -36,50 +47,61 @@ export function createBreadcrumbList(
   };
 }
 
-export function createSoftwareApplicationSchema(input: {
-  description: string;
-  path?: string;
-}): StructuredData {
+export function createSoftwareApplicationSchema(): StructuredData {
   return {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
+    "@id": softwareId,
     name: siteName,
-    url: toAbsoluteUrl(input.path ?? "/"),
+    url: toAbsoluteUrl("/"),
+    sameAs: repositoryUrl,
+    license: licenseUrl,
     applicationCategory: "DeveloperApplication",
-    applicationSubCategory: "Database Management Software",
+    applicationSubCategory: "Database browser",
     operatingSystem: "macOS, Windows, Linux",
-    description: input.description,
+    description: productDescription,
     downloadUrl: toAbsoluteUrl(allDownloadsUrl),
+    image: toAbsoluteUrl("/apple-touch-icon.png"),
     screenshot: toAbsoluteUrl("/workspace.webp"),
-    softwareHelp: toAbsoluteUrl("/guides"),
+    softwareHelp: { "@id": toAbsoluteUrl(guidesUrl) },
     featureList: [
-      "Native desktop database browser for macOS, Windows, and Linux",
-      "Built-in read-only stdio MCP server for external AI clients",
-      "Encrypted local credential storage never exposed to MCP clients",
+      "Native desktop database browser with schema inspection and CSV export",
+      "Local read-only Model Context Protocol (MCP) server over stdio",
+      "Encrypted local credential storage",
       "Bounded read-only analytical SQL queries via MCP",
-      `Supports ${supportedDatabases.join(", ")}`,
+      `Supports ${supportedDatabases.map(({ name }) => name).join(", ")}`,
     ],
     isAccessibleForFree: true,
+    offers: {
+      "@type": "Offer",
+      price: 0,
+      priceCurrency: "USD",
+      url: toAbsoluteUrl(allDownloadsUrl),
+    },
   };
 }
 
-export function createHowToSchema(input: {
-  name: string;
-  description: string;
-  path: string;
-  steps: Array<{ name: string; text: string }>;
-}): StructuredData {
+export function createGuideSchema(
+  guide: Guide,
+  steps?: { name: string; text: string }[],
+): StructuredData {
+  const url = toAbsoluteUrl(guide.href);
   return {
     "@context": "https://schema.org",
-    "@type": "HowTo",
-    name: input.name,
-    description: input.description,
-    url: toAbsoluteUrl(input.path),
-    totalTime: "PT10M",
-    step: input.steps.map((step) => ({
+    "@type": steps ? "HowTo" : "TechArticle",
+    "@id": url,
+    url,
+    name: guide.title,
+    headline: guide.title,
+    description: guide.description,
+    inLanguage: "en",
+    about: { "@id": softwareId, "@type": "SoftwareApplication", name: siteName },
+    isPartOf: { "@id": toAbsoluteUrl(guidesUrl) },
+    step: steps?.map(({ name, text }, index) => ({
       "@type": "HowToStep",
-      name: step.name,
-      text: step.text,
+      position: index + 1,
+      name,
+      text,
     })),
   };
 }
@@ -88,11 +110,13 @@ export function createGuidesCollectionSchema(): StructuredData {
   return {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
+    "@id": toAbsoluteUrl(guidesUrl),
     name: `${siteName} Guides`,
-    url: toAbsoluteUrl("/guides"),
-    hasPart: guides.map((guide) => ({
-      "@type": "TechArticle",
-      headline: guide.title,
+    url: toAbsoluteUrl(guidesUrl),
+    isPartOf: { "@id": websiteId },
+    hasPart: guideList.map((guide) => ({
+      "@id": toAbsoluteUrl(guide.href),
+      name: guide.title,
       url: toAbsoluteUrl(guide.href),
       description: guide.description,
     })),
