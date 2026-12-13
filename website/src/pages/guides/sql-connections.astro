@@ -6,13 +6,13 @@ import { guides } from "../../lib/marketing-content";
 <GuideLayout guide={guides.sql} id="sql">
   <Fragment slot="intro">
     In BaseDeck, choose <strong>Add New Connection</strong> and select the database
-    type. Use <strong>Import from URL</strong> to fill in a connection string, or
-    enter the host, port, user, password, and database yourself.
+    type. For a server, enter its hostname and port or use <strong>Import from URL</strong>
+    when available. Use an account with read access to the data you need.
   </Fragment>
 
   <section class="section">
     <div class="section-header">
-      <h2>Choose a connection type</h2>
+      <h2>Database servers</h2>
       <p>
         These examples use a placeholder host and omit the password. Replace the
         host and user with your own, then enter the password in the form.
@@ -50,10 +50,129 @@ import { guides } from "../../lib/marketing-content";
         snapshot for analytical MCP queries that can be up to five seconds old.
       </p>
     </article>
+    <article class="guide-step" id="mysql-compatible">
+      <h3>MariaDB, SingleStore, StarRocks, and Apache Doris</h3>
+      <p>
+        Choose the matching type before importing a MySQL URL. MariaDB and
+        SingleStore use port <strong>3306</strong>. SingleStore starts with TLS on.
+        For StarRocks and Doris, use the frontend’s MySQL query port, usually
+        <strong>9030</strong>.
+      </p>
+    </article>
+    <article class="guide-step" id="postgres-compatible">
+      <h3>CockroachDB, Greenplum, and YugabyteDB</h3>
+      <p>
+        Choose the matching type before importing a PostgreSQL URL.
+        CockroachDB uses port <strong>26257</strong>, TLS, and <code>defaultdb</code>.
+        Greenplum uses <strong>5432</strong> and <code>postgres</code>.
+        For YugabyteDB use the YSQL endpoint, usually <strong>5433</strong>
+        and <code>yugabyte</code>.
+      </p>
+    </article>
+    <article class="guide-step" id="sqlserver">
+      <h3>Microsoft SQL Server</h3>
+      <p>
+        Use a SQL login, the instance’s TCP port (usually <strong>1433</strong>),
+        and the database name. TLS is on by default. Expand a schema such as
+        <code>dbo</code> to find your tables.
+      </p>
+    </article>
+    <article class="guide-step" id="oracle">
+      <h3>Oracle</h3>
+      <p>
+        Use the listener host, port (usually <strong>1521</strong>), and
+        <strong>Service Name</strong> for the database or pluggable database.
+        Choose TLS for a TCPS listener. Row previews require Oracle 12c or later.
+      </p>
+    </article>
+    <article class="guide-step" id="vertica">
+      <h3>Vertica</h3>
+      <p>Enter the database name, username, and password. The default port is <strong>5433</strong>.</p>
+    </article>
+  </section>
+
+  <section class="section">
+    <h2>Database files and hosted SQLite</h2>
+    <article class="guide-step" id="duckdb">
+      <h3>DuckDB and SQLite</h3>
+      <p>
+        Select DuckDB or <a href={guides.sqlite.href}>SQLite</a> and choose an existing file.
+        DuckDB opens read-only, with external file access and extension downloads
+        disabled. Close any other application that holds a write lock on the file.
+      </p>
+    </article>
+    <article class="guide-step" id="libsql">
+      <h3>libSQL, Turso, and Cloudflare D1</h3>
+      <p>
+        For Turso, import the <code>libsql://</code> database URL and enter the
+        token in <strong>API Token</strong>. Use the HTTP endpoint for a self-hosted
+        libSQL server. For <a href={guides.d1.href}>Cloudflare D1</a>, use a
+        Cloudflare API token and optionally pin the account and database.
+      </p>
+    </article>
+  </section>
+
+  <section class="section">
+    <h2>Analytics and cloud warehouses</h2>
+    <p>
+      For <a href={guides.bigquery.href}>BigQuery</a>, import a service account JSON key.
+      Cloud providers may charge for queries, including metadata and previews.
+    </p>
+    <article class="guide-step" id="clickhouse">
+      <h3>ClickHouse</h3>
+      <p>
+        Connect to the HTTP port (<strong>8123</strong>) or HTTPS port
+        (<strong>8443</strong>). Use the HTTPS endpoint for ClickHouse Cloud.
+      </p>
+    </article>
+    <article class="guide-step" id="redshift">
+      <h3>Amazon Redshift</h3>
+      <p>
+        Enter the endpoint and a database login. The defaults are port
+        <strong>5439</strong>, TLS, and database <code>dev</code>.
+      </p>
+    </article>
+    <article class="guide-step" id="athena">
+      <h3>Amazon Athena</h3>
+      <p>
+        Enter the AWS region, workgroup, access key ID, and secret access key.
+        Include the session token for temporary credentials. Set an S3 output
+        location if the workgroup does not supply a result location or manage
+        results. The catalog uses the default AWS data catalog.
+      </p>
+    </article>
+    <article class="guide-step" id="snowflake">
+      <h3>Snowflake</h3>
+      <p>
+        Enter the full account host, such as <code>org-account.snowflakecomputing.com</code>,
+        a programmatic access token, and the database. Supply a warehouse, role,
+        and schema if the account defaults do not apply. Use the stored case for names.
+      </p>
+    </article>
+    <article class="guide-step" id="trino">
+      <h3>Trino</h3>
+      <p>
+        Enter the coordinator host, port (default <strong>8080</strong>),
+        user, and catalog. Set the schema for unqualified names. Password
+        authentication requires TLS.
+      </p>
+    </article>
+    <article class="guide-step" id="influxdb">
+      <h3>InfluxDB 3</h3>
+      <p>
+        Enter the HTTP endpoint host, port (default <strong>8181</strong>),
+        database, and API token. Open the <code>iox</code> schema to browse
+        measurements with SQL.
+      </p>
+    </article>
   </section>
 
   <section class="section">
     <h2>Connect through an SSH tunnel</h2>
+    <p>
+      SSH forwarding is available for the MySQL and PostgreSQL families,
+      including Redshift, plus SQL Server and Oracle.
+    </p>
     <p>
       Keep the database server in <strong>Host</strong>. Use the address the SSH
       host can reach. Enable <strong>SSH Tunnel</strong> and put the SSH server
