@@ -45,6 +45,9 @@ func run(target string, skipInstaller, skipBuild bool) error {
 	osName, arch, _ := strings.Cut(target, "/")
 	var config struct {
 		Version string `json:"version"`
+		MacOS   struct {
+			MinimumSystemVersion string `json:"minimumSystemVersion"`
+		} `json:"macos"`
 		Updates struct {
 			PublicKey string `json:"publicKey"`
 		} `json:"updates"`
@@ -101,7 +104,10 @@ func run(target string, skipInstaller, skipBuild bool) error {
 			args = append(args, "-skip-installer")
 		}
 		command := exec.Command("go", args...)
-		command.Env = append(os.Environ(), "MYGO_UPDATER_PRIVATE_KEY="+key, "MYGO_LDFLAGS=-X main.version="+config.Version)
+		command.Env = append(os.Environ(), "CGO_ENABLED=1", "MYGO_UPDATER_PRIVATE_KEY="+key, "MYGO_LDFLAGS=-X main.version="+config.Version)
+		if osName == "darwin" {
+			command.Env = append(command.Env, "MACOSX_DEPLOYMENT_TARGET="+config.MacOS.MinimumSystemVersion)
+		}
 		command.Stdout = os.Stdout
 		command.Stderr = os.Stderr
 		if err := command.Run(); err != nil {

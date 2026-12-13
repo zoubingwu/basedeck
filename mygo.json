@@ -12,7 +12,7 @@
     "github": "zoubingwu/basedeck",
     "deltas": 0
   },
-  "macos": { "minimumSystemVersion": "12.0" },
+  "macos": { "minimumSystemVersion": "13.0" },
   "linux": { "webview": false, "formats": [], "command": "basedeck" },
   "windows": {
     "installDirName": "BaseDeck",

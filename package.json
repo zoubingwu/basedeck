@@ -6,8 +6,8 @@
   "type": "module",
   "description": "Native database browser and local MCP server",
   "scripts": {
-    "dev": "go tool mygo dev",
-    "build": "go tool mygo build",
+    "dev": "CGO_ENABLED=1 go tool mygo dev",
+    "build": "MACOSX_DEPLOYMENT_TARGET=13.0 CGO_ENABLED=1 go tool mygo build",
     "build:mac:release": "go run ./cmd/package-release -platform darwin/arm64",
     "build:win:release": "go run ./cmd/package-release -platform windows/amd64",
     "build:linux:release": "go run ./cmd/package-release -platform linux/amd64 && go run ./cmd/package-release -platform linux/arm64",
