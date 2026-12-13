@@ -35,6 +35,7 @@ type App struct {
 	connectionName       string
 	sidebar              float32
 	search               string
+	more                 map[string]connectors.CatalogRequest
 	roots                []string
 	nodes                map[string]model.Node
 	children             map[string][]string
@@ -231,6 +232,7 @@ func (a *App) connect(p model.Connection) {
 	}
 	a.connectionName = p.Label()
 	a.roots = nil
+	a.more = make(map[string]connectors.CatalogRequest)
 	a.nodes = map[string]model.Node{}
 	a.children = map[string][]string{}
 	a.loading = map[string]bool{}
@@ -273,15 +275,48 @@ func (a *App) connect(p model.Connection) {
 			a.win.SetTitle("BaseDeck - " + p.Label())
 			p.LastUsed = time.Now().UTC().Format(time.RFC3339)
 			go a.store.SaveConnection(p)
-			for _, n := range nodes {
-				a.roots = append(a.roots, n.ID)
-				a.nodes[n.ID] = n
-			}
+			a.appendCatalog(connectors.CatalogRequest{}, nodes)
 			a.outline.Generation++
 		})
 	}()
 }
+func (a *App) appendCatalog(r connectors.CatalogRequest, nodes []model.Node) {
+	ids := a.children[r.Parent]
+	if r.Parent == "" {
+		ids = a.roots
+	}
+	moreID := r.Parent + "/+"
+	if r.Offset > 0 {
+		ids = ids[:len(ids)-1]
+		delete(a.more, moreID)
+	}
+	limit := connectors.CatalogSize
+	// Cloud login probes can include an explicitly pinned dataset outside the listing.
+	if r.Parent == "" && (a.profile.Kind == "bigquery" || a.profile.Kind == "d1") {
+		limit = len(nodes)
+	}
+	for _, n := range nodes[:min(len(nodes), limit)] {
+		ids = append(ids, n.ID)
+		a.nodes[n.ID] = n
+	}
+	if len(nodes) > limit {
+		r.Offset += connectors.CatalogSize
+		a.more[moreID] = r
+		a.nodes[moreID] = model.Node{ID: moreID, Label: "Load more…"}
+		ids = append(ids, moreID)
+	}
+	if r.Parent == "" {
+		a.roots = ids
+	} else {
+		a.children[r.Parent] = ids
+	}
+}
+
 func (a *App) loadChildren(id string) {
+	r, more := a.more[id]
+	if !more {
+		r.Parent = id
+	}
 	if a.loading[id] {
 		return
 	}
@@ -291,7 +326,7 @@ func (a *App) loadChildren(id string) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		nodes, err := a.data.Catalog(ctx, p, id)
+		nodes, err := a.data.Browse(ctx, p, r)
 		a.win.Update(func() {
 			if generation != a.connectionGeneration {
 				return
@@ -303,12 +338,7 @@ func (a *App) loadChildren(id string) {
 				a.showError(a.win, "Couldn’t browse "+a.nodes[id].Label, err)
 				return
 			}
-			ids := []string{}
-			for _, n := range nodes {
-				ids = append(ids, n.ID)
-				a.nodes[n.ID] = n
-			}
-			a.children[id] = ids
+			a.appendCatalog(r, nodes)
 			a.outline.Generation++
 		})
 	}()

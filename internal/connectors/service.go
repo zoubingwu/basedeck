@@ -301,15 +301,41 @@ func rootNodes(kind string, page model.Page, err error) ([]model.Node, error) {
 	return items, nil
 }
 
+const CatalogSize = 200
+
+type CatalogRequest struct {
+	Parent string
+	Offset int
+}
+
 func (s *Service) Catalog(ctx context.Context, p model.Connection, parent string) ([]model.Node, error) {
+	return s.Browse(ctx, p, CatalogRequest{Parent: parent})
+}
+
+// Browse returns one extra node when another page exists.
+func (s *Service) Browse(ctx context.Context, p model.Connection, r CatalogRequest) ([]model.Node, error) {
+	if r.Offset < 0 || r.Offset > int(^uint(0)>>1)-CatalogSize-1 {
+		return nil, errors.New("invalid catalog offset")
+	}
+	nodes, err := s.catalogWindow(ctx, p, r.Parent, r.Offset)
+	if err != nil {
+		return nil, err
+	}
+	if p.Kind == "bigquery" || (p.Kind == "d1" && r.Parent == "") || ((p.Kind == "sqlite" || p.Kind == "libsql") && r.Parent == "") {
+		nodes = nodes[min(len(nodes), r.Offset):]
+	}
+	return nodes[:min(len(nodes), CatalogSize+1)], nil
+}
+
+func (s *Service) catalogWindow(ctx context.Context, p model.Connection, parent string, offset int) ([]model.Node, error) {
 	if p.Kind == "bigquery" {
-		return s.bigQueryCatalog(ctx, p, parent)
+		return s.bigQueryCatalog(ctx, p, parent, offset+CatalogSize+1)
 	}
 	if p.Kind == "d1" && parent == "" {
 		return s.d1Catalog(ctx, p)
 	}
 	if parent == "" {
-		page, err := s.query(ctx, p, rootSQL(p.Kind))
+		page, err := s.query(ctx, p, catalogSQL(p.Kind, rootSQL(p.Kind), offset))
 		return rootNodes(p.Kind, page, err)
 	}
 	namespace, err := decodeNode(parent)
@@ -326,11 +352,11 @@ func (s *Service) Catalog(ctx context.Context, p model.Connection, parent string
 			p.Options = cloneOptions(p.Options)
 			p.Options["_namespace"] = namespace
 		}
-		page, err = s.query(ctx, p, "SELECT name,type FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' ORDER BY name")
+		page, err = s.query(ctx, p, catalogSQL(p.Kind, "SELECT name,type FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' ORDER BY name", offset))
 	case "vertica":
-		page, err = s.query(ctx, p, tableSQL(p.Kind), namespace, namespace)
+		page, err = s.query(ctx, p, catalogSQL(p.Kind, tableSQL(p.Kind), offset), namespace, namespace)
 	default:
-		page, err = s.query(ctx, p, tableSQL(p.Kind), namespace)
+		page, err = s.query(ctx, p, catalogSQL(p.Kind, tableSQL(p.Kind), offset), namespace)
 	}
 	if err != nil {
 		return nil, err
