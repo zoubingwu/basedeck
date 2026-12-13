@@ -56,10 +56,15 @@ func (s *Service) Query(ctx context.Context, p model.Connection, input, namespac
 		}
 		p.Options = cloneOptions(p.Options)
 		p.Options["_namespace"] = namespace
-		page, err = s.d1AnalyticalQuery(ctx, p, input)
+		page, err = s.remoteSQLiteQuery(ctx, p, input, limit)
+	case "libsql":
+		page, err = s.remoteSQLiteQuery(ctx, p, input, limit)
+	case "clickhouse", "trino", "influxdb", "snowflake", "athena":
+		page, err = s.apiQuery(ctx, p, input, limit)
 	case "bigquery":
 		page, err = s.bigQueryAnalyticalQuery(ctx, p, input, limit)
-	case "postgres", "mysql", "tidb", "sqlite":
+	case "postgres", "mysql", "tidb", "sqlite", "mariadb", "doris", "starrocks", "singlestore",
+		"yugabytedb", "cockroachdb", "redshift", "greenplum", "sqlserver", "oracle", "vertica", "duckdb":
 		page, err = s.sqlAnalyticalQuery(ctx, p, input, limit)
 	default:
 		return QueryResult{}, errors.New("unsupported database type")
@@ -105,42 +110,30 @@ func (s *Service) sqlAnalyticalQuery(ctx context.Context, p model.Connection, qu
 	if err != nil {
 		return model.Page{}, err
 	}
-	if p.Kind == "mysql" || p.Kind == "tidb" {
-		// A private physical connection confines the session timeout and TiDB
-		// snapshot to this query, including after cancellation.
-		db := sql.OpenDB(h.connector)
-		defer db.Close()
-		conn, err := db.Conn(ctx)
+	switch p.Kind {
+	case "mysql", "tidb", "mariadb":
+		return mysqlQuery(ctx, h, p, query, limit)
+	case "duckdb", "sqlserver", "singlestore", "doris", "starrocks":
+		// DuckDB is opened read-only. These network drivers do not expose
+		// read-only transactions. Use one validated SELECT and a bounded cursor.
+		return queryDBLimit(ctx, h.db, limit, query)
+	case "oracle":
+		tx, err := h.db.BeginTx(ctx, nil)
 		if err != nil {
 			return model.Page{}, err
 		}
-		defer conn.Close()
-		if _, err = conn.ExecContext(ctx, fmt.Sprintf("SET SESSION max_execution_time = %d", queryTimeout.Milliseconds())); err != nil {
+		defer tx.Rollback()
+		if _, err = tx.ExecContext(ctx, "SET TRANSACTION READ ONLY"); err != nil {
 			return model.Page{}, err
 		}
-		useSnapshot := p.Kind == "tidb"
-		if !useSnapshot {
-			var version string
-			if err := conn.QueryRowContext(ctx, "SELECT VERSION()").Scan(&version); err != nil {
-				return model.Page{}, err
-			}
-			useSnapshot = strings.Contains(strings.ToLower(version), "tidb")
-		}
-		begin := "START TRANSACTION READ ONLY"
-		if useSnapshot {
-			begin = "START TRANSACTION READ ONLY AS OF TIMESTAMP TIDB_BOUNDED_STALENESS(NOW(3) - INTERVAL 5 SECOND, NOW(3))"
-		}
-		if _, err := conn.ExecContext(ctx, begin); err != nil {
-			return model.Page{}, err
-		}
-		return queryDBLimit(ctx, conn, limit, query)
+		return queryDBLimit(ctx, tx, limit, query)
 	}
 	tx, err := h.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return model.Page{}, err
 	}
 	defer tx.Rollback()
-	if p.Kind == "postgres" {
+	if p.Driver() == "postgres" && p.Kind != "redshift" {
 		if _, err := tx.ExecContext(ctx, fmt.Sprintf("SET LOCAL statement_timeout = %d", queryTimeout.Milliseconds())); err != nil {
 			return model.Page{}, err
 		}
@@ -148,21 +141,59 @@ func (s *Service) sqlAnalyticalQuery(ctx context.Context, p model.Connection, qu
 	return queryDBLimit(ctx, tx, limit, query)
 }
 
-// Ask D1's SQLite compiler whether this program opens any write transaction.
+func mysqlQuery(ctx context.Context, h *handle, p model.Connection, query string, limit int) (model.Page, error) {
+	// A private physical connection confines the session timeout and TiDB
+	// snapshot to this query, including after cancellation.
+	db := sql.OpenDB(h.connector)
+	defer db.Close()
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return model.Page{}, err
+	}
+	defer conn.Close()
+	timeout := fmt.Sprintf("SET SESSION max_execution_time = %d", queryTimeout.Milliseconds())
+	if p.Kind == "mariadb" {
+		timeout = fmt.Sprintf("SET SESSION max_statement_time = %d", int(queryTimeout.Seconds()))
+	}
+	if _, err = conn.ExecContext(ctx, timeout); err != nil {
+		return model.Page{}, err
+	}
+	useSnapshot := p.Kind == "tidb"
+	if p.Kind == "mysql" {
+		var version string
+		if err := conn.QueryRowContext(ctx, "SELECT VERSION()").Scan(&version); err != nil {
+			return model.Page{}, err
+		}
+		useSnapshot = strings.Contains(strings.ToLower(version), "tidb")
+	}
+	begin := "START TRANSACTION READ ONLY"
+	if useSnapshot {
+		begin = "START TRANSACTION READ ONLY AS OF TIMESTAMP TIDB_BOUNDED_STALENESS(NOW(3) - INTERVAL 5 SECOND, NOW(3))"
+	}
+	if _, err := conn.ExecContext(ctx, begin); err != nil {
+		return model.Page{}, err
+	}
+	return queryDBLimit(ctx, conn, limit, query)
+}
+
+// Ask the remote SQLite compiler whether this program opens any write transaction.
 // EXPLAIN only compiles the statement, including any referenced views.
-func (s *Service) d1AnalyticalQuery(ctx context.Context, p model.Connection, query string) (model.Page, error) {
-	plan, err := s.d1Query(ctx, p, "EXPLAIN "+query)
+func (s *Service) remoteSQLiteQuery(ctx context.Context, p model.Connection, query string, limit int) (model.Page, error) {
+	plan, err := s.query(ctx, p, "EXPLAIN "+query)
 	if err != nil {
 		return model.Page{}, err
 	}
 	if plan.HasMore || len(plan.Rows) == 0 || len(plan.Columns) < 4 || !strings.EqualFold(plan.Columns[1], "opcode") || !strings.EqualFold(plan.Columns[3], "p2") {
-		return model.Page{}, errors.New("could not verify the D1 query plan")
+		return model.Page{}, errors.New("could not verify the SQLite query plan")
 	}
 	for _, row := range plan.Rows {
 		op := cell(row, 1)
 		if op == "" || (op == "Transaction" && cell(row, 3) != "0") || op == "OpenWrite" || op == "VUpdate" {
-			return model.Page{}, errors.New("D1 query plan may write data")
+			return model.Page{}, errors.New("SQLite query plan may write data")
 		}
+	}
+	if p.Kind == "libsql" {
+		return s.apiQuery(ctx, p, query, limit)
 	}
 	return s.d1Query(ctx, p, query)
 }

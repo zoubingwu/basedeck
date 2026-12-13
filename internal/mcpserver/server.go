@@ -136,7 +136,7 @@ func (s *server) protocol(version string) *mcp.Server {
 		out, err := s.data.Read(ctx, p, in.Entity, in.Limit, in.Offset)
 		return nil, out, err
 	})
-	queryTool := tool("query", "Run one analytical SELECT on a saved connection. Supports JOIN, GROUP BY, subqueries, non-recursive CTEs and window functions. Use the kind from list_connections and fields from get_entity_schema. Validated SQL is executed verbatim. Results contain columns, rows and truncated; maximum 500 rows and 2 MiB. Use an ordered SQL LIMIT/OFFSET for subsequent pages. On database errors the first text block is the original message, followed by native diagnostics when available.")
+	queryTool := tool("query", "Run one analytical SELECT on a saved connection. Supports JOIN, GROUP BY, subqueries, non-recursive CTEs and window functions. Use the kind from list_connections and fields from get_entity_schema. Validated SQL is executed verbatim. Results contain columns, rows and truncated; maximum 500 rows and 2 MiB. Use ordered LIMIT/OFFSET where supported or read_entity for table paging. Database errors include native diagnostics when available.")
 	schema, err := jsonschema.For[connectors.QueryResult](nil)
 	if err != nil {
 		panic(err)

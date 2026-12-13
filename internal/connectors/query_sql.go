@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	ast "github.com/rqlite/sql"
+	"github.com/zoubingwu/basedeck/internal/model"
 )
 
 var queryIdentifier = regexp.MustCompile(`^[\pL\pN_.$ -]+$`)
@@ -59,6 +60,9 @@ func validateSyntax(kind string, stmt ast.Statement) error {
 		case *ast.ReturningClause:
 			return nil, errors.New("execute returns rowsAffected, omit RETURNING")
 		case *ast.Ident:
+			if (kind == "oracle" || kind == "snowflake") && strings.EqualFold(n.Name, "nextval") {
+				return nil, errors.New("advancing sequences is not supported")
+			}
 			if !queryIdentifier.MatchString(n.Name) {
 				return nil, errors.New("unsupported identifier in SQL")
 			}
@@ -110,7 +114,7 @@ func validateQueryTokens(kind, input string) error {
 	if !utf8.ValidString(input) {
 		return errors.New("SQL must be valid UTF-8")
 	}
-	sqlite := kind == "sqlite" || kind == "d1"
+	sqlite := kind == "sqlite" || kind == "d1" || kind == "libsql"
 	if !sqlite && strings.Contains(input, `\`) {
 		return errors.New("backslash escapes are not supported in SQL")
 	}
@@ -127,31 +131,33 @@ func validateQueryTokens(kind, input string) error {
 		case ast.ILLEGAL, ast.COMMENT, ast.BIND:
 			return errors.New("invalid token, comment, hint or placeholder in SQL")
 		case ast.QIDENT:
-			if !sqlite && runes[pos.Offset] == '[' {
-				return errors.New("bracketed identifiers require SQLite")
+			if !sqlite && kind != "sqlserver" && runes[pos.Offset] == '[' {
+				return errors.New("bracketed identifiers require SQLite or SQL Server")
 			}
 		case ast.BIDENT:
-			if kind == "postgres" {
-				return errors.New("PostgreSQL identifiers use double quotes")
+			if !sqlite && model.Database(kind).Driver != "mysql" && kind != "bigquery" && kind != "clickhouse" {
+				return errors.New("use double quotes for identifiers on this database")
 			}
 		}
 	}
 }
 
 func supportedFunction(kind, name string) bool {
+	driver := model.Database(kind).Driver
+	sqlite := kind == "sqlite" || kind == "d1" || kind == "libsql"
 	switch strings.ToLower(name) {
 	case "count", "sum", "avg", "min", "max", "round", "abs", "coalesce", "nullif",
 		"lower", "upper", "length", "trim", "substr", "row_number", "rank", "dense_rank",
 		"lag", "lead", "first_value", "last_value", "ntile":
 		return true
 	case "string_agg":
-		return kind == "postgres" || kind == "bigquery"
+		return driver == "postgres" || kind == "bigquery" || kind == "duckdb" || kind == "sqlserver"
 	case "ifnull":
-		return kind != "postgres"
+		return sqlite || driver == "mysql" || kind == "bigquery" || kind == "duckdb" || kind == "clickhouse" || kind == "snowflake"
 	case "countif":
 		return kind == "bigquery"
 	case "group_concat":
-		return kind == "mysql" || kind == "tidb" || kind == "sqlite" || kind == "d1"
+		return driver == "mysql" || sqlite || kind == "duckdb"
 	}
 	return false
 }

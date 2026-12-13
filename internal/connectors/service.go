@@ -3,7 +3,6 @@ package connectors
 import (
 	"context"
 	"crypto/sha256"
-	"crypto/tls"
 	"database/sql"
 	"database/sql/driver"
 	"encoding/base64"
@@ -11,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"net"
 	"net/http"
 	"net/url"
@@ -22,8 +20,6 @@ import (
 	"time"
 
 	"github.com/go-sql-driver/mysql"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/zoubingwu/basedeck/internal/model"
 	"golang.org/x/oauth2"
 	_ "modernc.org/sqlite"
@@ -97,56 +93,18 @@ func (s *Service) database(ctx context.Context, p model.Connection) (*handle, er
 		p.Options["host"] = "127.0.0.1"
 		p.Options["port"] = forwarding.port
 	}
-	switch p.Kind {
-	case "mysql", "tidb":
-		cfg := mysql.NewConfig()
-		cfg.Net = "tcp"
-		cfg.Addr = net.JoinHostPort(p.String("host"), fmt.Sprint(databasePort(p)))
-		cfg.User = p.String("user")
-		cfg.Passwd = p.String("password")
-		cfg.DBName = p.String("dbName")
-		cfg.Timeout = 15 * time.Second
-		cfg.ReadTimeout = 30 * time.Second
-		cfg.WriteTimeout = 15 * time.Second
-		cfg.ParseTime = false
-		cfg.MultiStatements = false
-		if p.Bool("useTLS") {
-			cfg.TLS = &tls.Config{ServerName: originalHost, MinVersion: tls.VersionTLS12}
-		}
-		conn, e := mysql.NewConnector(cfg)
-		if e != nil {
-			err = e
-		} else {
-			connector = conn
-			db = sql.OpenDB(conn)
-		}
-	case "postgres":
-		name := p.String("dbName")
-		if name == "" {
-			name = "postgres"
-		}
-		u := url.URL{Scheme: "postgres", Host: net.JoinHostPort(p.String("host"), fmt.Sprint(p.Int("port", 5432))), Path: "/" + name, User: url.UserPassword(p.String("user"), p.String("password"))}
-		q := u.Query()
-		q.Set("sslmode", "disable")
-		if p.Bool("useTLS") {
-			q.Set("sslmode", "verify-full")
-		}
-		q.Set("connect_timeout", "15")
-		u.RawQuery = q.Encode()
-		cfg, e := pgx.ParseConfig(u.String())
-		if e != nil {
-			err = e
-		} else {
-			if cfg.TLSConfig != nil {
-				cfg.TLSConfig.ServerName = originalHost
-			}
-			connector = stdlib.GetConnector(*cfg)
-			db = sql.OpenDB(connector)
-		}
+	switch p.Driver() {
+	case "duckdb":
+		db, err = openDuckDB(p)
+	case "vertica":
+		db, err = openVertica(p)
 	case "sqlite":
 		db, err = openSQLite(p, false)
 	default:
-		err = errors.New("not a SQL connection")
+		connector, err = sqlConnector(p, originalHost)
+		if err == nil {
+			db = sql.OpenDB(connector)
+		}
 	}
 	if err != nil {
 		if forwarding != nil {
@@ -159,7 +117,7 @@ func (s *Service) database(ctx context.Context, p model.Connection) (*handle, er
 	db.SetConnMaxIdleTime(time.Minute)
 	db.SetConnMaxLifetime(10 * time.Minute)
 	err = db.PingContext(ctx)
-	if (p.Kind == "mysql" || p.Kind == "tidb") && interruptedMySQL(err) && ctx.Err() == nil {
+	if p.Driver() == "mysql" && interruptedMySQL(err) && ctx.Err() == nil {
 		err = db.PingContext(ctx)
 		if interruptedMySQL(err) {
 			err = fmt.Errorf("Connection to %s closed during MySQL connection setup. Check network access to this host and port: %w", net.JoinHostPort(originalHost, fmt.Sprint(originalPort)), err)
@@ -233,15 +191,6 @@ func cloneOptions(src map[string]any) map[string]any {
 	}
 	return dst
 }
-func databasePort(p model.Connection) int {
-	port := 3306
-	if p.Kind == "tidb" {
-		port = 4000
-	} else if p.Kind == "postgres" {
-		port = 5432
-	}
-	return p.Int("port", port)
-}
 func (s *Service) Test(ctx context.Context, p model.Connection) error {
 	_, err := s.OpenCatalog(ctx, p)
 	return err
@@ -252,23 +201,16 @@ func decodeNode(id string) (string, error) {
 	b, err := base64.RawURLEncoding.DecodeString(id)
 	return string(b), err
 }
-func quote(kind, name string) string {
-	q := "\""
-	if kind == "mysql" || kind == "tidb" {
-		q = "`"
-	}
-	return q + strings.ReplaceAll(name, q, q+q) + q
-}
-func target(kind string, e model.Entity) string {
-	if kind == "sqlite" {
-		return quote(kind, "main") + "." + quote(kind, e.Name)
-	}
-	return quote(kind, e.Namespace) + "." + quote(kind, e.Name)
-}
-
 func (s *Service) query(ctx context.Context, p model.Connection, query string, args ...any) (model.Page, error) {
-	if p.Kind == "d1" {
+	switch p.Kind {
+	case "d1":
 		return s.d1Query(ctx, p, query, args...)
+	case "libsql", "clickhouse", "trino", "influxdb", "snowflake", "athena":
+		statement, err := metadataSQL(p.Kind, query, args)
+		if err != nil {
+			return model.Page{}, err
+		}
+		return s.apiQuery(ctx, p, statement, 10000)
 	}
 	h, err := s.database(ctx, p)
 	if err != nil {
@@ -302,8 +244,7 @@ func queryDBLimit(ctx context.Context, db rowQuerier, limit int, query string, a
 		return model.Page{}, err
 	}
 	types, _ := rows.ColumnTypes()
-	page := model.Page{Columns: columns, Rows: [][]any{}}
-	size := 0
+	page := pageBuffer{Page: model.Page{Columns: columns, Rows: [][]any{}}, limit: limit}
 	for rows.Next() {
 		if len(page.Rows) == limit {
 			page.HasMore = true
@@ -315,42 +256,22 @@ func queryDBLimit(ctx context.Context, db rowQuerier, limit int, query string, a
 			ptrs[i] = &values[i]
 		}
 		if err := rows.Scan(ptrs...); err != nil {
-			return page, err
+			return page.Page, err
 		}
 		for i, v := range values {
-			switch x := v.(type) {
-			case []byte:
-				values[i] = string(x)
-			case int64, uint64:
-				values[i] = fmt.Sprint(x)
-			case float64:
-				if math.IsNaN(x) || math.IsInf(x, 0) {
-					values[i] = fmt.Sprint(x)
-				}
-			case time.Time:
-				values[i] = x.Format(time.RFC3339Nano)
+			typ := ""
+			if i < len(types) {
+				typ = types[i].DatabaseTypeName()
 			}
-			if i < len(types) && strings.Contains(strings.ToUpper(types[i].DatabaseTypeName()), "BLOB") {
-				if x, ok := v.([]byte); ok {
-					values[i] = "base64:" + base64.StdEncoding.EncodeToString(x)
-				}
-			}
+			values[i] = sqlValue(v, typ)
 		}
-		b, _ := json.Marshal(values)
-		size += len(b)
-		if size > MaxBytes {
-			page.Truncated = true
-			page.HasMore = true
-			if len(page.Rows) == 0 {
-				page.NextOffset = 1
-			}
+		if !page.addRow(values) {
 			break
 		}
-		page.Rows = append(page.Rows, values)
-		page.NextOffset = len(page.Rows)
 	}
-	return page, rows.Err()
+	return page.Page, rows.Err()
 }
+
 func cell(row []any, i int) string {
 	if i >= len(row) || row[i] == nil {
 		return ""
@@ -358,19 +279,14 @@ func cell(row []any, i int) string {
 	return fmt.Sprint(row[i])
 }
 
-func sqlRoots(ctx context.Context, kind string, db *sql.DB) ([]model.Node, error) {
-	query := "SHOW DATABASES"
-	switch kind {
-	case "postgres":
-		query = "SELECT schema_name FROM information_schema.schemata ORDER BY schema_name"
-	case "sqlite":
-		query = "SELECT name FROM main.sqlite_master LIMIT 1"
-	}
-	page, err := queryDB(ctx, db, query)
+func rootNodes(kind string, page model.Page, err error) ([]model.Node, error) {
 	if err != nil {
 		return nil, err
 	}
-	if kind == "sqlite" {
+	if page.HasMore || page.Truncated {
+		return nil, errors.New("catalog exceeds the safe response limit; narrow the connection scope")
+	}
+	if kind == "sqlite" || kind == "libsql" {
 		return []model.Node{{ID: nodeID("main"), Label: "main", Branch: true}}, nil
 	}
 	items := make([]model.Node, 0, len(page.Rows))
@@ -389,31 +305,28 @@ func (s *Service) Catalog(ctx context.Context, p model.Connection, parent string
 		return s.d1Catalog(ctx, p)
 	}
 	if parent == "" {
-		h, err := s.database(ctx, p)
-		if err != nil {
-			return nil, err
-		}
-		return sqlRoots(ctx, p.Kind, h.db)
+		page, err := s.query(ctx, p, rootSQL(p.Kind))
+		return rootNodes(p.Kind, page, err)
 	}
 	namespace, err := decodeNode(parent)
 	if err != nil {
 		return nil, err
 	}
+	if err := checkNamespace(p.Kind, namespace); err != nil {
+		return nil, err
+	}
 	var page model.Page
 	switch p.Kind {
-	case "mysql", "tidb":
-		page, err = s.query(ctx, p, "SELECT TABLE_NAME,TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA=? ORDER BY TABLE_NAME", namespace)
-	case "postgres":
-		page, err = s.query(ctx, p, "SELECT table_name,table_type FROM information_schema.tables WHERE table_schema=$1 ORDER BY table_name", namespace)
-	case "sqlite", "d1":
-		if p.Kind == "sqlite" && namespace != "main" {
-			return nil, errors.New("invalid SQLite namespace")
-		}
+	case "sqlite", "d1", "libsql":
 		if p.Kind == "d1" {
 			p.Options = cloneOptions(p.Options)
 			p.Options["_namespace"] = namespace
 		}
 		page, err = s.query(ctx, p, "SELECT name,type FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' ORDER BY name")
+	case "vertica":
+		page, err = s.query(ctx, p, tableSQL(p.Kind), namespace, namespace)
+	default:
+		page, err = s.query(ctx, p, tableSQL(p.Kind), namespace)
 	}
 	if err != nil {
 		return nil, err
@@ -434,48 +347,48 @@ func (s *Service) Catalog(ctx context.Context, p model.Connection, parent string
 }
 
 func (s *Service) Schema(ctx context.Context, p model.Connection, e model.Entity) (model.Schema, error) {
-	if e.Name == "" || e.Namespace == "" {
+	if !validName(e.Name) || !validName(e.Namespace) {
 		return model.Schema{}, errors.New("namespace and entity name are required")
 	}
 	if p.Kind == "bigquery" {
 		return s.bigQuerySchema(ctx, p, e)
 	}
 	result := model.Schema{Entity: e, Fields: []model.Field{}}
-	var page model.Page
-	var err error
+	if err := checkNamespace(p.Kind, e.Namespace); err != nil {
+		return result, err
+	}
 	switch p.Kind {
-	case "mysql", "tidb":
-		page, err = s.query(ctx, p, "SELECT COLUMN_NAME,COLUMN_TYPE,IS_NULLABLE,COLUMN_DEFAULT,COLUMN_KEY,COLUMN_COMMENT FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=? AND TABLE_NAME=? ORDER BY ORDINAL_POSITION", e.Namespace, e.Name)
-	case "postgres":
-		page, err = s.query(ctx, p, `SELECT c.column_name,c.udt_name,c.is_nullable,c.column_default,CASE WHEN EXISTS (SELECT 1 FROM information_schema.table_constraints t JOIN information_schema.key_column_usage k ON k.constraint_name=t.constraint_name AND k.constraint_schema=t.constraint_schema AND k.table_name=t.table_name WHERE t.constraint_type='PRIMARY KEY' AND t.table_schema=c.table_schema AND t.table_name=c.table_name AND k.column_name=c.column_name) THEN 'PRI' ELSE '' END,COALESCE(col_description(format('%I.%I',c.table_schema,c.table_name)::regclass,c.ordinal_position),'') FROM information_schema.columns c WHERE c.table_schema=$1 AND c.table_name=$2 ORDER BY c.ordinal_position`, e.Namespace, e.Name)
-	case "sqlite", "d1":
-		if p.Kind == "sqlite" && e.Namespace != "main" {
-			return result, errors.New("invalid SQLite namespace")
-		}
+	case "sqlite", "d1", "libsql":
 		if p.Kind == "d1" {
 			p.Options = cloneOptions(p.Options)
 			p.Options["_namespace"] = e.Namespace
 		}
-		page, err = s.query(ctx, p, "PRAGMA table_info("+quote("sqlite", e.Name)+")")
-		if err == nil {
-			for _, r := range page.Rows {
-				f := model.Field{Name: cell(r, 1), Type: cell(r, 2), Nullable: cell(r, 3) != "1", PrimaryKey: cell(r, 5) != "0"}
-				if len(r) > 4 && r[4] != nil {
-					v := cell(r, 4)
-					f.Default = &v
-				}
-				result.Fields = append(result.Fields, f)
-			}
-			return s.finishSchema(ctx, p, result)
+		page, err := s.query(ctx, p, "PRAGMA table_info("+quote("sqlite", e.Name)+")")
+		if err != nil {
+			return result, err
 		}
-	default:
-		err = errors.New("unsupported connector")
+		if page.HasMore || page.Truncated {
+			return result, errors.New("schema exceeds the safe response limit")
+		}
+		for _, r := range page.Rows {
+			f := model.Field{Name: cell(r, 1), Type: cell(r, 2), Nullable: cell(r, 3) != "1", PrimaryKey: cell(r, 5) != "0"}
+			if len(r) > 4 && r[4] != nil {
+				v := cell(r, 4)
+				f.Default = &v
+			}
+			result.Fields = append(result.Fields, f)
+		}
+		return s.finishSchema(ctx, p, result)
 	}
+	page, err := s.columns(ctx, p, e)
 	if err != nil {
 		return result, err
 	}
+	if page.HasMore || page.Truncated {
+		return result, errors.New("schema exceeds the safe response limit")
+	}
 	for _, r := range page.Rows {
-		f := model.Field{Name: cell(r, 0), Type: cell(r, 1), Nullable: cell(r, 2) == "YES", PrimaryKey: cell(r, 4) == "PRI", Description: cell(r, 5)}
+		f := model.Field{Name: cell(r, 0), Type: cell(r, 1), Nullable: nullable(cell(r, 2)), PrimaryKey: cell(r, 4) == "PRI", Description: cell(r, 5)}
 		if len(r) > 3 && r[3] != nil {
 			v := cell(r, 3)
 			f.Default = &v
@@ -489,22 +402,20 @@ func (s *Service) Read(ctx context.Context, p model.Connection, e model.Entity, 
 	if limit < 1 || limit > MaxRows || offset < 0 || offset > 1_000_000 {
 		return model.Page{}, errors.New("limit must be 1–500 and offset 0–1000000")
 	}
-	if e.Name == "" || e.Namespace == "" {
+	if !validName(e.Name) || !validName(e.Namespace) {
 		return model.Page{}, errors.New("namespace and entity name are required")
 	}
 	if p.Kind == "bigquery" {
 		return s.bigQueryRead(ctx, p, e, limit, offset)
 	}
-	if p.Kind == "sqlite" && e.Namespace != "main" {
-		return model.Page{}, errors.New("invalid SQLite namespace")
+	if err := checkNamespace(p.Kind, e.Namespace); err != nil {
+		return model.Page{}, err
 	}
-	table := target(p.Kind, e)
 	if p.Kind == "d1" {
 		p.Options = cloneOptions(p.Options)
 		p.Options["_namespace"] = e.Namespace
-		table = quote("sqlite", e.Name)
 	}
-	query := fmt.Sprintf("SELECT * FROM %s LIMIT %d OFFSET %d", table, limit+1, offset)
+	query := previewSQL(p.Kind, e, limit+1, offset)
 	page, err := s.query(ctx, p, query)
 	if err != nil {
 		return page, err
