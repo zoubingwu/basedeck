@@ -37,11 +37,12 @@ func main() {
 	must(run(*platform, *skipInstaller, *skipBuild))
 }
 func run(target string, skipInstaller, skipBuild bool) error {
-	parts := strings.Split(target, "/")
-	if len(parts) != 2 || (parts[0] != "darwin" && parts[0] != "windows") {
-		return errors.New("release target must be darwin/arm64, darwin/amd64, windows/amd64 or windows/arm64")
+	switch target {
+	case "darwin/arm64", "darwin/amd64", "windows/amd64", "windows/arm64", "linux/amd64", "linux/arm64":
+	default:
+		return fmt.Errorf("unsupported release target: %s", target)
 	}
-	osName, arch := parts[0], parts[1]
+	osName, arch, _ := strings.Cut(target, "/")
 	var config struct {
 		Version string `json:"version"`
 		Updates struct {
@@ -133,6 +134,14 @@ func run(target string, skipInstaller, skipBuild bool) error {
 	if err := prepareArtifacts(config.Version); err != nil {
 		return err
 	}
+	if osName == "linux" {
+		for _, path := range []string{manifestPath, archive, filepath.Join(stage, "install.sh")} {
+			if err := copyFile(path, filepath.Join("artifacts", filepath.Base(path))); err != nil {
+				return err
+			}
+		}
+		return writeChecksums(target, config.Version)
+	}
 	entries, err := os.ReadDir(stage)
 	if err != nil {
 		return err
@@ -191,6 +200,10 @@ func run(target string, skipInstaller, skipBuild bool) error {
 	if err := os.WriteFile(filepath.Join("artifacts", prefix+"-update.json"), b, 0644); err != nil {
 		return err
 	}
+	return writeChecksums(target, config.Version)
+}
+
+func writeChecksums(target, version string) error {
 	files, err := os.ReadDir("artifacts")
 	if err != nil {
 		return err
@@ -210,7 +223,7 @@ func run(target string, skipInstaller, skipBuild bool) error {
 	if err := os.WriteFile(filepath.Join("artifacts", "SHA256SUMS"), []byte(sums.String()), 0644); err != nil {
 		return err
 	}
-	fmt.Printf("Verified signed native update and legacy feed for %s v%s\n", target, config.Version)
+	fmt.Printf("Verified signed native update for %s v%s\n", target, version)
 	return nil
 }
 func prepareArtifacts(version string) error {

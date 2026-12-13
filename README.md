@@ -106,17 +106,21 @@ Existing saved SQL and agent history are left on disk, but are not part of the n
 go run ./cmd/package-release -platform darwin/arm64
 go run ./cmd/package-release -platform darwin/amd64
 go run ./cmd/package-release -platform windows/amd64
+go run ./cmd/package-release -platform linux/amd64
+go run ./cmd/package-release -platform linux/arm64
 ```
 
 Set `MYGO_UPDATER_PRIVATE_KEY`, or `BASEDECK_UPDATE_KEY_FILE` pointing at the persistent private key. On the author's Mac, the default file is `~/Library/Application Support/BaseDeck/release-keys/mygo-update.key`. No private key belongs in this repository. CI uses the public release repository's `MYGO_UPDATER_PRIVATE_KEY` secret. Windows installers need NSIS; MyGo downloads it on Windows when absent.
 
 Packaging verifies the native archive signature before producing public artifacts. `artifacts/` contains native signed manifests/archives, versioned public downloads and legacy `stable-<platform>-<arch>-update.json` / `.tar.zst` feeds. Existing Electrobun apps download a full native replacement. Windows keeps a minimal `bin/launcher.exe` shim so old shortcuts continue to work; the native program and later native updates live beside it. macOS preserves the bundle identifier and app name.
 
+Linux ships the signed MyGo archives directly, with one shared `install.sh` and an update manifest per architecture. Run `sh install.sh` beside the matching archive as a regular user to install the desktop entry and `~/.local/bin/basedeck`. The app needs GTK 3 and a Secret Service provider for saved credentials. Linux has no legacy migration feed.
+
 The Windows installer also closes the old stable installation before installing and updates an existing desktop shortcut. Prefer the in-app update path to preserve pinned shortcuts pointing directly at the old launcher.
 
 Native builds use MyGo to check the public GitHub Releases feed and verify signed updates. The website serves public update metadata for older Electrobun clients.
 
-The private source repository and public `basedeck-releases` repository remain separate. Pushing a version tag triggers the public workflow. It builds and verifies the macOS and Windows packages, publishes the release after all assets upload, then syncs the website.
+The private source repository and public `basedeck-releases` repository remain separate. Pushing a version tag triggers the public workflow. It builds and verifies the macOS, Windows and Linux packages, publishes the release after all assets upload, then syncs the website.
 
 Current candidate builds use ad-hoc macOS app signatures and an unsigned Windows installer. Their update archives have separate Ed25519 signatures. Developer ID notarization, Windows Authenticode signing and a real existing-user upgrade rehearsal remain distribution checks before public rollout. BigQuery/D1 have API contract verification; live cloud accounts and a standalone TiDB instance have not been verified in this rewrite.
 
