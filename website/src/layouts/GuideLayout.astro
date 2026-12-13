@@ -16,6 +16,7 @@ const { guide, id, steps } = Astro.props;
   title={`${guide.title} | BaseDeck`}
   description={guide.description}
   activePage="guides"
+  markdown={`${guide.href}index.md`}
   structuredData={[
     createBreadcrumbList([
       { name: "Home", path: "/" },
