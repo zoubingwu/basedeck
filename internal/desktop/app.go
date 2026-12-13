@@ -344,6 +344,16 @@ func (a *App) loadChildren(id string) {
 	}()
 }
 func (a *App) loadEntity(e model.Entity, offset int) {
+	a.loadPage(e, offset, false)
+}
+
+func (a *App) navigatePage(offset int) {
+	e := *a.entity
+	reuse := a.schema.Entity == e && len(a.schema.Fields) > 0 && a.schema.Warning == ""
+	a.loadPage(e, offset, reuse)
+}
+
+func (a *App) loadPage(e model.Entity, offset int, reuse bool) {
 	a.rememberTab()
 	id := e.Namespace + "\x00" + e.Name
 	if a.activeTab != id {
@@ -359,7 +369,9 @@ func (a *App) loadEntity(e model.Entity, offset int) {
 	a.busy = true
 	a.selected = -1
 	a.selection.Clear()
-	a.schema = model.Schema{}
+	if !reuse {
+		a.schema = model.Schema{}
+	}
 	a.page = model.Page{Offset: offset}
 	p := a.profile
 	limit := a.pageSize
@@ -372,20 +384,22 @@ func (a *App) loadEntity(e model.Entity, offset int) {
 			reported = true
 		}
 	}
-	go func() {
-		schema, err := a.data.Schema(ctx, p, e)
-		a.win.Update(func() {
-			if generation != a.generation {
-				return
-			}
-			if err != nil {
-				report(err)
-			} else {
-				a.schema = schema
-			}
-			a.rememberTab()
-		})
-	}()
+	if !reuse {
+		go func() {
+			schema, err := a.data.Schema(ctx, p, e)
+			a.win.Update(func() {
+				if generation != a.generation {
+					return
+				}
+				if err != nil {
+					report(err)
+				} else {
+					a.schema = schema
+				}
+				a.rememberTab()
+			})
+		}()
+	}
 	go func() {
 		page, err := a.data.Read(ctx, p, e, limit, offset)
 		a.win.Update(func() {

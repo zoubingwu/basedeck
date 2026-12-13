@@ -369,13 +369,13 @@ func (a *App) statusBar(c *ui.Context) {
 				}
 			})
 			if iconButton(c, "first", "Go to first page", "first-page", a.busy || a.page.Offset == 0) {
-				a.loadEntity(*a.entity, 0)
+				a.navigatePage(0)
 			}
 			if iconButton(c, "previous", "Go to previous page", "previous-page", a.busy || a.page.Offset == 0) {
-				a.loadEntity(*a.entity, max(0, a.page.Offset-a.pageSize))
+				a.navigatePage(max(0, a.page.Offset-a.pageSize))
 			}
 			if iconButton(c, "next", "Go to next page", "next-page", a.busy || !a.page.HasMore) {
-				a.loadEntity(*a.entity, a.page.NextOffset)
+				a.navigatePage(a.page.NextOffset)
 			}
 			iconButton(c, "last", "Go to last page", "last-page", true)
 			if !a.busy {
