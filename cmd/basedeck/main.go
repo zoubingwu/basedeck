@@ -17,7 +17,7 @@ var version = "0.34.5"
 func main() {
 	dir := flag.String("config-dir", os.Getenv("BASEDECK_CONFIG_DIR"), "Configuration directory")
 	showVersion := flag.Bool("version", false, "Print version")
-	stdio := flag.Bool("mcp-stdio", false, "Serve read-only MCP tools on stdin and stdout")
+	stdio := flag.Bool("mcp-stdio", false, "Serve MCP tools on stdin and stdout")
 	flag.Parse()
 	if *showVersion {
 		fmt.Println(version)

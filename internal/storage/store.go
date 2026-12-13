@@ -72,7 +72,7 @@ func OpenWithSecrets(dir string, secrets Secrets) (*Store, error) {
 	return s, nil
 }
 
-// MCPReadSnapshot checks sharing and resolves connections from the same on-disk revision.
+// MCPReadSnapshot checks MCP access and resolves connections from the same on-disk revision.
 func (s *Store) MCPReadSnapshot() (*Store, error) {
 	snapshot, err := OpenWithSecrets(s.Dir, s.secrets)
 	if err != nil {
@@ -83,7 +83,7 @@ func (s *Store) MCPReadSnapshot() (*Store, error) {
 		return nil, err
 	}
 	if !settings.MCPEnabled {
-		return nil, errors.New("MCP sharing is disabled in BaseDeck Preferences")
+		return nil, errors.New("MCP server is disabled in BaseDeck Preferences")
 	}
 	return snapshot, nil
 }
