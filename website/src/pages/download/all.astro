@@ -20,7 +20,7 @@ if (Astro.url.pathname !== allDownloadsUrl) {
   return Astro.redirect(allDownloadsUrl + Astro.url.search, 301);
 }
 
-const description = "Download the free BaseDeck database browser and read-only MCP server for Apple silicon or Intel Macs, Windows x64, and Linux x64 or ARM64.";
+const description = "Download the free BaseDeck database browser and local MCP server for Apple silicon or Intel Macs, Windows x64, and Linux x64 or ARM64.";
 const db = Astro.locals.runtime?.env?.BASEDECK_DB;
 const latest = db && await getLatestRelease(db, "stable").catch((error) => {
   console.error("Failed to load Linux downloads", error);
@@ -57,7 +57,7 @@ const builds = [
   <section class="hero" data-testid="downloads-hero">
     <h1>Download BaseDeck</h1>
     <p class="hero-lead">
-      BaseDeck is a free, open-source database browser with a built-in read-only MCP server.
+      BaseDeck is a free, open-source database browser with a built-in local MCP server.
       {latest && <span> Latest stable release <a href={latest.releaseUrl}>{latest.tagName}</a>.</span>}
     </p>
   </section>

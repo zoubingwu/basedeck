@@ -89,8 +89,8 @@ const steps = [
     text: "Add and test your MySQL, PostgreSQL, BigQuery, SQLite, TiDB, or Cloudflare D1 connection in BaseDeck. Credentials stay encrypted locally.",
   },
   {
-    name: "Enable read-only MCP sharing",
-    text: "Open Preferences → MCP and enable 'Share all saved connections read-only, even when BaseDeck is closed'.",
+    name: "Enable MCP server",
+    text: "In Preferences → MCP, turn on Enable MCP server.",
   },
   {
     name: "Register your MCP client",
@@ -112,7 +112,7 @@ const steps = [
 
   <section class="section" data-testid="mcp-guide-steps">
     <div class="section-header">
-      <h2>Share saved connections over stdio</h2>
+      <h2>Connect your client over stdio</h2>
       <p>
         Each registered client launches BaseDeck with <code>--mcp-stdio</code>
         on demand, so your AI tools can keep browsing saved connections even
@@ -136,16 +136,16 @@ const steps = [
 
       <article class="guide-step" data-testid="mcp-guide-step-card">
         <span class="guide-step-number">2</span>
-        <h3>Enable MCP sharing</h3>
+        <h3>Enable MCP server</h3>
         <p>
           Open <strong>Preferences → MCP</strong> and turn on
-          <strong>Share all saved connections read-only, even when BaseDeck is closed</strong>.
-          This shares every saved connection. Turn the switch off to block
+          <strong>Enable MCP server</strong>.
+          Clients can read all saved connections and request individual changes. Turn the switch off to block
           further calls across all sessions.
         </p>
         <img
           src="/mcp.webp" loading="lazy" width="552" height="189"
-          alt="MCP preferences with sharing enabled and Codex selected."
+          alt="MCP preferences with the server enabled and Codex selected."
         />
       </article>
 
@@ -224,6 +224,29 @@ const steps = [
         </article>
       ))}
     </div>
+  </section>
+
+  <section class="section guide-note" id="writes">
+    <h2>Approve individual row changes</h2>
+    <p>
+      BaseDeck asks your MCP client to collect your approval for each change.
+      Only connect clients you trust to show the full request and wait for your
+      decision. A client configured to answer forms automatically can approve
+      changes on your behalf.
+    </p>
+    <p>
+      SQLite, PostgreSQL, MySQL and TiDB support row changes. BigQuery, D1 and
+      clients without MCP form elicitation stay read-only. Check
+      <code>list_connections</code> for <code>readOnly: false</code> and
+      <code>writeRequiresApproval: true</code>. Database permissions still apply.
+    </p>
+    <p>
+      Use <code>insert_row</code> with column values, <code>update_row</code>
+      with a complete primary key and new values, or <code>delete_row</code>
+      with a complete primary key. Review the connection, table, key and values
+      in your client before approving. Each approval works once and expires
+      after two minutes. Triggers and cascades may change other rows.
+    </p>
   </section>
 
   <section class="section" id="limits" data-testid="mcp-guide-guardrails">

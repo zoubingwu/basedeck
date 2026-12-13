@@ -7,7 +7,7 @@
 - Domain types: `internal/model/`.
 - Catalog, schema and bounded previews: `internal/connectors/`.
 - Existing config, encrypted credentials and migration: `internal/storage/`.
-- External read-only MCP: `internal/mcpserver/`.
+- External MCP with per-write approval: `internal/mcpserver/`.
 - Native interface: `internal/desktop/`.
 - Native updates: MyGo signed GitHub Releases feed in `mygo.json`.
 - Marketing website and cloud services: Astro + Cloudflare under `website/`.
@@ -22,7 +22,7 @@
 - Run I/O off the UI thread and apply state changes through `Window.Update`.
 - Call `Context.Key` before constructing stateful MyGo widgets.
 - Keep MCP connection identity independent of UI selection. Recheck access for every call.
-- MCP tools: `list_connections`, `get_connection_info`, `browse_catalog`, `get_entity_schema`, `read_entity`, `query_readonly`.
+- MCP tools: `list_connections`, `get_connection_info`, `browse_catalog`, `get_entity_schema`, `read_entity`, `query_readonly`. Require a fresh MCP form approval for each `insert_row`, `update_row` or `delete_row`.
 - Never expose decrypted connection options through MCP or logs.
 - Use on-demand metadata and bounded previews, without automatic exact row counts or full-catalog indexing.
 

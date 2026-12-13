@@ -4,7 +4,7 @@
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
-  "description": "Native database browser and read-only MCP server",
+  "description": "Native database browser and local MCP server",
   "scripts": {
     "dev": "go tool mygo dev",
     "build": "go tool mygo build",

@@ -20,7 +20,7 @@ export function GET() {
 
 > ${productDescription}
 
-BaseDeck runs on macOS, Windows, and Linux. The desktop app browses tables and schemas and exports the current page as CSV. External MCP clients launch the installed executable with \`--mcp-stdio\`. Enabling sharing makes all saved connections available read-only. Clients can see query results but do not receive saved credentials.
+BaseDeck runs on macOS, Windows, and Linux. The desktop app browses tables and schemas and exports the current page as CSV. External MCP clients launch the installed executable with \`--mcp-stdio\`. The MCP server can read all saved connections. Row changes require approval in a compatible client. Clients can see query results but do not receive saved credentials.
 
 ## Product
 
@@ -36,6 +36,7 @@ ${links.join("\n")}
 
 - [Supported clients and configuration paths](${siteOrigin}${guides.mcp.href}#clients)
 - [MCP tools](${siteOrigin}${guides.mcp.href}#tools): list_connections, get_connection_info, browse_catalog, get_entity_schema, read_entity, query_readonly.
+- [Row changes](${siteOrigin}${guides.mcp.href}#writes): insert_row, update_row, delete_row. Only request changes when readOnly is false. Each call requires human approval in the client.
 - [Query limits and read-only safeguards](${siteOrigin}${guides.mcp.href}#limits)
 
 ## Optional
