@@ -144,26 +144,7 @@ func (s *Service) database(ctx context.Context, p model.Connection) (*handle, er
 			db = sql.OpenDB(connector)
 		}
 	case "sqlite":
-		path := p.String("filePath")
-		if path == "" {
-			err = errors.New("SQLite file path is required")
-			break
-		}
-		path = expandHome(path)
-		path, err = filepath.Abs(path)
-		if err == nil {
-			uriPath := filepath.ToSlash(path)
-			if !strings.HasPrefix(uriPath, "/") {
-				uriPath = "/" + uriPath
-			}
-			u := url.URL{Scheme: "file", Path: uriPath}
-			q := u.Query()
-			q.Set("mode", "ro")
-			q.Add("_pragma", "query_only(1)")
-			q.Add("_pragma", "busy_timeout(5000)")
-			u.RawQuery = q.Encode()
-			db, err = sql.Open("sqlite", u.String())
-		}
+		db, err = openSQLite(p, false)
 	default:
 		err = errors.New("not a SQL connection")
 	}
@@ -198,6 +179,34 @@ func (s *Service) database(ctx context.Context, p model.Connection) (*handle, er
 	}
 	return h, nil
 }
+
+func openSQLite(p model.Connection, writable bool) (*sql.DB, error) {
+	path := p.String("filePath")
+	if path == "" {
+		return nil, errors.New("SQLite file path is required")
+	}
+	path, err := filepath.Abs(expandHome(path))
+	if err != nil {
+		return nil, err
+	}
+	uriPath := filepath.ToSlash(path)
+	if !strings.HasPrefix(uriPath, "/") {
+		uriPath = "/" + uriPath
+	}
+	u := url.URL{Scheme: "file", Path: uriPath}
+	q := u.Query()
+	if writable {
+		q.Set("mode", "rw")
+		q.Add("_pragma", "foreign_keys(1)")
+	} else {
+		q.Set("mode", "ro")
+		q.Add("_pragma", "query_only(1)")
+	}
+	q.Add("_pragma", "busy_timeout(5000)")
+	u.RawQuery = q.Encode()
+	return sql.Open("sqlite", u.String())
+}
+
 func interruptedConnection(err error) bool {
 	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET)
 }
