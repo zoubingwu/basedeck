@@ -235,6 +235,7 @@ func check(ok bool, message string) {
 	}
 }
 func main() {
+	checkWarehouses(context.Background())
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	must(err)
 	der, err := x509.MarshalPKCS8PrivateKey(key)

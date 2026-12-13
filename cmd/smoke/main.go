@@ -204,6 +204,8 @@ func main() {
 	result, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "get_entity_schema", Arguments: map[string]any{"connectionId": added.ID, "entity": entity}})
 	must(err)
 	check(result.IsError, "deleted connection remained accessible")
+	checkProviderSecrets(ctx, dir, store, session)
+	checkDuckDB(ctx, dir, store, session)
 	checkExecute(ctx, exe, store, session, dbPath)
 	settings.MCPEnabled = false
 	must(store.SaveSettings(settings))
@@ -286,4 +288,35 @@ func checkOversizedPreview(ctx context.Context, path string, data *connectors.Se
 		}
 		offset = page.NextOffset
 	}
+}
+
+func checkProviderSecrets(ctx context.Context, dir string, store *storage.Store, session *mcp.ClientSession) {
+	p := model.Connection{ID: "reports", Name: "Reports", Kind: "athena", Options: map[string]any{
+		"accessKeyId": "test-only-id", "secretAccessKey": "test-only-key", "sessionToken": "test-only-session",
+	}}
+	must(store.SaveConnection(p))
+	raw, err := os.ReadFile(filepath.Join(dir, "config.json"))
+	must(err)
+	check(!strings.Contains(string(raw), "test-only-"), "Athena credentials stored in plaintext")
+	list, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "list_connections", Arguments: map[string]any{}})
+	must(err)
+	data, err := json.Marshal(list.StructuredContent)
+	must(err)
+	check(!list.IsError && strings.Contains(string(data), "reports") && !strings.Contains(string(data), "test-only-"), "MCP exposed Athena credentials")
+	p.Options = map[string]any{"region": "us-east-1"}
+	must(store.SaveConnection(p))
+	saved, err := store.Connection(p.ID)
+	must(err)
+	check(saved.String("accessKeyId") == "test-only-id" && saved.String("secretAccessKey") == "test-only-key" && saved.String("sessionToken") == "test-only-session", "provider edit lost credentials")
+	p.Kind = "snowflake"
+	p.Options = map[string]any{"apiToken": "test-only-token"}
+	must(store.SaveConnection(p))
+	p.Kind = "libsql"
+	p.Options = map[string]any{}
+	must(store.SaveConnection(p))
+	saved, err = store.Connection(p.ID)
+	must(err)
+	check(len(saved.EncryptedOptions) == 0 && saved.String("apiToken") == "", "token crossed connection types")
+	must(store.DeleteConnection(p.ID))
+	fmt.Println("PASS: encrypted warehouse credentials, MCP redaction and token isolation across provider changes")
 }
