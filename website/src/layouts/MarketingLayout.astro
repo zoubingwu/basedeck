@@ -8,6 +8,7 @@ interface Props {
   title: string;
   description: string;
   activePage?: "home" | "guides" | "downloads";
+  markdown?: string;
   structuredData?: StructuredData | StructuredData[];
 }
 
@@ -15,6 +16,7 @@ const {
   title,
   description,
   activePage,
+  markdown,
   structuredData,
 } = Astro.props;
 const currentYear = new Date().getFullYear();
@@ -38,8 +40,10 @@ const structuredDataEntries = (
     <meta name="description" content={description} />
     <meta name="robots" content="index,follow,max-image-preview:large" />
     <link rel="canonical" href={canonicalUrl} />
+    <link rel="describedby" type="text/plain" href="/llms.txt" title="BaseDeck documentation index" />
+    {markdown && <link rel="alternate" type="text/markdown" href={toAbsoluteUrl(markdown)} />}
     <meta property="og:site_name" content={siteName} />
-    <meta property="og:type" content="website" />
+    <meta property="og:type" content={markdown ? "article" : "website"} />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonicalUrl} />

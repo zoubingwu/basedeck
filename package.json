@@ -28,6 +28,7 @@
   "devDependencies": {
     "@cloudflare/workers-types": "4.20260401.1",
     "@types/node": "26.6.11",
+    "node-html-markdown": "2.0.0",
     "typescript": "5.8.3",
     "vitest": "5.1.0"
   },
