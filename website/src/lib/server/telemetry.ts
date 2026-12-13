@@ -54,7 +54,7 @@ const downloadIntentSchema = geoSchema.extend({
   observedAt: z.date(),
   version: z.string().trim().min(1).max(64).regex(SAFE_VERSION_PATTERN),
   asset: z.string().trim().min(1).max(255),
-  platform: z.enum(["macos", "windows"]),
+  platform: z.enum(["macos", "windows", "linux"]),
 });
 
 const storedPingSchema = telemetryPingSchema.extend({
