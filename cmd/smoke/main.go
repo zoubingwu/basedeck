@@ -205,6 +205,7 @@ func main() {
 	must(err)
 	check(result.IsError, "deleted connection remained accessible")
 	checkProviderSecrets(ctx, dir, store, session)
+	checkOptionalClients(ctx, store, session)
 	checkDuckDB(ctx, dir, store, session)
 	checkExecute(ctx, exe, store, session, dbPath)
 	settings.MCPEnabled = false

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/duckdb/duckdb-go/v2"
+	"github.com/godror/godror"
 	"github.com/google/uuid"
 	mssql "github.com/microsoft/go-mssqldb"
 	"github.com/zoubingwu/basedeck/internal/model"
@@ -64,7 +64,7 @@ func sqlValue(v any, typ string) any {
 			return "base64:" + base64.StdEncoding.EncodeToString(x)
 		}
 		return string(x)
-	case int64, uint64, *big.Int, duckdb.Decimal, duckdb.Bit:
+	case int64, uint64, *big.Int, godror.Number:
 		return fmt.Sprint(x)
 	case float32:
 		if math.IsNaN(float64(x)) || math.IsInf(float64(x), 0) {
