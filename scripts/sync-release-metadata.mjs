@@ -1,8 +1,8 @@
 import { readFile } from "node:fs/promises";
 
 const RELEASE_SYNC_URL = "https://basedeck.app/api/internal/releases/sync";
-const RELEASE_SYNC_SECRET =
-  "17ad4336c46661ac68111173e875187327d9659a13b194bf22bab292a6fec202";
+const secret = process.env.RELEASE_SYNC_SECRET;
+if (!secret) throw new Error("Missing RELEASE_SYNC_SECRET");
 
 async function readPayload(filePath) {
   if (filePath) {
@@ -40,7 +40,7 @@ async function main() {
   const response = await fetch(RELEASE_SYNC_URL, {
     method: "POST",
     headers: {
-      authorization: `Bearer ${RELEASE_SYNC_SECRET}`,
+      authorization: `Bearer ${secret}`,
       "content-type": "application/json",
     },
     body: JSON.stringify(toRequestBody(payload)),

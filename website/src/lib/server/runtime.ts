@@ -3,6 +3,7 @@ import { ZodError } from "zod";
 
 export interface WebsiteRuntimeEnv {
   BASEDECK_DB?: D1Database;
+  RELEASE_SYNC_SECRET?: string;
   TELEMETRY_RATE_LIMITER?: RateLimit;
 }
 

@@ -8,9 +8,6 @@ import {
 } from "../../../../lib/server/runtime";
 import { syncReleasePayloads } from "../../../../lib/server/releases";
 
-const RELEASE_SYNC_SECRET =
-  "17ad4336c46661ac68111173e875187327d9659a13b194bf22bab292a6fec202";
-
 const releaseAssetSchema = z.object({
   name: z.string().min(1),
   browser_download_url: z.string().url(),
@@ -48,7 +45,8 @@ export const prerender = false;
 
 export const POST: APIRoute = async (context) => {
   try {
-    if (!isAuthorized(context.request, RELEASE_SYNC_SECRET)) {
+    const secret = context.locals.runtime?.env?.RELEASE_SYNC_SECRET;
+    if (!secret || !isAuthorized(context.request, secret)) {
       return jsonResponse(
         {
           error: {
