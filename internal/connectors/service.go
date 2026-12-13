@@ -304,6 +304,7 @@ func rootNodes(kind string, page model.Page, err error) ([]model.Node, error) {
 const CatalogSize = 200
 
 type CatalogRequest struct {
+	Search string
 	Parent string
 	Offset int
 }
@@ -317,7 +318,10 @@ func (s *Service) Browse(ctx context.Context, p model.Connection, r CatalogReque
 	if r.Offset < 0 || r.Offset > int(^uint(0)>>1)-CatalogSize-1 {
 		return nil, errors.New("invalid catalog offset")
 	}
-	nodes, err := s.catalogWindow(ctx, p, r.Parent, r.Offset)
+	if r.Search != "" && (r.Parent == "" || !validName(r.Search)) {
+		return nil, errors.New("table search requires a parent and a valid search string")
+	}
+	nodes, err := s.catalogWindow(ctx, p, r)
 	if err != nil {
 		return nil, err
 	}
@@ -327,9 +331,10 @@ func (s *Service) Browse(ctx context.Context, p model.Connection, r CatalogReque
 	return nodes[:min(len(nodes), CatalogSize+1)], nil
 }
 
-func (s *Service) catalogWindow(ctx context.Context, p model.Connection, parent string, offset int) ([]model.Node, error) {
+func (s *Service) catalogWindow(ctx context.Context, p model.Connection, r CatalogRequest) ([]model.Node, error) {
+	parent, offset := r.Parent, r.Offset
 	if p.Kind == "bigquery" {
-		return s.bigQueryCatalog(ctx, p, parent, offset+CatalogSize+1)
+		return s.bigQueryCatalog(ctx, p, parent, offset+CatalogSize+1, r.Search)
 	}
 	if p.Kind == "d1" && parent == "" {
 		return s.d1Catalog(ctx, p)
@@ -345,19 +350,12 @@ func (s *Service) catalogWindow(ctx context.Context, p model.Connection, parent 
 	if err := checkNamespace(p.Kind, namespace); err != nil {
 		return nil, err
 	}
-	var page model.Page
-	switch p.Kind {
-	case "sqlite", "d1", "libsql":
-		if p.Kind == "d1" {
-			p.Options = cloneOptions(p.Options)
-			p.Options["_namespace"] = namespace
-		}
-		page, err = s.query(ctx, p, catalogSQL(p.Kind, "SELECT name,type FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' ORDER BY name", offset))
-	case "vertica":
-		page, err = s.query(ctx, p, catalogSQL(p.Kind, tableSQL(p.Kind), offset), namespace, namespace)
-	default:
-		page, err = s.query(ctx, p, catalogSQL(p.Kind, tableSQL(p.Kind), offset), namespace)
+	if p.Kind == "d1" {
+		p.Options = cloneOptions(p.Options)
+		p.Options["_namespace"] = namespace
 	}
+	query, args := tableWindow(p.Kind, namespace, r)
+	page, err := s.query(ctx, p, query, args...)
 	if err != nil {
 		return nil, err
 	}

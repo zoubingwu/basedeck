@@ -26,6 +26,7 @@ type entityInput struct {
 	Entity       model.Entity `json:"entity"`
 }
 type catalogInput struct {
+	Search       string `json:"search,omitempty" jsonschema:"Literal table or view name substring within parent. Keep unchanged across pages."`
 	ConnectionID string `json:"connectionId"`
 	Parent       string `json:"parent,omitempty"`
 	Offset       int    `json:"offset,omitempty"`
@@ -105,7 +106,7 @@ func (s *server) protocol(version string) *mcp.Server {
 		}
 		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
-		items, err := s.data.Browse(ctx, p, connectors.CatalogRequest{Parent: in.Parent, Offset: in.Offset})
+		items, err := s.data.Browse(ctx, p, connectors.CatalogRequest{Parent: in.Parent, Offset: in.Offset, Search: in.Search})
 		if err != nil {
 			return nil, catalogResult{}, err
 		}

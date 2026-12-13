@@ -85,8 +85,47 @@ func catalogSQL(kind, query string, offset int) string {
 	return fmt.Sprintf("%s LIMIT %d OFFSET %d", query, CatalogSize+1, offset)
 }
 
+func tableWindow(kind, namespace string, r CatalogRequest) (string, []any) {
+	query := tableSQL(kind)
+	args := []any{namespace}
+	switch kind {
+	case "sqlite", "d1", "libsql":
+		args = nil
+	case "vertica":
+		args = append(args, namespace)
+	}
+	if r.Search != "" {
+		base, order, _ := strings.Cut(query, " ORDER BY ")
+		if kind == "vertica" {
+			base = "SELECT * FROM (" + base + ") objects WHERE 1=1"
+		}
+		query = base + " AND " + tableMatch(kind) + " ORDER BY " + order
+		args = append(args, r.Search)
+	}
+	return catalogSQL(kind, query, r.Offset), args
+}
+
+// Substring functions keep percent signs and underscores literal.
+func tableMatch(kind string) string {
+	switch kind {
+	case "sqlite", "d1", "libsql":
+		return "instr(lower(name),lower(?))>0"
+	case "oracle":
+		return "INSTR(LOWER(object_name),LOWER(:2))>0"
+	case "clickhouse":
+		return "positionCaseInsensitiveUTF8(name,?)>0"
+	case "sqlserver":
+		return "CHARINDEX(LOWER(@p2),LOWER(table_name))>0"
+	case "trino", "athena":
+		return "strpos(lower(table_name),lower(?))>0"
+	}
+	return "POSITION(LOWER(" + parameter(kind, 2) + ") IN LOWER(table_name))>0"
+}
+
 func tableSQL(kind string) string {
 	switch kind {
+	case "sqlite", "d1", "libsql":
+		return "SELECT name,type FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' ORDER BY name"
 	case "oracle":
 		return `SELECT object_name,object_type FROM all_objects
 			WHERE owner=:1 AND object_type IN ('TABLE','VIEW') ORDER BY object_name`
