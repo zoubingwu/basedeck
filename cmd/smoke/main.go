@@ -1,4 +1,4 @@
-// Command smoke verifies legacy migration, read-only SQLite and real MCP transport.
+// Command smoke verifies legacy migration, SQLite and real MCP transport.
 package main
 
 import (
@@ -124,11 +124,17 @@ func main() {
 	must(err)
 	var names []string
 	for _, tool := range tools.Tools {
-		check(tool.Annotations != nil && tool.Annotations.ReadOnlyHint, "missing read-only tool annotation")
+		a := tool.Annotations
+		switch tool.Name {
+		case "insert_row", "update_row", "delete_row":
+			check(a != nil && !a.ReadOnlyHint && !a.IdempotentHint && a.DestructiveHint != nil && *a.DestructiveHint, "unsafe write tool annotations")
+		default:
+			check(a != nil && a.ReadOnlyHint, "missing read-only tool annotation")
+		}
 		names = append(names, tool.Name)
 	}
 	slices.Sort(names)
-	check(slices.Equal(names, []string{"browse_catalog", "get_connection_info", "get_entity_schema", "list_connections", "query_readonly", "read_entity"}), "unexpected MCP tool surface")
+	check(slices.Equal(names, []string{"browse_catalog", "delete_row", "get_connection_info", "get_entity_schema", "insert_row", "list_connections", "query_readonly", "read_entity", "update_row"}), "unexpected MCP tool surface")
 	analytical := func(query string, limit int) *mcp.CallToolResult {
 		out, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "query_readonly", Arguments: map[string]any{"connectionId": "old-id", "sql": query, "limit": limit}})
 		must(err)
@@ -198,6 +204,7 @@ func main() {
 	result, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "get_entity_schema", Arguments: map[string]any{"connectionId": added.ID, "entity": entity}})
 	must(err)
 	check(result.IsError, "deleted connection remained accessible")
+	checkMCPWrites(ctx, exe, store, session, entity, dbPath)
 	settings.MCPEnabled = false
 	must(store.SaveSettings(settings))
 	result, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "list_connections", Arguments: map[string]any{}})

@@ -394,7 +394,7 @@ func (a *App) installUpdate(update *mygo.Update) {
 func (a *App) mcpSettings(c *ui.Context) {
 	busy := a.preferences.pending > 0
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Children(func() {
-		const label = "Share all saved connections read-only, even when BaseDeck is closed"
+		const label = "Enable MCP server"
 		ui.Text(c, label).Grow(1)
 		enabled := a.settings.MCPEnabled
 		c.Key("mcp-enabled")
