@@ -39,7 +39,7 @@ func run(file, namespace, name string) error {
 	if p.Kind == "postgres" {
 		// Distinct bind parameters in these two expressions break PostgreSQL GROUP BY.
 		const grouped = "WITH sample(region) AS (SELECT NULL) SELECT COALESCE(region, 'unknown'), COUNT(*) FROM sample GROUP BY COALESCE(region, 'unknown')"
-		result, err := service.QueryReadOnly(ctx, p, grouped, "", 1)
+		result, err := service.Query(ctx, p, grouped, "", 1)
 		if err != nil {
 			return fmt.Errorf("grouped expression: %w", err)
 		}
