@@ -1,13 +1,7 @@
 ---
-import MarketingLayout from "../../layouts/MarketingLayout.astro";
-import { allDownloadsUrl } from "../../lib/marketing-content";
-import {
-  createBreadcrumbList,
-  createHowToSchema,
-} from "../../lib/seo";
+import GuideLayout from "../../layouts/GuideLayout.astro";
+import { allDownloadsUrl, guides, guidesUrl } from "../../lib/marketing-content";
 
-const description =
-  "Create a read-only Cloudflare API token for D1, choose D1 Read permissions, and paste it into the BaseDeck connection form.";
 const d1ReadPermission = "%5B%7B%22key%22%3A%22d1%22%2C%22type%22%3A%22read%22%7D%5D";
 const userTokenTemplateUrl = `https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=${d1ReadPermission}&accountId=%2A&zoneId=all&name=BaseDeck%20Cloudflare%20D1`;
 const accountTokenTemplateUrl = `https://dash.cloudflare.com/?to=/:account/api-tokens&permissionGroupKeys=${d1ReadPermission}&name=BaseDeck%20Cloudflare%20D1`;
@@ -15,85 +9,60 @@ const genericCreateTokenDocsUrl =
   "https://developers.cloudflare.com/fundamentals/api/get-started/create-token/";
 const templateUrlDocsUrl =
   "https://developers.cloudflare.com/fundamentals/api/how-to/account-owned-token-template/";
+
+const steps = [
+  {
+    name: "Open Cloudflare API tokens",
+    text: "In the Cloudflare dashboard, open My Profile > API Tokens for a user token, or Manage Account > Account API Tokens for an account-owned token.",
+  },
+  {
+    name: "Create a custom token for D1",
+    text: "Create a custom token, scope it to the target account, and grant D1 read access.",
+  },
+  {
+    name: "Copy optional account and database IDs",
+    text: "Leave Account ID and Database ID empty if you want BaseDeck to discover them automatically. Only copy them when you want to pin one account or one D1 database.",
+  },
+  {
+    name: "Paste the token into BaseDeck",
+    text: "In the BaseDeck Cloudflare D1 connection form, paste the API token, optionally add Account ID and Database ID, then test and save the connection.",
+  },
+];
 ---
 
-<MarketingLayout
-  title="How to create a Cloudflare D1 API token for BaseDeck"
-  description={description}
-  activePage="guides"
-  structuredData={[
-    createBreadcrumbList([
-      { name: "Home", path: "/" },
-      { name: "Guides", path: "/guides" },
-      { name: "Cloudflare D1 API Token", path: "/guides/cloudflare-d1-api-token" },
-    ]),
-    createHowToSchema({
-      name: "Create a Cloudflare D1 API token for BaseDeck",
-      description,
-      path: "/guides/cloudflare-d1-api-token",
-      steps: [
-        {
-          name: "Open Cloudflare API tokens",
-          text: "In the Cloudflare dashboard, open My Profile > API Tokens for a user token, or Manage Account > Account API Tokens for an account-owned token.",
-        },
-        {
-          name: "Create a custom token for D1",
-          text: "Create a custom token, scope it to the target account, and grant D1 read access.",
-        },
-        {
-          name: "Copy optional account and database IDs",
-          text: "Leave Account ID and Database ID empty if you want BaseDeck to discover them automatically. Only copy them when you want to pin one account or one D1 database.",
-        },
-        {
-          name: "Paste the token into BaseDeck",
-          text: "In the BaseDeck Cloudflare D1 connection form, paste the API token, optionally add Account ID and Database ID, then save and test the connection.",
-        },
-      ],
-    }),
-  ]}
->
-  <section class="hero" data-testid="d1-guide-hero">
-    <a class="eyebrow" href="/guides">← Guides</a>
-    <h1>Connect to Cloudflare D1</h1>
-    <p class="hero-lead">
-      Create a Cloudflare API token with D1 access, optionally copy the
-      account and database IDs, then paste everything into BaseDeck.
-    </p>
-    <div class="hero-actions" data-testid="d1-guide-hero-actions">
-      <a
-        href={allDownloadsUrl}
-        class="btn btn-primary"
-        data-testid="d1-guide-download-button"
-      >
-        Download BaseDeck
-      </a>
-      <a
-        href={userTokenTemplateUrl}
-        class="btn btn-secondary"
-        target="_blank"
-        rel="noreferrer"
-        data-testid="d1-guide-user-token-button"
-      >
-        Create User Token
-      </a>
-      <a
-        href={accountTokenTemplateUrl}
-        class="btn btn-secondary"
-        target="_blank"
-        rel="noreferrer"
-        data-testid="d1-guide-account-token-button"
-      >
-        Create Account Token
-      </a>
-    </div>
-  </section>
+<GuideLayout guide={guides.d1} id="d1" steps={steps}>
+  <Fragment slot="intro">
+    BaseDeck can browse Cloudflare D1 tables and views with a D1 Read token.
+    Enter an account and database ID to open just one database, or let BaseDeck
+    discover the databases available to the token.
+  </Fragment>
+  <Fragment slot="actions">
+    <a
+      href={userTokenTemplateUrl}
+      class="btn btn-secondary"
+      target="_blank"
+      rel="noreferrer"
+      data-testid="d1-guide-user-token-button"
+    >
+      Create User Token
+    </a>
+    <a
+      href={accountTokenTemplateUrl}
+      class="btn btn-secondary"
+      target="_blank"
+      rel="noreferrer"
+      data-testid="d1-guide-account-token-button"
+    >
+      Create Account Token
+    </a>
+  </Fragment>
 
   <section class="section" data-testid="d1-guide-steps">
     <div class="section-header">
       <h2>Create a read-only D1 token</h2>
       <p>
-        The API token is required. The <code>accountId</code> and
-        <code>databaseId</code> fields are optional and only needed when you
+        The API token is required. The <strong>Account ID</strong> and
+        <strong>Database ID</strong> fields are optional and only needed when you
         want BaseDeck to pin one account or one specific D1 database.
       </p>
     </div>
@@ -103,8 +72,8 @@ const templateUrlDocsUrl =
         <span class="guide-step-number">1</span>
         <h3>Choose user token or account token</h3>
         <p>
-          In the Cloudflare dashboard, open <strong>My Profile -&gt; API Tokens</strong>
-          for a user token, or <strong>Manage Account -&gt; Account API Tokens</strong>
+          In the Cloudflare dashboard, open <strong>My Profile → API Tokens</strong>
+          for a user token, or <strong>Manage Account → Account API Tokens</strong>
           for an account-owned token. Account-owned tokens are usually the
           better fit for long-lived shared setups.
         </p>
@@ -114,10 +83,9 @@ const templateUrlDocsUrl =
         <span class="guide-step-number">2</span>
         <h3>Create a custom D1 token</h3>
         <p>
-          The direct links on this page open Cloudflare's token builder with a
-          read-only D1 token prefilled for BaseDeck. If you create the token
-          manually, scope it to the target account and grant
-          <code>D1 Read</code>.
+          Choose a token link above to preselect <code>D1 Read</code>.
+          Check the permission and restrict the token to your target account
+          before creating it.
         </p>
       </article>
 
@@ -138,7 +106,7 @@ const templateUrlDocsUrl =
         <p>
           In the Cloudflare D1 connection form, paste the API token, optionally
           add the account and database IDs, then click
-          <strong> Test Connection</strong> before saving.
+          <strong>Test Connection</strong> before saving.
         </p>
       </article>
     </div>
@@ -148,14 +116,12 @@ const templateUrlDocsUrl =
     <div class="guide-callout">
       <h2>If the token template doesn’t load</h2>
       <p>
-        Cloudflare's official template URL docs still document
-        <code>permissionGroupKeys</code> query parameters for prefilled token
-        creation flows. If your dashboard opens without the D1 permission
-        preselected, use the generic token creation page and choose the D1
-        permission manually.
+        If the dashboard opens without a preselected permission, choose
+        <strong>Create Custom Token</strong> and set the account permission
+        to <strong>D1 → Read</strong>.
       </p>
       <p>
-        Cloudflare references:
+        See Cloudflare’s guides to
         <a
           href={templateUrlDocsUrl}
           target="_blank"
@@ -180,11 +146,10 @@ const templateUrlDocsUrl =
       <h2>Choose D1 Read</h2>
       <p>
         Both desktop browsing and read-only MCP queries run against Cloudflare
-        D1 using <code>D1 Read</code> permissions—you do not need to grant D1
-        edit or write access.
+        D1 using <code>D1 Read</code> permissions. Leave write access disabled.
       </p>
       <p>
-        Cloudflare references:
+        See Cloudflare’s guides to
         <a
           href="https://developers.cloudflare.com/fundamentals/api/reference/permissions/"
           target="_blank"
@@ -213,7 +178,7 @@ const templateUrlDocsUrl =
         The Database ID is available on the target D1 database page.
       </p>
       <p>
-        Cloudflare reference:
+        See Cloudflare’s guide to
         <a
           href="https://developers.cloudflare.com/fundamentals/account/find-account-and-zone-ids/"
           target="_blank"
@@ -229,9 +194,10 @@ const templateUrlDocsUrl =
     <div class="cta-panel">
       <h2>Test your D1 connection</h2>
       <p>
-        Once the token is ready, create the Cloudflare D1 connection in
-        BaseDeck and confirm that the explorer can list your databases or the
-        pinned database you selected.
+        Choose <strong>Test Connection</strong> to check access to the database
+        catalog. If the account list is unavailable, enter the Account ID and
+        test again. For <a href={guides.queries.href}>read-only SQL over MCP</a>,
+        use the namespace returned by the catalog when several databases are available.
       </p>
       <div class="hero-actions">
         <a
@@ -241,10 +207,10 @@ const templateUrlDocsUrl =
         >
           Download BaseDeck
         </a>
-        <a href="/guides" class="btn btn-secondary" data-testid="d1-guide-cta-guides-button">
+        <a href={guidesUrl} class="btn btn-secondary" data-testid="d1-guide-cta-guides-button">
           Browse all guides
         </a>
       </div>
     </div>
   </section>
-</MarketingLayout>
+</GuideLayout>

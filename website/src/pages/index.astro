@@ -1,26 +1,30 @@
 ---
 import MarketingLayout from "../layouts/MarketingLayout.astro";
-import { allDownloadsUrl, supportedDatabases } from "../lib/marketing-content";
+import {
+  allDownloadsUrl,
+  guides,
+  licenseUrl,
+  privacyUrl,
+  productDescription,
+  supportedDatabases,
+} from "../lib/marketing-content";
 import { createSoftwareApplicationSchema, createWebSiteSchema } from "../lib/seo";
-
-const description =
-  "BaseDeck is a free native desktop database browser and read-only MCP server for PostgreSQL, MySQL, BigQuery, SQLite, TiDB, and Cloudflare D1.";
 ---
 
 <MarketingLayout
-  title="BaseDeck | Native Database Browser & Read-Only MCP Server"
-  description={description}
+  title="BaseDeck | Free Database Browser & Read-Only MCP Server"
+  description={productDescription}
   activePage="home"
   structuredData={[
     createWebSiteSchema(),
-    createSoftwareApplicationSchema({ description }),
+    createSoftwareApplicationSchema(),
   ]}
 >
   <section class="intro" data-testid="landing-hero">
     <h1>A native database browser <span>for you and your agents.</span></h1>
     <p class="hero-lead">
-      Browse tables and inspect schemas on your desktop. Give Claude Code,
-      Codex, and Cursor read-only access through MCP.
+      BaseDeck is a free, open-source app for macOS, Windows, and Linux.
+      Browse tables and give Claude Code, Codex, or Cursor read-only access through MCP.
     </p>
     <div class="hero-actions" data-testid="landing-hero-actions">
       <a href={allDownloadsUrl} class="btn btn-primary" data-testid="landing-download-button">
@@ -29,7 +33,7 @@ const description =
         </svg>
         Download for free
       </a>
-      <a href="/guides/mcp-setup" class="setup-link" data-testid="landing-cta-mcp-guide-button">
+      <a href={guides.mcp.href} class="setup-link" data-testid="landing-cta-mcp-guide-button">
         Set up MCP <span aria-hidden="true">→</span>
       </a>
     </div>
@@ -50,8 +54,8 @@ const description =
     </div>
   </div>
 
-  <ul class="databases" aria-label="Supported databases">
-    {supportedDatabases.map((database) => <li>{database}</li>)}
+  <ul class="databases" aria-label="Database connection guides">
+    {supportedDatabases.map(({ name, href }) => <li><a href={href}>{name}</a></li>)}
   </ul>
 
   <section class="features" aria-label="Features" data-testid="landing-features">
@@ -69,14 +73,54 @@ const description =
     <article>
       <h2>Share read-only access</h2>
       <p>
-        Enable MCP to let agents query all saved connections, even when the app
-        is closed. Credentials stay encrypted on your device.
+        BaseDeck’s local MCP server lets agents inspect schemas and
+        <a href={guides.queries.href}>run read-only SQL queries</a>.
+        Saved credentials stay on your device.
       </p>
       <img
         src="/mcp.webp" loading="lazy" width="1104" height="378"
         alt="MCP sharing enabled in Preferences, with Codex selected and the Add server button."
       />
     </article>
+  </section>
+
+  <section class="questions" aria-labelledby="questions">
+    <h2 id="questions">Common questions</h2>
+    <div>
+      <details>
+        <summary>Is BaseDeck free?</summary>
+        <p>
+          Yes. The desktop app, MCP server, and updates are free.
+          The source code is available under the <a href={licenseUrl}>Apache 2.0 license</a>.
+        </p>
+      </details>
+      <details>
+        <summary>Which databases can I browse?</summary>
+        <p>
+          Connect to <a href={guides.sql.href}>PostgreSQL, MySQL, or TiDB</a>,
+          open a local <a href={guides.sqlite.href}>SQLite file</a>, or browse
+          <a href={guides.bigquery.href}>BigQuery datasets</a> and
+          <a href={guides.d1.href}>Cloudflare D1 databases</a>.
+        </p>
+      </details>
+      <details>
+        <summary>What can an AI client access?</summary>
+        <p>
+          When you <a href={guides.mcp.href}>enable MCP sharing</a>, clients can read
+          schemas and query data across all saved connections, even with the app closed.
+          They receive results without the saved credentials. Turn sharing off in
+          Preferences to block further calls. See <a href={privacyUrl}>how BaseDeck handles data</a>.
+        </p>
+      </details>
+      <details>
+        <summary>Can I edit data or run SQL?</summary>
+        <p>
+          The desktop app is for browsing and exporting data. It has no SQL editor.
+          An MCP client can use <a href={guides.queries.href}>query_readonly</a> for
+          a single analytical SELECT, including joins and aggregates. Writes are blocked.
+        </p>
+      </details>
+    </div>
   </section>
 
   <section class="get-started" data-testid="landing-cta">
@@ -190,6 +234,11 @@ const description =
     letter-spacing: -0.035em;
   }
 
+  .databases a:hover,
+  summary:hover {
+    color: var(--accent);
+  }
+
   .features {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -228,6 +277,51 @@ const description =
     max-width: 46ch;
   }
 
+  .questions {
+    display: grid;
+    grid-template-columns: 2fr 3fr;
+    gap: 1.5rem;
+    padding-block: clamp(2.5rem, 5vw, 4.5rem);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .questions h2 {
+    font-size: clamp(1.65rem, 2.5vw, 2rem);
+  }
+
+  details + details {
+    border-top: 1px solid var(--border);
+  }
+
+  summary {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    padding-block: 1rem;
+    font-size: 1.06rem;
+    font-weight: 520;
+    cursor: pointer;
+  }
+
+  summary::-webkit-details-marker {
+    display: none;
+  }
+
+  summary::after {
+    content: "+";
+    color: var(--muted);
+  }
+
+  details[open] summary::after {
+    content: "−";
+  }
+
+  details p {
+    padding-bottom: 1.25rem;
+    max-width: 60ch;
+  }
+
   .get-started {
     display: flex;
     align-items: center;
@@ -249,7 +343,8 @@ const description =
       font-size: 0.95rem;
     }
 
-    .features {
+    .features,
+    .questions {
       grid-template-columns: 1fr;
     }
 

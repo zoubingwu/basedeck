@@ -1,0 +1,42 @@
+---
+import MarketingLayout from "./MarketingLayout.astro";
+import { allDownloadsUrl, guidesUrl, type Guide } from "../lib/marketing-content";
+import { createBreadcrumbList, createGuideSchema } from "../lib/seo";
+
+interface Props {
+  guide: Guide;
+  id: string;
+  steps?: { name: string; text: string }[];
+}
+
+const { guide, id, steps } = Astro.props;
+---
+
+<MarketingLayout
+  title={`${guide.title} | BaseDeck`}
+  description={guide.description}
+  activePage="guides"
+  structuredData={[
+    createBreadcrumbList([
+      { name: "Home", path: "/" },
+      { name: "Guides", path: guidesUrl },
+      { name: guide.title, path: guide.href },
+    ]),
+    createGuideSchema(guide, steps),
+  ]}
+>
+  <section class="hero" data-testid={`${id}-guide-hero`}>
+    <nav aria-label="Breadcrumb"><a class="eyebrow" href={guidesUrl}>← Guides</a></nav>
+    <h1>{guide.title}</h1>
+    <p class="hero-lead"><slot name="intro" /></p>
+    <div class="hero-actions" data-testid={`${id}-guide-hero-actions`}>
+      <a
+        href={allDownloadsUrl}
+        class="btn btn-primary"
+        data-testid={`${id}-guide-download-button`}
+      >Download BaseDeck</a>
+      <slot name="actions" />
+    </div>
+  </section>
+  <slot />
+</MarketingLayout>

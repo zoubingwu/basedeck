@@ -1,0 +1,53 @@
+---
+import GuideLayout from "../../layouts/GuideLayout.astro";
+import { guides } from "../../lib/marketing-content";
+---
+
+<GuideLayout guide={guides.sqlite} id="sqlite">
+  <Fragment slot="intro">
+    BaseDeck opens an existing SQLite database directly on your computer.
+    It uses SQLite’s read-only file mode and turns on <code>query_only</code>.
+    You can inspect tables and export rows without setting up a database server.
+  </Fragment>
+
+  <section class="section">
+    <div class="section-header">
+      <h2>Open a local database</h2>
+    </div>
+    <ol class="instructions">
+      <li>Choose <strong>Add New Connection</strong>. Enter a name and set <strong>Type</strong> to <strong>SQLite</strong>.</li>
+      <li>Click <strong>Choose File</strong> and select the existing database file, such as <code>shop.sqlite</code> or <code>app.db</code>.</li>
+      <li>Select <strong>Test Connection</strong>. BaseDeck reads the SQLite catalog. If the file has moved, update the path in <strong>Database File</strong>.</li>
+      <li>Choose <strong>Save</strong>, then <strong>Connect</strong>. Expand <code>main</code> and open a table or view.</li>
+    </ol>
+    <p>
+      If your database lives in Cloudflare D1, use the
+      <a href={guides.d1.href}>D1 connector and API token</a> to browse it remotely.
+    </p>
+  </section>
+
+  <section class="section">
+    <h2>Inspect columns and export rows as CSV</h2>
+    <p>
+      Select <strong>View → Show Table Structure</strong> to check column names,
+      types, defaults, and keys. Switch back to <strong>Show Table Data</strong>
+      to see a page of rows.
+    </p>
+    <p>
+      Right-click the table tab and choose <strong>Export Current Page as CSV…</strong>.
+      The CSV contains the column headers and rows on the current page.
+      Use the page controls to move to another set of rows before exporting it.
+    </p>
+  </section>
+
+  <section class="section guide-note">
+    <h2>Give an MCP client read-only SQLite access</h2>
+    <p>
+      <a href={guides.mcp.href}>Enable MCP sharing</a> only if your client can
+      have read access to all saved connections. Ask the client to list your
+      connections and inspect the schema of a named table under <code>main</code>.
+      For a summary across multiple pages, try an
+      <a href={guides.queries.href}>aggregate query</a>.
+    </p>
+  </section>
+</GuideLayout>

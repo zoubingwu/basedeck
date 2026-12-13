@@ -1,13 +1,19 @@
 ---
 import MarketingLayout from "../layouts/MarketingLayout.astro";
+import { guides, privacyUrl } from "../lib/marketing-content";
+import { createBreadcrumbList } from "../lib/seo";
 
 const description =
-  "How BaseDeck handles download redirect and pseudonymous desktop usage statistics.";
+  "Learn where BaseDeck stores database credentials, what MCP clients can read, which usage statistics are optional, and how to disable them.";
 ---
 
 <MarketingLayout
-  title="BaseDeck Privacy"
+  title="BaseDeck Privacy | Database Credentials, MCP, and Telemetry"
   description={description}
+  structuredData={createBreadcrumbList([
+    { name: "Home", path: "/" },
+    { name: "Privacy", path: privacyUrl },
+  ])}
 >
   <section class="hero" data-testid="privacy-hero">
     <h1>Privacy</h1>
@@ -19,6 +25,16 @@ const description =
 
   <section class="section" data-testid="privacy-details">
     <div class="guide-grid">
+      <article class="guide-step">
+        <h2>Local credentials and MCP access</h2>
+        <p>
+          BaseDeck encrypts saved passwords, API tokens, and service account keys locally.
+          When you <a href={guides.mcp.href}>enable MCP sharing</a>, an external client can
+          read metadata and query results from all saved connections. The server does
+          not send saved credentials to the client. Your client may send results to
+          its own provider, so check its data settings before sharing sensitive data.
+        </p>
+      </article>
       <article class="guide-step" data-testid="privacy-collected-card">
         <h2>What is collected</h2>
         <p>

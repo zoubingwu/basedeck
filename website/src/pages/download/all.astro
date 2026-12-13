@@ -3,6 +3,7 @@ import MarketingLayout from "../../layouts/MarketingLayout.astro";
 import {
   allDownloadsUrl,
   downloadUrl,
+  guidesUrl,
   releasePageUrl,
 } from "../../lib/marketing-content";
 import {
@@ -15,7 +16,11 @@ import { resolvePublicArchiveAsset } from "../../lib/server/releases";
 
 export const prerender = false;
 
-const description = "Download BaseDeck for Apple silicon or Intel Macs, Windows x64, and Linux x64 or ARM64.";
+if (Astro.url.pathname !== allDownloadsUrl) {
+  return Astro.redirect(allDownloadsUrl + Astro.url.search, 301);
+}
+
+const description = "Download the free BaseDeck database browser and read-only MCP server for Apple silicon or Intel Macs, Windows x64, and Linux x64 or ARM64.";
 const db = Astro.locals.runtime?.env?.BASEDECK_DB;
 const latest = db && await getLatestRelease(db, "stable").catch((error) => {
   console.error("Failed to load Linux downloads", error);
@@ -46,12 +51,15 @@ const builds = [
       { name: "Home", path: "/" },
       { name: "Downloads", path: allDownloadsUrl },
     ]),
-    createSoftwareApplicationSchema({ description, path: allDownloadsUrl }),
+    createSoftwareApplicationSchema(),
   ]}
 >
   <section class="hero" data-testid="downloads-hero">
     <h1>Download BaseDeck</h1>
-    <p class="hero-lead">Free for macOS, Windows, and Linux, including updates.</p>
+    <p class="hero-lead">
+      BaseDeck is a free, open-source database browser with a built-in read-only MCP server.
+      {latest && <span> Latest stable release <a href={latest.releaseUrl}>{latest.tagName}</a>.</span>}
+    </p>
   </section>
 
   <section class="directory" aria-label="Latest stable builds" data-testid="downloads-platforms">
@@ -80,7 +88,8 @@ const builds = [
       On Linux, extract the archive into a folder you own and run <code>./basedeck</code>.
     </p>
   )}
-  <a class="text-link" href={releasePageUrl}>Release notes and older versions ↗</a>
+  <p><a href={guidesUrl}>Set up a database or MCP client</a></p>
+  <p><a href={releasePageUrl}>Release notes and older versions ↗</a></p>
 </MarketingLayout>
 
 <style>

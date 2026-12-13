@@ -1,0 +1,85 @@
+---
+import GuideLayout from "../../layouts/GuideLayout.astro";
+import { guides } from "../../lib/marketing-content";
+---
+
+<GuideLayout guide={guides.sql} id="sql">
+  <Fragment slot="intro">
+    In BaseDeck, choose <strong>Add New Connection</strong> and select the database
+    type. Use <strong>Import from URL</strong> to fill in a connection string, or
+    enter the host, port, user, password, and database yourself.
+  </Fragment>
+
+  <section class="section">
+    <div class="section-header">
+      <h2>Choose a connection type</h2>
+      <p>
+        These examples use a placeholder host and omit the password. Replace the
+        host and user with your own, then enter the password in the form.
+        Use the port your database provider specifies if it differs from the default.
+      </p>
+    </div>
+    <article class="guide-step" id="postgresql">
+      <h3>PostgreSQL</h3>
+      <p><code>postgresql://reader@db.example.com:5432/shop?sslmode=verify-full</code></p>
+      <p>
+        PostgreSQL defaults to port <strong>5432</strong>. BaseDeck also accepts
+        <code>postgres://</code> URLs. The catalog lists schemas in the selected
+        database. For a table named <code>public.orders</code> in the shop database,
+        enter <code>shop</code> in <strong>Database</strong>, then expand
+        <code>public</code>. An empty database field defaults to <code>postgres</code>.
+      </p>
+    </article>
+    <article class="guide-step" id="mysql">
+      <h3>MySQL</h3>
+      <p><code>mysql://reader@db.example.com:3306/shop?tls=true</code></p>
+      <p>
+        MySQL defaults to port <strong>3306</strong>. The catalog lists databases
+        visible to your login. Expand <code>shop</code> to find its tables and views.
+        Setting a default database leaves other databases visible if your account
+        has permission to see them.
+      </p>
+    </article>
+    <article class="guide-step" id="tidb">
+      <h3>TiDB</h3>
+      <p><code>tidb://reader@db.example.com:4000/shop</code></p>
+      <p>
+        Selecting TiDB sets port <strong>4000</strong> and enables TLS by default.
+        If your provider gives you a MySQL connection URL, check the selected
+        type, port, and TLS setting after import. The TiDB connector uses a
+        read-only snapshot for analytical MCP queries that can be up to five seconds old.
+      </p>
+    </article>
+  </section>
+
+  <section class="section">
+    <h2>Connect through an SSH tunnel</h2>
+    <p>
+      Keep the database server in <strong>Host</strong>. Use the address the SSH
+      host can reach. Enable <strong>SSH Tunnel</strong> and put the SSH server
+      or its config alias in <strong>SSH Host / Alias</strong>. Enter the SSH
+      user and port, then supply an SSH password or choose <strong>Private Key</strong>
+      and specify the local key path.
+    </p>
+    <p>
+      For a TLS connection, use the database hostname covered by its certificate.
+      BaseDeck checks the original hostname even when it forwards the connection
+      through SSH.
+    </p>
+  </section>
+
+  <section class="section guide-note">
+    <h2>Check which tables you can browse</h2>
+    <p>
+      Select <strong>Test Connection</strong> to check a fresh login and load the
+      catalog. If the catalog is empty, check the database name and the user’s
+      permissions. Choose <strong>Save</strong>, then <strong>Connect</strong>
+      on the connection card and open a table.
+    </p>
+    <p>
+      To inspect more than one table in a single query,
+      <a href={guides.mcp.href}>connect an MCP client</a> and try a
+      <a href={guides.queries.href}>read-only join</a>.
+    </p>
+  </section>
+</GuideLayout>

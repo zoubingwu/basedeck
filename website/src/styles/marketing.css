@@ -304,6 +304,37 @@ p a:hover {
   margin-top: 0.8rem;
 }
 
+.article :target {
+  scroll-margin-block-start: 1.5rem;
+}
+
+.instructions {
+  padding-left: 1.4rem;
+}
+
+.instructions li {
+  padding: 0.35rem 0 0.35rem 0.35rem;
+}
+
+.instructions li::marker,
+.instructions a {
+  color: var(--accent);
+}
+
+.article pre {
+  overflow-x: auto;
+  padding: 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.article pre code {
+  padding: 0;
+  background: transparent;
+  font-size: 0.9rem;
+}
+
 .guide-step {
   padding: 1.7rem 0;
   border-top: 1px solid var(--border);
@@ -396,7 +427,7 @@ p a:hover {
 }
 
 @media (max-width: 355px) {
-  .site-nav a[href="/guides"] {
+  .site-nav a[href="/guides/"] {
     display: none;
   }
 }

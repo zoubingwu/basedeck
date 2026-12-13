@@ -1,11 +1,9 @@
 // @ts-check
-import { defineConfig } from 'astro/config';
+import cloudflare from "@astrojs/cloudflare";
+import { defineConfig } from "astro/config";
+import { siteOrigin } from "./src/lib/marketing-content.ts";
 
-import cloudflare from '@astrojs/cloudflare';
-
-// https://astro.build/config
 export default defineConfig({
-  site: "https://basedeck.app",
-  redirects: { "/pricing": "/" },
-  adapter: cloudflare()
+  site: siteOrigin,
+  adapter: cloudflare(),
 });
