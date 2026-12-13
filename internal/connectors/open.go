@@ -33,7 +33,7 @@ func (s *Service) OpenCatalog(ctx context.Context, p model.Connection) ([]model.
 	}
 	probe := NewWithClient(s.client)
 	defer probe.Close()
-	roots, err := probe.catalogWindow(ctx, p, "", 0)
+	roots, err := probe.catalogWindow(ctx, p, CatalogRequest{})
 	if err != nil {
 		return nil, err
 	}
