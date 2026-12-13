@@ -94,6 +94,11 @@ func (a *App) closeTab(id string) {
 		a.activateEntity(a.tabs[min(index, len(a.tabs)-1)].Entity)
 	}
 }
+func (a *App) refreshPage() {
+	a.data.ClearSchemas(a.connectionID)
+	a.loadEntity(*a.entity, a.page.Offset)
+}
+
 func (a *App) disconnect() {
 	if a.detailWindow != nil {
 		a.detailWindow.Close()
@@ -243,6 +248,7 @@ func (a *App) sidebarView(c *ui.Context) {
 		}
 		tree.ContextMenu(func(m *ui.Menu) {
 			if m.Item("Refresh explorer").Chosen() {
+				a.data.ClearMetadata(a.connectionID)
 				a.connect(a.profile)
 			}
 			if a.entity != nil && m.Item("View structure").Chosen() {
@@ -305,7 +311,7 @@ func (a *App) tabStrip(c *ui.Context) {
 								a.activateEntity(tab.Entity)
 							}
 							if !a.busy {
-								a.loadEntity(tab.Entity, a.page.Offset)
+								a.refreshPage()
 							}
 						}
 						m.Separator()
@@ -373,10 +379,10 @@ func (a *App) statusBar(c *ui.Context) {
 			}
 			iconButton(c, "last", "Go to last page", "last-page", true)
 			if !a.busy {
-				c.OnWindowShortcut(ui.Cmd, ui.KeyR, func() { a.loadEntity(*a.entity, a.page.Offset) })
+				c.OnWindowShortcut(ui.Cmd, ui.KeyR, func() { a.refreshPage() })
 			}
 			if iconButton(c, "refresh", "Refresh current page", "refresh-page", a.busy) {
-				a.loadEntity(*a.entity, a.page.Offset)
+				a.refreshPage()
 			}
 		}
 		if iconButton(c, "settings", "Preferences", "settings", false) {

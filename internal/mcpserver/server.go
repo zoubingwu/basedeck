@@ -22,10 +22,12 @@ type connectionInput struct {
 	ConnectionID string `json:"connectionId" jsonschema:"ID from list_connections"`
 }
 type entityInput struct {
+	Refresh      bool         `json:"refresh,omitempty" jsonschema:"Refresh cached schemas for this connection before reading."`
 	ConnectionID string       `json:"connectionId"`
 	Entity       model.Entity `json:"entity"`
 }
 type catalogInput struct {
+	Refresh      bool   `json:"refresh,omitempty" jsonschema:"Refresh cached metadata for this connection. Set only on the first page."`
 	Search       string `json:"search,omitempty" jsonschema:"Literal table or view name substring within parent. Keep unchanged across pages."`
 	ConnectionID string `json:"connectionId"`
 	Parent       string `json:"parent,omitempty"`
@@ -104,6 +106,9 @@ func (s *server) protocol(version string) *mcp.Server {
 		if in.Offset < 0 {
 			return nil, catalogResult{}, errors.New("offset must not be negative")
 		}
+		if in.Refresh {
+			s.data.ClearMetadata(p.ID)
+		}
 		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
 		items, err := s.data.Browse(ctx, p, connectors.CatalogRequest{Parent: in.Parent, Offset: in.Offset, Search: in.Search})
@@ -117,6 +122,9 @@ func (s *server) protocol(version string) *mcp.Server {
 		p, err := s.connection(in.ConnectionID)
 		if err != nil {
 			return nil, model.Schema{}, err
+		}
+		if in.Refresh {
+			s.data.ClearSchemas(p.ID)
 		}
 		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
