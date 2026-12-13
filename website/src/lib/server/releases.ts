@@ -54,7 +54,7 @@ export interface ResolvedReleaseAsset {
   downloadUrl: string;
 }
 
-export type PublicDownloadPlatform = "macos" | "windows";
+export type PublicDownloadPlatform = "macos" | "windows" | "linux";
 
 export function normalizeVersion(version: string): string {
   return version.trim().replace(/^v/i, "");
@@ -194,6 +194,13 @@ export function resolvePublicArchiveAsset(
   platform: PublicDownloadPlatform,
   arch?: string | null,
 ): ResolvedReleaseAsset | null {
+  if (platform === "linux") {
+    const target = !arch || arch === "x64" ? "amd64" : arch;
+    if (target !== "amd64" && target !== "arm64") return null;
+    const name = `basedeck-${release.version}-linux-${target}.tar.gz`;
+    return release.assets.find((item) => item.name === name) ?? null;
+  }
+
   const archivePrefix = `BaseDeck-${release.version}-${platform}-`;
   const extensions =
     platform === "windows" ? [".zip", ".exe", ".msi"] : [".tar.gz"];

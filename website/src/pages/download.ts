@@ -20,12 +20,12 @@ function detectDownloadPlatform(context: APIContext): PublicDownloadPlatform {
     .get("platform")
     ?.trim()
     .toLowerCase();
-  if (explicitPlatform === "windows") {
-    return "windows";
-  }
-
-  if (explicitPlatform === "macos") {
-    return "macos";
+  if (
+    explicitPlatform === "windows" ||
+    explicitPlatform === "macos" ||
+    explicitPlatform === "linux"
+  ) {
+    return explicitPlatform;
   }
 
   const userAgent =
@@ -34,12 +34,18 @@ function detectDownloadPlatform(context: APIContext): PublicDownloadPlatform {
     return "windows";
   }
 
+  if (userAgent.includes("linux") && !userAgent.includes("android")) {
+    return "linux";
+  }
+
   return "macos";
 }
 
 export async function GET(context: APIContext): Promise<Response> {
   const platform = detectDownloadPlatform(context);
-  const arch = context.url.searchParams.get("arch");
+  const userAgent = context.request.headers.get("user-agent") ?? "";
+  const linuxArm = platform === "linux" && /aarch64|arm64/i.test(userAgent);
+  const arch = context.url.searchParams.get("arch") ?? (linuxArm ? "arm64" : null);
 
   try {
     const db = context.locals.runtime?.env?.BASEDECK_DB;

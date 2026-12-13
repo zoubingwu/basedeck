@@ -10,16 +10,35 @@ import {
   createSoftwareApplicationSchema,
 } from "../../lib/seo";
 
-const description = "Get BaseDeck for Mac with Apple silicon or Intel, or download the Windows x64 installer.";
+import { getLatestRelease } from "../../lib/server/release-db";
+import { resolvePublicArchiveAsset } from "../../lib/server/releases";
+
+export const prerender = false;
+
+const description = "Download BaseDeck for Apple silicon or Intel Macs, Windows x64, and Linux x64 or ARM64.";
+const db = Astro.locals.runtime?.env?.BASEDECK_DB;
+const latest = db && await getLatestRelease(db, "stable").catch((error) => {
+  console.error("Failed to load Linux downloads", error);
+  return null;
+});
+const linuxBuilds = ["x64", "arm64"].filter((arch) =>
+  latest && resolvePublicArchiveAsset(latest, "linux", arch)
+);
 const builds = [
   { platform: "macOS", processor: "Apple silicon", format: ".tar.gz", query: "platform=macos&arch=arm64" },
   { platform: "macOS", processor: "Intel", format: ".tar.gz", query: "platform=macos&arch=x64" },
   { platform: "Windows", processor: "x64", format: ".exe", query: "platform=windows" },
+  ...linuxBuilds.map((arch) => ({
+    platform: "Linux",
+    processor: arch === "arm64" ? "ARM64" : "x64",
+    format: ".tar.gz",
+    query: `platform=linux&arch=${arch}`,
+  })),
 ];
 ---
 
 <MarketingLayout
-  title="Download BaseDeck for macOS and Windows"
+  title="Download BaseDeck for macOS, Windows, and Linux"
   description={description}
   activePage="downloads"
   structuredData={[
@@ -32,7 +51,7 @@ const builds = [
 >
   <section class="hero" data-testid="downloads-hero">
     <h1>Download BaseDeck</h1>
-    <p class="hero-lead">Free for macOS and Windows, including updates.</p>
+    <p class="hero-lead">Free for macOS, Windows, and Linux, including updates.</p>
   </section>
 
   <section class="directory" aria-label="Latest stable builds" data-testid="downloads-platforms">
@@ -56,6 +75,11 @@ const builds = [
   <p class="help">
     On a Mac, open the Apple menu and choose <strong>About This Mac</strong> to check your chip.
   </p>
+  {linuxBuilds.length > 0 && (
+    <p class="linux-help">
+      On Linux, extract the archive into a folder you own and run <code>./basedeck</code>.
+    </p>
+  )}
   <a class="text-link" href={releasePageUrl}>Release notes and older versions ↗</a>
 </MarketingLayout>
 
@@ -76,6 +100,10 @@ const builds = [
   .build p {
     margin-top: 0.2rem;
     font-size: 0.9rem;
+  }
+
+  .linux-help {
+    margin-bottom: 0.75rem;
   }
 
   .help {
