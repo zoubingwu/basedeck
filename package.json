@@ -9,6 +9,7 @@
     "build": "go tool mygo build",
     "build:mac:release": "go run ./cmd/package-release -platform darwin/arm64",
     "build:win:release": "go run ./cmd/package-release -platform windows/amd64",
+    "build:linux:release": "go run ./cmd/package-release -platform linux/amd64 && go run ./cmd/package-release -platform linux/arm64",
     "smoke:native": "go run ./cmd/smoke",
     "dev:website": "astro dev --root website",
     "build:website": "astro build --root website",
