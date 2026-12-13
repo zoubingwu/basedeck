@@ -97,10 +97,10 @@ import { createSoftwareApplicationSchema, createWebSiteSchema } from "../lib/seo
       <details>
         <summary>Which databases can I browse?</summary>
         <p>
-          Connect to <a href={guides.sql.href}>PostgreSQL, MySQL, or TiDB</a>,
-          open a local <a href={guides.sqlite.href}>SQLite file</a>, or browse
-          <a href={guides.bigquery.href}>BigQuery datasets</a> and
-          <a href={guides.d1.href}>Cloudflare D1 databases</a>.
+          BaseDeck supports {supportedDatabases.length} connection types, from local
+          SQLite and DuckDB files to SQL Server, Oracle, PostgreSQL, and cloud
+          warehouses. See the <a href={guides.sql.href}>connection guide</a>
+          for ports and sign-in options.
         </p>
       </details>
       <details>
@@ -224,14 +224,14 @@ import { createSoftwareApplicationSchema, createWebSiteSchema } from "../lib/seo
   }
 
   .databases {
-    display: flex;
-    justify-content: space-evenly;
-    gap: 1.25rem;
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 1.25rem 0.75rem;
     padding: 0;
     list-style: none;
     text-align: center;
     margin: clamp(2.5rem, 6vw, 5.5rem) 0;
-    font-size: clamp(1rem, 1.65vw, 1.3rem);
+    font-size: clamp(0.94rem, 1.45vw, 1.12rem);
     font-weight: 580;
     letter-spacing: -0.035em;
   }
@@ -337,14 +337,27 @@ import { createSoftwareApplicationSchema, createWebSiteSchema } from "../lib/seo
     margin-top: 0.55rem;
   }
 
-  @media (max-width: 760px) {
+  @media (max-width: 960px) {
     .databases {
-      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+    }
+  }
+
+  @media (max-width: 640px) {
+    .databases {
       grid-template-columns: repeat(3, 1fr);
       gap: 1rem 0.25rem;
-      font-size: 0.95rem;
+      font-size: 0.94rem;
     }
+  }
 
+  @media (max-width: 480px) {
+    .databases {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+
+  @media (max-width: 760px) {
     .features,
     .questions {
       grid-template-columns: 1fr;

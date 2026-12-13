@@ -91,7 +91,7 @@ const mcpTools = [
 const steps = [
   {
     name: "Save a database connection",
-    text: "Add and test your MySQL, PostgreSQL, BigQuery, SQLite, TiDB, or Cloudflare D1 connection in BaseDeck. Credentials stay encrypted locally.",
+    text: "Add a connection in BaseDeck, test it, and save it. Credentials stay encrypted locally.",
   },
   {
     name: "Enable MCP server",
@@ -129,11 +129,8 @@ const steps = [
         <span class="guide-step-number">1</span>
         <h3>Save a database connection</h3>
         <p>
-          Create and test a connection to
-          <a href={guides.sql.href}>MySQL, PostgreSQL, or TiDB</a>,
-          <a href={guides.bigquery.href}>BigQuery</a>,
-          <a href={guides.sqlite.href}>SQLite</a>, or
-          <a href={guides.d1.href}>Cloudflare D1</a>.
+          Choose a <a href={guides.sql.href}>database connection</a>, run
+          <strong>Test Connection</strong>, then save the profile.
           BaseDeck encrypts saved credentials on your computer.
         </p>
       </article>

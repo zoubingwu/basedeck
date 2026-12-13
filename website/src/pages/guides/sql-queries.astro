@@ -51,7 +51,8 @@ LIMIT 10`;
     <h2>How to reference each database</h2>
     <ul class="instructions">
       <li><a href={guides.sql.href}>PostgreSQL, MySQL, and TiDB</a> can use qualified names such as <code>public.orders</code> for a PostgreSQL schema or <code>shop.orders</code> for a MySQL or TiDB database.</li>
-      <li><a href={guides.sqlite.href}>SQLite</a> uses the open file’s <code>main</code> database. You can use <code>main.orders</code>.</li>
+      <li><a href={guides.sqlite.href}>SQLite</a>, libSQL, and DuckDB can use <code>main.orders</code>. DuckDB also supports named schemas within the open file.</li>
+      <li>For SQL Server, Oracle, and cloud warehouses, use the schema and table names returned by <code>browse_catalog</code>. Preserve case for quoted identifiers. Use <code>read_entity</code> to page through results when the server needs a pagination clause outside the common SQL grammar.</li>
       <li><a href={guides.bigquery.href}>BigQuery</a> accepts a dataset-qualified table name or a full project, dataset, and table path in backticks. BaseDeck sets a 1 GB billed-byte ceiling per analytical query.</li>
       <li><a href={guides.d1.href}>Cloudflare D1</a> uses the catalog entity’s <code>accountId:databaseId</code> as the separate <code>namespace</code> argument. You can omit it when both IDs are pinned. Use a SQL <code>LIMIT</code> to keep the response within the 8 MiB transport limit.</li>
     </ul>

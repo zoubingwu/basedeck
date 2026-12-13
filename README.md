@@ -4,8 +4,8 @@ A free native desktop browser for database structure and bounded data previews, 
 
 - MyGo native UI written in Go; no WebView or bundled JavaScript runtime.
 - Preserves the existing workspace, connection cards and Preferences layout, with restrained light/dark palettes and automatic system appearance.
-- MySQL, TiDB, PostgreSQL, SQLite, BigQuery and Cloudflare D1 connectors.
-- Lazy catalog navigation, field/key inspection, paginated previews, cell copying and CSV export.
+- [24 SQL connection types](https://basedeck.app/guides/sql-connections/), including PostgreSQL, MySQL, SQL Server, Oracle, DuckDB, ClickHouse, BigQuery, Snowflake and Amazon Athena. Compatible servers share drivers and have their own connection settings.
+- Lazy catalog navigation, column inspection and keys where available, paginated previews, cell copying and CSV export.
 - Run SQL queries and approve each write in your MCP client.
 - No built-in AI chat, agent launcher, SQL editor or arbitrary SQL execution.
 
@@ -17,10 +17,10 @@ On Linux, download `install.sh` from the latest release and run `sh install.sh` 
 
 ## Development
 
-Install Go 1.27.3 or newer, then run:
+Install Go 1.27.3 or newer and a native C/C++ toolchain for the embedded DuckDB driver. Use Xcode Command Line Tools on macOS, GCC and G++ on Linux, or MinGW-w64 UCRT on Windows. The desktop app builds with CGO enabled.
 
 ```sh
-go tool mygo dev
+CGO_ENABLED=1 go tool mygo dev
 ```
 
 Use `--config-dir` or `BASEDECK_CONFIG_DIR` with a plain Go build to isolate development from existing user connections. Do not copy real credentials into fixture files.
@@ -32,11 +32,19 @@ go vet ./...
 go run ./cmd/smoke
 ```
 
-The smoke command uses a disposable directory, a real SQLite database, a legacy Bun-generated encrypted fixture, an in-memory credential store and a real stdio MCP client/server. It exercises the current and legacy approval flows against disposable data. Real SSH handshakes verify the current-account fallback with username environment variables cleared, SSH config users and profile overrides on all three CI platforms; this authentication fixture does not test remote SQL forwarding. It never reads the user's system credentials. The repository does not add unit tests.
+The smoke command uses a disposable directory, real SQLite and DuckDB files, a legacy Bun-generated encrypted fixture, an in-memory credential store and a real stdio MCP client/server. It exercises the current and legacy approval flows against disposable data. Real SSH handshakes verify the current-account fallback with username environment variables cleared, SSH config users and profile overrides on all three CI platforms; this authentication fixture does not test remote SQL forwarding. It never reads the user's system credentials. The repository does not add unit tests.
 
 `go run ./cmd/smoke-credentials` also verifies the old Windows Credential Manager format in an isolated service. On macOS, opt in with `BASEDECK_VERIFY_SYSTEM_KEYCHAIN=1` from an unlocked interactive login session. It verifies legacy decryption, migration to app-owned native Keychain items and reads from a fresh process after removing the disposable legacy items. Ciphertext/config migration runs without Keychain access in the main smoke check.
 
-Cloud API contract fixtures run with `go run ./cmd/smoke-cloud`; they use an injected HTTP transport and do not claim live cloud validation. BigQuery fixtures cover stored tables, external tables, views and materialized views, including bounded query pagination, nested values and JSON/CSV serialization with named fields. For a disposable SQL database with at least three fixture rows, use `cmd/smoke-database`. `go run -race ./cmd/smoke-ssh -connection <fixture.json>` verifies real SQL forwarding through an isolated SSH server, password/encrypted-key authentication, config aliases, changed-host-key rejection and repeated transport drops with concurrent reconnects. Initialize its disposable database using the matching `fixture/ssh-integration/*-init.sql`; the check reads the two `widgets` rows after reconnecting. CI runs this against disposable PostgreSQL. SSH ProxyJump and ProxyCommand are not supported in this version.
+Run `go run ./cmd/smoke-cloud` to exercise the BigQuery, D1, Snowflake and Athena APIs through a fixture transport. It uses no cloud accounts. The warehouse checks cover authentication, pagination, nulls and result limits. BigQuery fixtures cover stored tables, external tables, views and materialized views, including bounded query pagination, nested values and JSON/CSV serialization with named fields.
+
+For a disposable SQL database with at least three fixture rows, check the catalog, schema, two preview pages and the optional bounded SELECT with a local profile.
+
+```sh
+go run ./cmd/smoke-database -connection .tmp/postgres.json -namespace public -table orders -query "SELECT * FROM public.orders"
+```
+
+`go run -race ./cmd/smoke-ssh -connection <fixture.json>` verifies real SQL forwarding through an isolated SSH server, password/encrypted-key authentication, config aliases, changed-host-key rejection and repeated transport drops with concurrent reconnects. Initialize its disposable database using the matching `fixture/ssh-integration/*-init.sql`; the check reads the two `widgets` rows after reconnecting. CI runs this against disposable PostgreSQL. SSH ProxyJump and ProxyCommand are not supported in this version.
 
 Native UI automation is included only with `-tags e2e`. It is absent from release builds:
 
@@ -48,7 +56,7 @@ go tool mygo-automation open --socket /tmp/basedeck.sock
 
 For the connection-card layout check, copy `fixture/native/connection-layout.json` to an isolated config directory as `config.json`, launch the E2E build with that directory, and attach automation. The fixture contains seven synthetic profiles; no database access is needed. With the window at 1374px wide (four columns), run `python3 scripts/smoke-connection-layout.py --session default --columns 4 --count 7`. The same check covers 800px/two columns, 1024px/three columns and 1600px/five columns. It asserts equal button widths, shared column positions and aligned footer rows, including the incomplete final row.
 
-From the welcome screen of an isolated E2E build, run `python3 scripts/smoke-connection-form.py --session default` to check distinct editor identities and retained values across all six connector types, TLS/SSH controls and Preferences tabs. It uses synthetic values without saving connections or starting MCP.
+From the welcome screen of an isolated E2E build, run `python3 scripts/smoke-connection-form.py --session default` to check distinct editor identities and retained values across all 24 connection types, TLS/SSH controls and Preferences tabs. It uses synthetic values without saving connections or starting MCP.
 
 ## MCP
 
@@ -77,7 +85,7 @@ Use `list_connections` and `get_connection_info` to identify a connection, then 
 
 ### Approving SQL writes
 
-Check `supportsExecute` in `list_connections` or `get_connection_info`. SQLite, PostgreSQL, MySQL and TiDB support `execute` with clients that implement [MCP form elicitation](https://modelcontextprotocol.io/specification/latest/client/elicitation). Database permissions still apply. BigQuery and D1 support `query` only.
+Check `supportsExecute` in `list_connections` or `get_connection_info`. SQLite, PostgreSQL, MySQL and TiDB support `execute` with clients that implement [MCP form elicitation](https://modelcontextprotocol.io/specification/latest/client/elicitation). Database permissions still apply. All other connection types support browsing and `query` only. Use a read-only account for those connections, especially on services without read-only transactions.
 
 For example, to update several orders, pass these arguments to `execute`.
 
@@ -108,11 +116,11 @@ LIMIT 10
 
 Accepted SQL is sent verbatim, including its literals, quoting, ordering and limits. The validator accepts a common SELECT grammar and vetted built-ins such as `COUNT`, `SUM`, `COALESCE`, and `ROW_NUMBER`. It rejects writes, multiple statements, comments, locking clauses and unsupported syntax or functions before execution. Use single quotes for strings and qualify tables in the query. D1 takes the catalog entity's `accountId:databaseId` namespace when the saved connection spans databases. BigQuery accepts dataset-qualified tables or a fully qualified table path in backticks.
 
-Database execution errors return `isError: true`. The first MCP text block contains the original database or driver message, including line breaks. A second text block carries native diagnostic fields as JSON when available, such as SQLSTATE, the error position or a database hint.
+Database execution errors return `isError: true`. For supported native diagnostics the first MCP text block contains the original database or driver message, including line breaks. A second text block carries native diagnostic fields as JSON when available, such as SQLSTATE, the error position or a database hint.
 
-Results contain `columns`, `rows` and `truncated`. The default is 100 rows. A call can return up to 500 rows and 2 MiB of structured JSON. The tool bounds the returned rows independently of the SQL. D1 returns a complete HTTP response, so include a SQL `LIMIT` on large D1 reads to stay within the 8 MiB transport limit. For a truncated result, narrow the projection or page with a deterministic `ORDER BY` and SQL `LIMIT … OFFSET …`.
+Results contain `columns`, `rows` and `truncated`. The default is 100 rows. A call can return up to 500 rows and 2 MiB of structured JSON. The tool bounds the returned rows independently of the SQL. D1, libSQL and InfluxDB 3 return the entire HTTP response. Include a SQL `LIMIT` on large reads to stay within the 8 MiB response limit. For a truncated result, narrow the projection or page with a deterministic `ORDER BY` and `LIMIT … OFFSET …` where supported. Use `read_entity` for dialect-specific paging on SQL Server, Oracle, Athena and Trino.
 
-Each MCP process runs at most five SQL statements at once, with a 30-second execution deadline. TiDB analytical snapshots may lag writes by up to five seconds. D1 checks the compiled SQLite plan before execution and enforces its own query duration limit. BigQuery sets a 1 GB billed-byte ceiling and a 30-second job timeout. Cancellation of an accepted cloud job depends on the provider.
+Each MCP process runs at most five SQL statements at once, with a 30-second execution deadline. TiDB analytical snapshots may lag writes by up to five seconds. D1 and libSQL check the compiled SQLite plan before execution. BigQuery sets a 1 GB billed-byte ceiling and a 30-second job timeout. Cancellation of an accepted cloud job depends on the provider. Athena and Snowflake queries can incur costs even when few rows are returned. Configure limits in your workgroup or warehouse.
 
 For `read_entity`, follow `nextOffset` while `hasMore` is true. The byte budget may shorten a page; a single row that cannot fit by itself is skipped with `truncated: true` and an advancing `nextOffset`, so later rows remain accessible. The desktop shows a warning for these omissions. The smoke checks cover oversized BLOB/text rows through real SQLite/MCP and D1/BigQuery API fixtures.
 
@@ -152,11 +160,11 @@ Native builds use MyGo to check the public GitHub Releases feed and verify signe
 
 Push a `vX.Y.Z` tag on the master branch to publish from this repository. The Release workflow verifies five builds, publishes a GitHub Release and syncs its metadata to the website. Configure the same `RELEASE_SYNC_SECRET` in GitHub Actions and the Cloudflare Worker. Rerun a failed sync job without rebuilding. Version 0.34.5 is the final update also available from the old release repository.
 
-Current candidate builds use ad-hoc macOS app signatures and an unsigned Windows installer. Their update archives have separate Ed25519 signatures. Developer ID notarization, Windows Authenticode signing and a real existing-user upgrade rehearsal remain distribution checks before public rollout. BigQuery/D1 have API contract verification; live cloud accounts and a standalone TiDB instance have not been verified in this rewrite.
+Current candidate builds use ad-hoc macOS app signatures and an unsigned Windows installer. Their update archives have separate Ed25519 signatures. Developer ID notarization, Windows Authenticode signing and a real existing-user upgrade rehearsal remain distribution checks before public rollout.
 
 ## Website
 
-The Astro + Cloudflare site stays under `website/`, with telemetry and release APIs. Only website development and maintenance need Node.js and pnpm; the desktop build needs Go alone. Bun is not required.
+The Astro + Cloudflare site stays under `website/`, with telemetry and release APIs. Website development and maintenance need Node.js and pnpm. Desktop builds use Go and a native C/C++ toolchain.
 
 ```sh
 fnm install

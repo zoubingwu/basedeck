@@ -9,7 +9,7 @@ export const guidesUrl = "/guides/";
 export const privacyUrl = "/privacy/";
 
 export const productDescription =
-  "BaseDeck is a free, open-source database browser and local MCP server for PostgreSQL, MySQL, SQLite, TiDB, BigQuery, and Cloudflare D1.";
+  "BaseDeck is a free, open-source database browser and local MCP server for PostgreSQL, MySQL, SQL Server, Oracle, DuckDB, BigQuery, and more.";
 
 export const guides = {
   mcp: {
@@ -26,9 +26,9 @@ export const guides = {
   },
   sql: {
     href: "/guides/sql-connections/",
-    title: "Connect to PostgreSQL, MySQL, or TiDB",
+    title: "Connect to SQL databases",
     description:
-      "Import a connection URL or enter a host and port in BaseDeck. Configure TLS or an SSH tunnel, test the login, and find your tables.",
+      "Choose your database, open a local file, or connect to a server or cloud warehouse. Find the port, credentials, and catalog settings for each type.",
   },
   sqlite: {
     href: "/guides/sqlite/",
@@ -54,10 +54,28 @@ export type Guide = (typeof guides)[keyof typeof guides];
 export const guideList = Object.values(guides);
 
 export const supportedDatabases = [
-  { name: "MySQL", href: `${guides.sql.href}#mysql` },
   { name: "PostgreSQL", href: `${guides.sql.href}#postgresql` },
-  { name: "BigQuery", href: guides.bigquery.href },
+  { name: "MySQL", href: `${guides.sql.href}#mysql` },
+  { name: "SQL Server", href: `${guides.sql.href}#sqlserver` },
+  { name: "Oracle", href: `${guides.sql.href}#oracle` },
   { name: "SQLite", href: guides.sqlite.href },
+  { name: "DuckDB", href: `${guides.sql.href}#duckdb` },
+  { name: "MariaDB", href: `${guides.sql.href}#mysql-compatible` },
   { name: "TiDB", href: `${guides.sql.href}#tidb` },
+  { name: "SingleStore", href: `${guides.sql.href}#mysql-compatible` },
+  { name: "CockroachDB", href: `${guides.sql.href}#postgres-compatible` },
+  { name: "Greenplum", href: `${guides.sql.href}#postgres-compatible` },
+  { name: "YugabyteDB", href: `${guides.sql.href}#postgres-compatible` },
+  { name: "BigQuery", href: guides.bigquery.href },
+  { name: "Snowflake", href: `${guides.sql.href}#snowflake` },
+  { name: "Amazon Redshift", href: `${guides.sql.href}#redshift` },
+  { name: "Amazon Athena", href: `${guides.sql.href}#athena` },
   { name: "Cloudflare D1", href: guides.d1.href },
+  { name: "libSQL / Turso", href: `${guides.sql.href}#libsql` },
+  { name: "ClickHouse", href: `${guides.sql.href}#clickhouse` },
+  { name: "Trino", href: `${guides.sql.href}#trino` },
+  { name: "StarRocks", href: `${guides.sql.href}#mysql-compatible` },
+  { name: "Apache Doris", href: `${guides.sql.href}#mysql-compatible` },
+  { name: "Vertica", href: `${guides.sql.href}#vertica` },
+  { name: "InfluxDB 3", href: `${guides.sql.href}#influxdb` },
 ] as const;
