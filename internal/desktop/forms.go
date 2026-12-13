@@ -371,6 +371,7 @@ func (a *App) checkUpdates() {
 			options.Message = "BaseDeck " + update.Version + " is available"
 			options.Detail = "Install the update and restart BaseDeck?"
 			options.Buttons = []string{"Later", "Update and Restart"}
+			options.DefaultButton = 1
 		}
 		var result mygo.MessageResult
 		a.workIn(&a.updateActivity, "Couldn’t show update information", func() error {
