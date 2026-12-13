@@ -8,6 +8,9 @@ import { guides } from "../../lib/marketing-content";
     In BaseDeck, choose <strong>Add New Connection</strong> and select the database
     type. For a server, enter its hostname and port or use <strong>Import from URL</strong>
     when available. Use an account with read access to the data you need.
+    BaseDeck includes 22 connection types. <a href="#duckdb">DuckDB</a> and
+    <a href="#oracle">Oracle</a> appear when their local clients are available.
+    Reopen the form after installation. Saved connections stay editable if a client is removed.
   </Fragment>
 
   <section class="section">
@@ -80,6 +83,12 @@ import { guides } from "../../lib/marketing-content";
     <article class="guide-step" id="oracle">
       <h3>Oracle</h3>
       <p>
+        Install Oracle Instant Client Basic or Basic Light for your app’s architecture.
+        For a custom installation, set <code>BASEDECK_ORACLE_LIB_DIR</code> to the
+        full path of its library directory. On Linux, configure <code>ldconfig</code>
+        or <code>LD_LIBRARY_PATH</code> so the system can load the client’s dependencies.
+      </p>
+      <p>
         Use the listener host, port (usually <strong>1521</strong>), and
         <strong>Service Name</strong> for the database or pluggable database.
         Choose TLS for a TCPS listener. Row previews require Oracle 12c or later.
@@ -96,9 +105,15 @@ import { guides } from "../../lib/marketing-content";
     <article class="guide-step" id="duckdb">
       <h3>DuckDB and SQLite</h3>
       <p>
+        SQLite is built in. For DuckDB, install the shared library or put the
+        <code>duckdb</code> CLI on your <code>PATH</code>. BaseDeck tries the library
+        first. The CLI must support safe mode and JSON output. To choose a client
+        explicitly, set <code>BASEDECK_DUCKDB_LIBRARY</code> or
+        <code>BASEDECK_DUCKDB_CLI</code> to its absolute file path.
+      </p>
+      <p>
         Select DuckDB or <a href={guides.sqlite.href}>SQLite</a> and choose an existing file.
-        DuckDB opens read-only, with external file access and extension downloads
-        disabled. Close any other application that holds a write lock on the file.
+        DuckDB opens read-only with external access disabled. Close any other application that holds a write lock on the file.
       </p>
     </article>
     <article class="guide-step" id="libsql">
@@ -182,8 +197,9 @@ import { guides } from "../../lib/marketing-content";
     </p>
     <p>
       For a TLS connection, use the database hostname covered by its certificate.
-      BaseDeck checks the original hostname even when it forwards the connection
-      through SSH.
+      For Oracle over TLS and SSH, enter the certificate’s full distinguished
+      name in <strong>Server Certificate DN</strong>. Other supported drivers
+      check the original hostname through the tunnel.
     </p>
   </section>
 
