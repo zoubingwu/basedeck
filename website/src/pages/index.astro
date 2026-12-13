@@ -97,9 +97,9 @@ import { createSoftwareApplicationSchema, createWebSiteSchema } from "../lib/seo
       <details>
         <summary>Which databases can I browse?</summary>
         <p>
-          BaseDeck supports {supportedDatabases.length} connection types, from local
-          SQLite and DuckDB files to SQL Server, Oracle, PostgreSQL, and cloud
-          warehouses. See the <a href={guides.sql.href}>connection guide</a>
+          BaseDeck includes {supportedDatabases.length - 2} connection types, including
+          SQLite, SQL Server, PostgreSQL, and cloud warehouses. Install the local
+          clients for DuckDB and Oracle to use all {supportedDatabases.length}. See the <a href={guides.sql.href}>connection guide</a>
           for ports and sign-in options.
         </p>
       </details>

@@ -4,7 +4,7 @@ A free native desktop browser for database structure and bounded data previews, 
 
 - MyGo native UI written in Go; no WebView or bundled JavaScript runtime.
 - Preserves the existing workspace, connection cards and Preferences layout, with restrained light/dark palettes and automatic system appearance.
-- [24 SQL connection types](https://basedeck.app/guides/sql-connections/), including PostgreSQL, MySQL, SQL Server, Oracle, DuckDB, ClickHouse, BigQuery, Snowflake and Amazon Athena. Compatible servers share drivers and have their own connection settings.
+- [22 built-in SQL connection types](https://basedeck.app/guides/sql-connections/), including PostgreSQL, MySQL, SQL Server, ClickHouse, BigQuery, Snowflake and Amazon Athena. Local clients add DuckDB and Oracle for a total of 24. Compatible servers share drivers and have their own connection settings.
 - Lazy catalog navigation, column inspection and keys where available, paginated previews, cell copying and CSV export.
 - Run SQL queries and approve each write in your MCP client.
 - No built-in AI chat, agent launcher, SQL editor or arbitrary SQL execution.
@@ -15,9 +15,18 @@ A free native desktop browser for database structure and bounded data previews, 
 
 On Linux, download `install.sh` from the latest release and run `sh install.sh` as your regular user. It uses OpenSSL 3 to verify the download and installs the desktop entry and `~/.local/bin/basedeck`. For a portable installation, extract the matching archive into its own writable directory and run `./basedeck`. Install GTK 3 and libsecret with a Secret Service provider such as GNOME Keyring.
 
+## Optional database clients
+
+BaseDeck checks for local clients when you open **Add Connection**. Reopen the form after installing a client. Removing a client keeps saved connections visible and editable. Opening one explains which client to install. BaseDeck never downloads database clients.
+
+- **DuckDB** uses a local shared library first, then a `duckdb` CLI with safe mode and JSON output. For a custom installation, set `BASEDECK_DUCKDB_LIBRARY` or `BASEDECK_DUCKDB_CLI` to the absolute file path. Setting either variable limits discovery to the supplied paths. Database files open read-only with external access disabled.
+- **Oracle** uses Oracle Instant Client Basic or Basic Light. To select a specific installation, set `BASEDECK_ORACLE_LIB_DIR` to the absolute directory containing the client library. On Linux, make the client and its dependencies available to the dynamic linker through `ldconfig` or `LD_LIBRARY_PATH`.
+
+Use libraries built for the app’s architecture. If you customize the environment, set it for both the desktop app and the MCP client that starts BaseDeck.
+
 ## Development
 
-Install Go 1.27.3 or newer and a native C/C++ toolchain for the embedded DuckDB driver. Use Xcode Command Line Tools on macOS, GCC and G++ on Linux, or MinGW-w64 UCRT on Windows. The desktop app builds with CGO enabled.
+Install Go 1.27.3 or newer and a C toolchain for the Oracle adapter. Use Xcode Command Line Tools on macOS, GCC on Linux, or MinGW-w64 UCRT on Windows. Builds use CGO and require neither database client.
 
 ```sh
 CGO_ENABLED=1 go tool mygo dev
@@ -32,7 +41,9 @@ go vet ./...
 go run ./cmd/smoke
 ```
 
-The smoke command uses a disposable directory, real SQLite and DuckDB files, a legacy Bun-generated encrypted fixture, an in-memory credential store and a real stdio MCP client/server. It exercises the current and legacy approval flows against disposable data. Real SSH handshakes verify the current-account fallback with username environment variables cleared, SSH config users and profile overrides on all three CI platforms; this authentication fixture does not test remote SQL forwarding. It never reads the user's system credentials. The repository does not add unit tests.
+The smoke command uses a disposable directory, a real SQLite file, a legacy Bun-generated encrypted fixture, an in-memory credential store and a real stdio MCP client/server. It exercises the current and legacy approval flows against disposable data. Real SSH handshakes verify the current-account fallback with username environment variables cleared, SSH config users and profile overrides on all three CI platforms; this authentication fixture does not test remote SQL forwarding. It never reads the user's system credentials. The repository does not add unit tests.
+
+The smoke check verifies available types and access to saved profiles when clients are absent. Set `BASEDECK_SMOKE_DUCKDB_CLI` to the absolute path of a DuckDB CLI to create a disposable database and exercise keys, pagination, decimal precision and read-only MCP queries. Set `BASEDECK_DUCKDB_LIBRARY` or `BASEDECK_DUCKDB_CLI` separately to choose the reader.
 
 `go run ./cmd/smoke-credentials` also verifies the old Windows Credential Manager format in an isolated service. On macOS, opt in with `BASEDECK_VERIFY_SYSTEM_KEYCHAIN=1` from an unlocked interactive login session. It verifies legacy decryption, migration to app-owned native Keychain items and reads from a fresh process after removing the disposable legacy items. Ciphertext/config migration runs without Keychain access in the main smoke check.
 
@@ -56,7 +67,7 @@ go tool mygo-automation open --socket /tmp/basedeck.sock
 
 For the connection-card layout check, copy `fixture/native/connection-layout.json` to an isolated config directory as `config.json`, launch the E2E build with that directory, and attach automation. The fixture contains seven synthetic profiles; no database access is needed. With the window at 1374px wide (four columns), run `python3 scripts/smoke-connection-layout.py --session default --columns 4 --count 7`. The same check covers 800px/two columns, 1024px/three columns and 1600px/five columns. It asserts equal button widths, shared column positions and aligned footer rows, including the incomplete final row.
 
-From the welcome screen of an isolated E2E build, run `python3 scripts/smoke-connection-form.py --session default` to check distinct editor identities and retained values across all 24 connection types, TLS/SSH controls and Preferences tabs. It uses synthetic values without saving connections or starting MCP.
+From the welcome screen of an isolated E2E build, run `python3 scripts/smoke-connection-form.py --session default` to check distinct editor identities and retained values across the 22 built-in types, TLS/SSH controls and Preferences tabs. Add `--duckdb` and/or `--oracle` to assert that the corresponding client is detected and check its fields. It uses synthetic values without saving connections or starting MCP.
 
 ## MCP
 
@@ -164,7 +175,7 @@ Current candidate builds use ad-hoc macOS app signatures and an unsigned Windows
 
 ## Website
 
-The Astro + Cloudflare site stays under `website/`, with telemetry and release APIs. Website development and maintenance need Node.js and pnpm. Desktop builds use Go and a native C/C++ toolchain.
+The Astro + Cloudflare site stays under `website/`, with telemetry and release APIs. Website development and maintenance need Node.js and pnpm. Desktop builds use Go and a native C toolchain.
 
 ```sh
 fnm install
