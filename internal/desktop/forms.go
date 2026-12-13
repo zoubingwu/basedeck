@@ -370,8 +370,8 @@ func (a *App) checkUpdates() {
 		if update != nil {
 			options.Message = "BaseDeck " + update.Version + " is available"
 			options.Detail = "Install the update and restart BaseDeck?"
-			options.Buttons = []string{"Later", "Update and Restart"}
-			options.DefaultButton = 1
+			options.Buttons = []string{"Update and Restart", "Later"}
+			options.CancelButton = 1
 		}
 		var result mygo.MessageResult
 		a.workIn(&a.updateActivity, "Couldn’t show update information", func() error {
@@ -379,7 +379,7 @@ func (a *App) checkUpdates() {
 			result, err = mygo.Dialog.Message(options)
 			return err
 		}, func() {
-			if update != nil && result.Button == 1 {
+			if update != nil && result.Button == 0 {
 				a.installUpdate(update)
 			}
 		})
