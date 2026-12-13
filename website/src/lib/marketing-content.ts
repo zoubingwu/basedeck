@@ -9,14 +9,14 @@ export const guidesUrl = "/guides/";
 export const privacyUrl = "/privacy/";
 
 export const productDescription =
-  "BaseDeck is a free, open-source database browser and read-only MCP server for PostgreSQL, MySQL, SQLite, TiDB, BigQuery, and Cloudflare D1.";
+  "BaseDeck is a free, open-source database browser and local MCP server for PostgreSQL, MySQL, SQLite, TiDB, BigQuery, and Cloudflare D1.";
 
 export const guides = {
   mcp: {
     href: "/guides/mcp-setup/",
-    title: "Set up a read-only database MCP server",
+    title: "Set up database access over MCP",
     description:
-      "Connect Claude Code, Codex, Cursor, or another MCP client to the databases you saved in BaseDeck. Learn what agents can read and how to revoke access.",
+      "Connect Claude Code, Codex, Cursor, or another MCP client to the databases you saved in BaseDeck. Learn how to query data, approve row changes, and revoke access.",
   },
   queries: {
     href: "/guides/read-only-sql/",

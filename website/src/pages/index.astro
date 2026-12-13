@@ -12,7 +12,7 @@ import { createSoftwareApplicationSchema, createWebSiteSchema } from "../lib/seo
 ---
 
 <MarketingLayout
-  title="BaseDeck | Free Database Browser & Read-Only MCP Server"
+  title="BaseDeck | Free Database Browser & Local MCP Server"
   description={productDescription}
   activePage="home"
   structuredData={[
@@ -24,7 +24,7 @@ import { createSoftwareApplicationSchema, createWebSiteSchema } from "../lib/seo
     <h1>A native database browser <span>for you and your agents.</span></h1>
     <p class="hero-lead">
       BaseDeck is a free, open-source app for macOS, Windows, and Linux.
-      Browse tables and give Claude Code, Codex, or Cursor read-only access through MCP.
+      Browse tables and query data from Claude Code, Codex, or Cursor through MCP.
     </p>
     <div class="hero-actions" data-testid="landing-hero-actions">
       <a href={allDownloadsUrl} class="btn btn-primary" data-testid="landing-download-button">
@@ -71,15 +71,15 @@ import { createSoftwareApplicationSchema, createWebSiteSchema } from "../lib/seo
       />
     </article>
     <article>
-      <h2>Share read-only access</h2>
+      <h2>Use your MCP client</h2>
       <p>
         BaseDeck’s local MCP server lets agents inspect schemas and
         <a href={guides.queries.href}>run read-only SQL queries</a>.
-        Saved credentials stay on your device.
+        You <a href={guides.mcp.href + "#writes"}>approve each row change</a> in your client.
       </p>
       <img
         src="/mcp.webp" loading="lazy" width="1104" height="378"
-        alt="MCP sharing enabled in Preferences, with Codex selected and the Add server button."
+        alt="MCP server enabled in Preferences, with Codex selected and the Add server button."
       />
     </article>
   </section>
@@ -106,9 +106,9 @@ import { createSoftwareApplicationSchema, createWebSiteSchema } from "../lib/seo
       <details>
         <summary>What can an AI client access?</summary>
         <p>
-          When you <a href={guides.mcp.href}>enable MCP sharing</a>, clients can read
+          When you <a href={guides.mcp.href}>enable the MCP server</a>, clients can read
           schemas and query data across all saved connections, even with the app closed.
-          They receive results without the saved credentials. Turn sharing off in
+          They receive results without the saved credentials. Disable the server in
           Preferences to block further calls. See <a href={privacyUrl}>how BaseDeck handles data</a>.
         </p>
       </details>
@@ -117,7 +117,7 @@ import { createSoftwareApplicationSchema, createWebSiteSchema } from "../lib/seo
         <p>
           The desktop app is for browsing and exporting data. It has no SQL editor.
           An MCP client can use <a href={guides.queries.href}>query_readonly</a> for
-          a single analytical SELECT, including joins and aggregates. Writes are blocked.
+          a single analytical SELECT, including joins and aggregates. Separate tools let you approve inserts, updates, and deletes one row at a time.
         </p>
       </details>
     </div>

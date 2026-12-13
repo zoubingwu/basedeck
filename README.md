@@ -1,12 +1,12 @@
 # BaseDeck
 
-A free native desktop browser for database structure and bounded data previews, with a read-only MCP server for external agents.
+A free native desktop browser for database structure and bounded data previews, with a local MCP server for external agents.
 
 - MyGo native UI written in Go; no WebView or bundled JavaScript runtime.
 - Preserves the existing workspace, connection cards and Preferences layout, with restrained light/dark palettes and automatic system appearance.
 - MySQL, TiDB, PostgreSQL, SQLite, BigQuery and Cloudflare D1 connectors.
 - Lazy catalog navigation, field/key inspection, paginated previews, cell copying and CSV export.
-- Read-only access to all saved connections when MCP sharing is enabled.
+- Read-only queries and individual row changes with per-call approval in the MCP client.
 - No built-in AI chat, agent launcher, SQL editor or arbitrary SQL execution.
 
 ## Downloads
@@ -32,7 +32,7 @@ go vet ./...
 go run ./cmd/smoke
 ```
 
-The smoke command uses a disposable directory, a real SQLite database, a legacy Bun-generated encrypted fixture, an in-memory credential store and a real HTTP MCP client/server. Real SSH handshakes verify the current-account fallback with username environment variables cleared, SSH config users and profile overrides on all three CI platforms; this authentication fixture does not test remote SQL forwarding. It never reads the user's system credentials. The repository does not add unit tests.
+The smoke command uses a disposable directory, a real SQLite database, a legacy Bun-generated encrypted fixture, an in-memory credential store and a real stdio MCP client/server. It exercises the current and legacy approval flows against disposable data. Real SSH handshakes verify the current-account fallback with username environment variables cleared, SSH config users and profile overrides on all three CI platforms; this authentication fixture does not test remote SQL forwarding. It never reads the user's system credentials. The repository does not add unit tests.
 
 `go run ./cmd/smoke-credentials` also verifies the old Windows Credential Manager format in an isolated service. On macOS, opt in with `BASEDECK_VERIFY_SYSTEM_KEYCHAIN=1` from an unlocked interactive login session. It verifies legacy decryption, migration to app-owned native Keychain items and reads from a fresh process after removing the disposable legacy items. Ciphertext/config migration runs without Keychain access in the main smoke check.
 
@@ -52,7 +52,7 @@ From the welcome screen of an isolated E2E build, run `python3 scripts/smoke-con
 
 ## MCP
 
-In Preferences → MCP, enable read-only sharing and select **Add server** for your client, or copy the displayed configuration for manual setup. Each client starts the installed BaseDeck executable with `--mcp-stdio`. It can browse saved connections while the desktop app is closed. Closing the client’s pipe ends its server process. Turning sharing off blocks subsequent tool calls in every session. **Remove server** unregisters the selected client.
+In Preferences → MCP, turn on **Enable MCP server** and select **Add server** for your client, or copy the displayed configuration for manual setup. Each client starts the installed BaseDeck executable with `--mcp-stdio`. It can browse saved connections while the desktop app is closed. Closing the client’s pipe ends its server process. Disabling the server blocks subsequent tool calls in every session. **Remove server** unregisters the selected client.
 
 | Client | Default user configuration | BaseDeck entry |
 | --- | --- | --- |
@@ -68,9 +68,36 @@ In Preferences → MCP, enable read-only sharing and select **Add server** for y
 
 On upgrade, BaseDeck converts matching user registrations in detected clients from loopback HTTP to stdio. Customized entries are preserved. For a manually configured client, replace the old URL and authorization header with the configuration from Preferences. Reload the client to use the updated entry.
 
-Tools: `list_connections`, `get_connection_info`, `browse_catalog`, `get_entity_schema`, `read_entity`, `query_readonly`. Entity tools require an explicit connection ID. MCP keeps saved connection credentials private. Turning off MCP revokes access for existing sessions too.
+Read tools include `list_connections`, `get_connection_info`, `browse_catalog`, `get_entity_schema`, `read_entity`, `query_readonly`. Entity tools require an explicit connection ID. MCP keeps saved connection credentials private. Turning off MCP revokes access for existing sessions too.
 
-Use `query_readonly(connectionId, sql, namespace?, limit?)` for joins, aggregates, subqueries, non-recursive CTEs and window functions. The MCP sharing switch applies to every saved connection. Use the database kind returned by `list_connections` and the schema from `get_entity_schema` to write one analytical SELECT. For example:
+### Approving row changes
+
+Only connect clients you trust to ask you before each write. BaseDeck relies on the client to collect your decision through [MCP form elicitation](https://modelcontextprotocol.io/specification/latest/client/elicitation). A client that automatically answers forms can approve writes on your behalf.
+
+Check `list_connections` or `get_connection_info`. With a compatible client, SQLite, PostgreSQL, MySQL and TiDB report `readOnly: false` and `writeRequiresApproval: true`. Database permissions still apply. BigQuery, D1 and clients without form support stay read-only.
+
+| Tool | Required arguments after `connectionId` and table `entity` |
+| --- | --- |
+| `insert_row` | `values` with at least one column |
+| `update_row` | `key` with every primary key column and `values` with the changes |
+| `delete_row` | `key` with every primary key column |
+
+Use the exact table from `browse_catalog` and columns from `get_entity_schema`. Supply values as strings, including numbers, or JSON `null` for SQL NULL. Keys must be non-null strings. For example, an `update_row` call could use the following arguments.
+
+```json
+{
+  "connectionId": "shop",
+  "entity": { "namespace": "public", "name": "orders", "kind": "table" },
+  "key": { "id": "42" },
+  "values": { "status": "shipped" }
+}
+```
+
+Review the connection, operation, table, key and values in your client. These details are visible to the client, so keep secrets out of the arguments. The review data must fit in 4 KiB. Each approval expires in two minutes and applies once to the exact request and saved connection. An approved change targets a base table and commits only when the database reports one affected row. Triggers and cascades can affect additional rows. If the outcome is unclear, verify the data before retrying. TiDB analytical snapshots can lag writes by up to five seconds.
+
+### Read-only queries
+
+Use `query_readonly(connectionId, sql, namespace?, limit?)` for joins, aggregates, subqueries, non-recursive CTEs and window functions. The MCP server can access every saved connection. Use the database kind returned by `list_connections` and the schema from `get_entity_schema` to write one analytical SELECT. For example:
 
 ```sql
 SELECT c.id, c.name, SUM(o.amount) AS paid_total

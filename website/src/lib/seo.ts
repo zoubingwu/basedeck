@@ -66,7 +66,7 @@ export function createSoftwareApplicationSchema(): StructuredData {
     softwareHelp: { "@id": toAbsoluteUrl(guidesUrl) },
     featureList: [
       "Native desktop database browser with schema inspection and CSV export",
-      "Local read-only Model Context Protocol (MCP) server over stdio",
+      "Local Model Context Protocol (MCP) server over stdio with per-write approval",
       "Encrypted local credential storage",
       "Bounded read-only analytical SQL queries via MCP",
       `Supports ${supportedDatabases.map(({ name }) => name).join(", ")}`,
