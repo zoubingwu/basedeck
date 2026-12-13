@@ -1,4 +1,4 @@
-import { officialReleaseDownload, officialReleasePage } from "./release-source";
+import { archivedReleases, officialReleaseDownload, officialReleasePage } from "./release-source";
 
 export interface ReleaseAssetRecord {
   name: string;
@@ -42,14 +42,16 @@ function parseReleaseRecord(row: AppReleaseRecord | null): StoredRelease | null 
     return null;
   }
 
-  const releaseUrl = officialReleasePage(row.tag_name);
+  const root = row.release_url === officialReleasePage(row.tag_name, archivedReleases)
+    ? archivedReleases : undefined;
+  const releaseUrl = officialReleasePage(row.tag_name, root);
   if (!releaseUrl) {
     return null;
   }
 
   // Protect downloads and legacy updater manifests even for rows written before validation.
   const assets = (JSON.parse(row.assets_json) as ReleaseAssetRecord[]).filter((asset) => {
-    const expected = officialReleaseDownload(row.tag_name, asset.name);
+    const expected = officialReleaseDownload(row.tag_name, asset.name, root);
     return expected !== null && expected === asset.downloadUrl;
   });
 

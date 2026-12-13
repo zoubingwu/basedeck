@@ -8,7 +8,7 @@ import { syncReleasePayloads } from "./releases";
 
 const tag = "v0.34.4";
 const publishedAt = "2026-12-08T15:39:00.000Z";
-const releaseRoot = "https://github.com/zoubingwu/basedeck-releases/releases";
+const releaseRoot = "https://github.com/zoubingwu/basedeck/releases";
 const installer = "BaseDeck-0.34.4-windows-x64.exe";
 const manifest = "stable-win-x64-update.json";
 const fields = [
@@ -83,7 +83,7 @@ describe("website release sync and downloads", () => {
     ])).resolves.toBe(1);
     expect(github).toHaveBeenCalledOnce();
     expect(github).toHaveBeenCalledWith(
-      `https://api.github.com/repos/zoubingwu/basedeck-releases/releases/tags/${tag}`,
+      `https://api.github.com/repos/zoubingwu/basedeck/releases/tags/${tag}`,
       expect.objectContaining({ redirect: "error" }),
     );
     expect(store.read()?.title).toBe("Published by BaseDeck");

@@ -14,7 +14,7 @@ import {
 import { HttpError } from "./runtime";
 
 const releaseApiUrl =
-  "https://api.github.com/repos/zoubingwu/basedeck-releases/releases/tags";
+  "https://api.github.com/repos/zoubingwu/basedeck/releases/tags";
 const publishedReleaseSchema = z.object({
   tag_name: z.string(),
   draft: z.literal(false),
