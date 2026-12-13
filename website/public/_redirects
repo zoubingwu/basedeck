@@ -6,5 +6,9 @@
 /guides/cloudflare-d1-api-token /guides/cloudflare-d1-api-token/ 301
 /guides/bigquery-json-key /guides/bigquery-json-key/ 301
 /guides/sql-connections /guides/sql-connections/ 301
-/guides/read-only-sql /guides/read-only-sql/ 301
+/guides/sql-queries /guides/sql-queries/ 301
+/guides/read-only-sql /guides/sql-queries/ 301
+/guides/read-only-sql/ /guides/sql-queries/ 301
+/guides/read-only-sql/index.md /guides/sql-queries/index.md 301
+/guides/read-only-sql/index.html /guides/sql-queries/ 301
 /guides/sqlite /guides/sqlite/ 301

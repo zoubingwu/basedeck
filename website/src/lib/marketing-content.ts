@@ -16,13 +16,13 @@ export const guides = {
     href: "/guides/mcp-setup/",
     title: "Set up database access over MCP",
     description:
-      "Connect Claude Code, Codex, Cursor, or another MCP client to the databases you saved in BaseDeck. Learn how to query data, approve row changes, and revoke access.",
+      "Connect Claude Code, Codex, Cursor, or another MCP client to the databases you saved in BaseDeck. Learn how to query data, approve SQL writes, and revoke access.",
   },
   queries: {
-    href: "/guides/read-only-sql/",
-    title: "Run read-only SQL queries over MCP",
+    href: "/guides/sql-queries/",
+    title: "Run SQL queries over MCP",
     description:
-      "Use BaseDeck’s query_readonly tool to join tables and summarize data. See an example query, database-specific syntax, and how to handle truncated results.",
+      "Use BaseDeck’s query tool to join tables and summarize data. See an example query, database-specific syntax, and how to handle truncated results.",
   },
   sql: {
     href: "/guides/sql-connections/",
@@ -32,7 +32,7 @@ export const guides = {
   },
   sqlite: {
     href: "/guides/sqlite/",
-    title: "Open a SQLite file in read-only mode",
+    title: "Browse a SQLite file",
     description:
       "Browse a local SQLite database in BaseDeck, inspect columns and keys, export a page as CSV, and optionally share the file with an MCP client.",
   },
@@ -44,7 +44,7 @@ export const guides = {
   },
   d1: {
     href: "/guides/cloudflare-d1-api-token/",
-    title: "Connect to Cloudflare D1 with a read-only API token",
+    title: "Connect to Cloudflare D1 with an API token",
     description:
       "Create a Cloudflare API token with D1 Read permission, connect BaseDeck to an account or a single D1 database, and check access to your tables.",
   },

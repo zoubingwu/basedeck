@@ -13,7 +13,7 @@ LIMIT 10`;
 
 <GuideLayout guide={guides.queries} id="queries">
   <Fragment slot="intro">
-    BaseDeck’s <code>query_readonly</code> tool runs one analytical SELECT on a saved
+    BaseDeck’s <code>query</code> tool runs one analytical SELECT on a saved
     database connection. Use it from an <a href={guides.mcp.href}>MCP client</a>
     to join tables, group rows, or calculate totals. For a preview of one table,
     use <code>read_entity</code>.
@@ -37,7 +37,7 @@ LIMIT 10`;
     </p>
     <p>
       For tables named <code>customers</code> and <code>orders</code>, the
-      client could pass this statement as <code>sql</code> to <code>query_readonly</code>.
+      client could pass this statement as <code>sql</code> to <code>query</code>.
     </p>
     <pre><code class="language-sql">{example}</code></pre>
     <p>

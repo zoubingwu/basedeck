@@ -6,7 +6,7 @@ import { guides } from "../../lib/marketing-content";
 <GuideLayout guide={guides.sqlite} id="sqlite">
   <Fragment slot="intro">
     BaseDeck opens an existing SQLite database directly on your computer.
-    For browsing, it uses SQLite’s read-only file mode and turns on <code>query_only</code>.
+    For browsing, it uses SQLite’s <code>query_only</code>.
     You can inspect tables and export rows without setting up a database server.
   </Fragment>
 
@@ -46,7 +46,7 @@ import { guides } from "../../lib/marketing-content";
       <a href={guides.mcp.href}>Enable the MCP server</a> and ask the client to list your
       connections and inspect the schema of a named table under <code>main</code>.
       For a summary across multiple pages, try an
-      <a href={guides.queries.href}>aggregate query</a>. After you approve a row change, BaseDeck opens a separate writable connection to the existing file.
+      <a href={guides.queries.href}>aggregate query</a>. After you approve a write, BaseDeck opens a separate writable connection to the existing file.
     </p>
   </section>
 </GuideLayout>

@@ -74,8 +74,8 @@ import { createSoftwareApplicationSchema, createWebSiteSchema } from "../lib/seo
       <h2>Use your MCP client</h2>
       <p>
         BaseDeck’s local MCP server lets agents inspect schemas and
-        <a href={guides.queries.href}>run read-only SQL queries</a>.
-        You <a href={guides.mcp.href + "#writes"}>approve each row change</a> in your client.
+        <a href={guides.queries.href}>run SQL queries</a>.
+        You <a href={guides.mcp.href + "#writes"}>approve each SQL write</a> in your client.
       </p>
       <img
         src="/mcp.webp" loading="lazy" width="1104" height="378"
@@ -116,8 +116,10 @@ import { createSoftwareApplicationSchema, createWebSiteSchema } from "../lib/seo
         <summary>Can I edit data or run SQL?</summary>
         <p>
           The desktop app is for browsing and exporting data. It has no SQL editor.
-          An MCP client can use <a href={guides.queries.href}>query_readonly</a> for
-          a single analytical SELECT, including joins and aggregates. Separate tools let you approve inserts, updates, and deletes one row at a time.
+          An MCP client can use <a href={guides.queries.href}>query</a> for
+          a single analytical SELECT, including joins and aggregates.
+          The <code>execute</code> tool asks for your approval before running
+          an INSERT, UPDATE or DELETE.
         </p>
       </details>
     </div>

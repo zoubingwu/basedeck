@@ -6,7 +6,7 @@ A free native desktop browser for database structure and bounded data previews, 
 - Preserves the existing workspace, connection cards and Preferences layout, with restrained light/dark palettes and automatic system appearance.
 - MySQL, TiDB, PostgreSQL, SQLite, BigQuery and Cloudflare D1 connectors.
 - Lazy catalog navigation, field/key inspection, paginated previews, cell copying and CSV export.
-- Read-only queries and individual row changes with per-call approval in the MCP client.
+- Run SQL queries and approve each write in your MCP client.
 - No built-in AI chat, agent launcher, SQL editor or arbitrary SQL execution.
 
 ## Downloads
@@ -68,36 +68,33 @@ In Preferences → MCP, turn on **Enable MCP server** and select **Add server** 
 
 On upgrade, BaseDeck converts matching user registrations in detected clients from loopback HTTP to stdio. Customized entries are preserved. For a manually configured client, replace the old URL and authorization header with the configuration from Preferences. Reload the client to use the updated entry.
 
-Read tools include `list_connections`, `get_connection_info`, `browse_catalog`, `get_entity_schema`, `read_entity`, `query_readonly`. Entity tools require an explicit connection ID. MCP keeps saved connection credentials private. Turning off MCP revokes access for existing sessions too.
+Use `list_connections` and `get_connection_info` to identify a connection, then `browse_catalog`, `get_entity_schema` and `read_entity` to explore it. The SQL tools take an explicit connection ID, independent of the desktop selection. Reload your client to refresh its tool list after upgrading.
 
-### Approving row changes
+| Tool | Statement | Result |
+| --- | --- | --- |
+| `query(connectionId, sql, namespace?, limit?)` | One analytical SELECT | Columns, rows and truncation status |
+| `execute(connectionId, sql)` | One INSERT, UPDATE or DELETE with human approval | `rowsAffected` reported by the database |
 
-Only connect clients you trust to ask you before each write. BaseDeck relies on the client to collect your decision through [MCP form elicitation](https://modelcontextprotocol.io/specification/latest/client/elicitation). A client that automatically answers forms can approve writes on your behalf.
+### Approving SQL writes
 
-Check `list_connections` or `get_connection_info`. With a compatible client, SQLite, PostgreSQL, MySQL and TiDB report `readOnly: false` and `writeRequiresApproval: true`. Database permissions still apply. BigQuery, D1 and clients without form support stay read-only.
+Check `supportsExecute` in `list_connections` or `get_connection_info`. SQLite, PostgreSQL, MySQL and TiDB support `execute` with clients that implement [MCP form elicitation](https://modelcontextprotocol.io/specification/latest/client/elicitation). Database permissions still apply. BigQuery and D1 support `query` only.
 
-| Tool | Required arguments after `connectionId` and table `entity` |
-| --- | --- |
-| `insert_row` | `values` with at least one column |
-| `update_row` | `key` with every primary key column and `values` with the changes |
-| `delete_row` | `key` with every primary key column |
-
-Use the exact table from `browse_catalog` and columns from `get_entity_schema`. Supply values as strings, including numbers, or JSON `null` for SQL NULL. Keys must be non-null strings. For example, an `update_row` call could use the following arguments.
+For example, to update several orders, pass these arguments to `execute`.
 
 ```json
 {
   "connectionId": "shop",
-  "entity": { "namespace": "public", "name": "orders", "kind": "table" },
-  "key": { "id": "42" },
-  "values": { "status": "shipped" }
+  "sql": "UPDATE public.orders SET status = 'shipped' WHERE id IN (42, 43)"
 }
 ```
 
-Review the connection, operation, table, key and values in your client. These details are visible to the client, so keep secrets out of the arguments. The review data must fit in 4 KiB. Each approval expires in two minutes and applies once to the exact request and saved connection. An approved change targets a base table and commits only when the database reports one affected row. Triggers and cascades can affect additional rows. If the outcome is unclear, verify the data before retrying. TiDB analytical snapshots can lag writes by up to five seconds.
+Review the connection and full SQL in your client. A statement can affect many rows. Only use clients you trust to wait for your decision. A client that automatically answers forms could approve writes on your behalf.
 
-### Read-only queries
+Each approval expires after two minutes and applies once to the exact SQL and saved connection. BaseDeck executes accepted SQL unchanged. Use the common SQL syntax supported by the validator. Scripts, comments, placeholders, schema changes and `RETURNING` are unsupported. If the outcome is unclear, check the data before retrying.
 
-Use `query_readonly(connectionId, sql, namespace?, limit?)` for joins, aggregates, subqueries, non-recursive CTEs and window functions. The MCP server can access every saved connection. Use the database kind returned by `list_connections` and the schema from `get_entity_schema` to write one analytical SELECT. For example:
+### Running queries
+
+Use `query(connectionId, sql, namespace?, limit?)` for joins, aggregates, subqueries, non-recursive CTEs and window functions. The MCP server can access every saved connection. Use the database kind returned by `list_connections` and the schema from `get_entity_schema` to write one analytical SELECT. For example:
 
 ```sql
 SELECT c.id, c.name, SUM(o.amount) AS paid_total
@@ -115,7 +112,7 @@ Database execution errors return `isError: true`. The first MCP text block conta
 
 Results contain `columns`, `rows` and `truncated`. The default is 100 rows. A call can return up to 500 rows and 2 MiB of structured JSON. The tool bounds the returned rows independently of the SQL. D1 returns a complete HTTP response, so include a SQL `LIMIT` on large D1 reads to stay within the 8 MiB transport limit. For a truncated result, narrow the projection or page with a deterministic `ORDER BY` and SQL `LIMIT … OFFSET …`.
 
-Each MCP process runs at most five analytical queries at once. Each call has a 30-second execution deadline. MySQL and PostgreSQL use read-only transactions, SQLite opens the file read-only, and TiDB uses a database-enforced read-only snapshot up to five seconds old. D1 checks the compiled SQLite plan before execution; its remote service enforces its own query duration limit. BigQuery uses the read-only OAuth scope and sets a 1 GB billed-byte ceiling and a 30-second job timeout. Cancellation of an accepted cloud job depends on the provider.
+Each MCP process runs at most five SQL statements at once, with a 30-second execution deadline. TiDB analytical snapshots may lag writes by up to five seconds. D1 checks the compiled SQLite plan before execution and enforces its own query duration limit. BigQuery sets a 1 GB billed-byte ceiling and a 30-second job timeout. Cancellation of an accepted cloud job depends on the provider.
 
 For `read_entity`, follow `nextOffset` while `hasMore` is true. The byte budget may shorten a page; a single row that cannot fit by itself is skipped with `truncated: true` and an advancing `nextOffset`, so later rows remain accessible. The desktop shows a warning for these omissions. The smoke checks cover oversized BLOB/text rows through real SQLite/MCP and D1/BigQuery API fixtures.
 

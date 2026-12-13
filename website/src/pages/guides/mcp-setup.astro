@@ -54,12 +54,12 @@ const mcpTools = [
   {
     name: "list_connections",
     summary:
-      "Lists all saved database connections with their ID, display name, database kind, and read-only flag. Credentials are never returned.",
+      "Lists all saved database connections with their ID, display name, database kind, and support for execute. Credentials are never returned.",
   },
   {
     name: "get_connection_info",
     summary:
-      "Returns the identity, database kind, and read-only status for a specific saved connection ID.",
+      "Shows the name, database kind, and whether the selected connection supports execute.",
   },
   {
     name: "browse_catalog",
@@ -77,9 +77,14 @@ const mcpTools = [
       "Reads a bounded page of table rows (default 100, up to 500 rows and 2 MiB) using nextOffset while hasMore is true.",
   },
   {
-    name: "query_readonly",
+    name: "query",
     summary:
-      "Runs a validated read-only analytical SELECT (JOIN, GROUP BY, subqueries, non-recursive CTEs, window functions) verbatim with native error diagnostics.",
+      "Runs one analytical SELECT (JOIN, GROUP BY, subqueries, non-recursive CTEs, window functions) verbatim with native error diagnostics.",
+  },
+  {
+    name: "execute",
+    summary:
+      "Runs one INSERT, UPDATE or DELETE after you approve the SQL in your client. Returns rowsAffected.",
   },
 ] as const;
 
@@ -97,7 +102,7 @@ const steps = [
     text: "Select a detected client and click Add server, or choose Manual (JSON) and copy the displayed stdio configuration into your MCP client.",
   },
   {
-    name: "Test with a read-only prompt",
+    name: "List your connections",
     text: "Reload your MCP client if needed and ask it to list your BaseDeck connections and explore a schema.",
   },
 ];
@@ -106,8 +111,7 @@ const steps = [
 <GuideLayout guide={guides.mcp} id="mcp" steps={steps}>
   <Fragment slot="intro">
     Use BaseDeck as a local Model Context Protocol (MCP) server for Claude Code,
-    Codex, Cursor, and other clients. Your client can inspect schemas and run
-    read-only SQL without receiving your saved database credentials.
+    Codex, Cursor, and other clients. Your client can inspect schemas, query data and request SQL changes without receiving your saved database credentials.
   </Fragment>
 
   <section class="section" data-testid="mcp-guide-steps">
@@ -140,7 +144,7 @@ const steps = [
         <p>
           Open <strong>Preferences → MCP</strong> and turn on
           <strong>Enable MCP server</strong>.
-          Clients can read all saved connections and request individual changes. Turn the switch off to block
+          Clients can read all saved connections and request SQL changes. Turn the switch off to block
           further calls across all sessions.
         </p>
         <img
@@ -212,7 +216,7 @@ const steps = [
       <p>
         Use <code>list_connections</code> to find a connection ID. The other
         tools use that ID independently of the active desktop connection.
-        For a worked example, see <a href={guides.queries.href}>how to run a read-only SQL query</a>.
+        For a worked example, see <a href={guides.queries.href}>how to run a SQL query</a>.
       </p>
     </div>
 
@@ -227,25 +231,21 @@ const steps = [
   </section>
 
   <section class="section guide-note" id="writes">
-    <h2>Approve individual row changes</h2>
+    <h2>Approve SQL writes</h2>
     <p>
-      BaseDeck asks your MCP client to collect your approval for each change.
-      Only connect clients you trust to show the full request and wait for your
-      decision. A client configured to answer forms automatically can approve
-      changes on your behalf.
+      Check <code>supportsExecute</code> in <code>list_connections</code>.
+      SQLite, PostgreSQL, MySQL and TiDB support <code>execute</code> when
+      your client supports MCP form elicitation. Database permissions still apply.
     </p>
     <p>
-      SQLite, PostgreSQL, MySQL and TiDB support row changes. BigQuery, D1 and
-      clients without MCP form elicitation stay read-only. Check
-      <code>list_connections</code> for <code>readOnly: false</code> and
-      <code>writeRequiresApproval: true</code>. Database permissions still apply.
+      Pass <code>connectionId</code> and <code>sql</code> to <code>execute</code>.
+      Review the target connection and full statement in your client.
+      A single statement may change many rows. Each approval works once and
+      expires after two minutes.
     </p>
     <p>
-      Use <code>insert_row</code> with column values, <code>update_row</code>
-      with a complete primary key and new values, or <code>delete_row</code>
-      with a complete primary key. Review the connection, table, key and values
-      in your client before approving. Each approval works once and expires
-      after two minutes. Triggers and cascades may change other rows.
+      Only connect clients you trust to wait for your decision. A client configured
+      to answer forms automatically can approve writes on your behalf.
     </p>
   </section>
 
@@ -254,25 +254,25 @@ const steps = [
       <article class="guide-note">
         <h2>How BaseDeck checks queries</h2>
         <p>
-          <code>query_readonly</code> validates a single analytical
+          <code>query</code> validates a single analytical
           <code>SELECT</code> statement before execution and rejects writes,
           multiple statements, SQL comments, and locking clauses.
         </p>
         <p>
-          BaseDeck uses read-only transactions on MySQL and PostgreSQL,
-          read-only file access on SQLite, read-only snapshots on TiDB,
-          compiled plan checks on Cloudflare D1, and the read-only OAuth scope on BigQuery.
+          <code>execute</code> accepts one INSERT, UPDATE or DELETE.
+          Scripts, comments, placeholders, schema changes and RETURNING clauses
+          are unsupported. Both tools pass validated SQL to the database unchanged.
         </p>
       </article>
 
       <article class="guide-note">
         <h2>Query and result limits</h2>
         <p>
-          <code>read_entity</code> and <code>query_readonly</code> default to
+          <code>read_entity</code> and <code>query</code> default to
           100 rows and cap responses at <strong>500 rows</strong> and
-          <strong>2 MiB</strong> of structured JSON. Analytical queries run
+          <strong>2 MiB</strong> of structured JSON. SQL statements run
           with a <strong>30-second</strong> execution deadline and up to
-          <strong>5 concurrent queries</strong> per MCP process.
+          <strong>5 concurrent statements</strong> per MCP process.
         </p>
         <p>
           BigQuery queries additionally enforce a <strong>1 GB</strong>
@@ -299,7 +299,7 @@ const steps = [
 
   <section class="section" data-testid="mcp-guide-cta">
     <div class="cta-panel">
-      <h2>Run your first read-only query</h2>
+      <h2>Run your first query</h2>
       <p>
         Download BaseDeck, save your connections once, and connect any
         MCP-compatible AI tool in a few steps.
