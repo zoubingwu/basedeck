@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.36.0
+
+- Browse schemas, preview rows and run read-only MCP queries on 18 more SQL connection types, including SQL Server, MariaDB, ClickHouse, Snowflake, Amazon Redshift and Amazon Athena. See the [SQL connection guide](https://basedeck.app/guides/sql-connections/) for setup instructions.
+- BaseDeck includes 22 connection types. Installing a DuckDB library or CLI and Oracle Instant Client brings the total to 24. Reopen **Add New Connection** after installing a client. Saved connections stay editable if you remove it.
+- Vertica stops reading when a result reaches the row or size limit. A stalled login can time out or be canceled without blocking other connections.
+- **Update and Restart** is now the first and default action in the update dialog. Press Escape to choose **Later**.
+
 ## 0.35.0
 
 - Use `execute` to run an INSERT, UPDATE or DELETE on SQLite, PostgreSQL, MySQL or TiDB. Review the connection and full SQL in your MCP client before approving each statement. One statement can change multiple rows.
