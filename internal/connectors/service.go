@@ -97,8 +97,6 @@ func (s *Service) database(ctx context.Context, p model.Connection) (*handle, er
 		p.Options["port"] = forwarding.port
 	}
 	switch p.Driver() {
-	case "vertica":
-		db, err = openVertica(p)
 	case "sqlite":
 		db, err = openSQLite(p, false)
 	default:
@@ -204,6 +202,8 @@ func decodeNode(id string) (string, error) {
 }
 func (s *Service) query(ctx context.Context, p model.Connection, query string, args ...any) (model.Page, error) {
 	switch p.Kind {
+	case "vertica":
+		return verticaQuery(ctx, p, query, 10000, args...)
 	case "d1":
 		return s.d1Query(ctx, p, query, args...)
 	case "duckdb", "libsql", "clickhouse", "trino", "influxdb", "snowflake", "athena":

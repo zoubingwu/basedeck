@@ -161,7 +161,7 @@ func (a *duckAPI) read(ctx context.Context, path, statement string, b *pageBuffe
 			v := get(&res, uint64(col), i)
 			if v.size > MaxBytes {
 				a.free(v.data)
-				b.Truncated, b.HasMore, b.NextOffset = true, true, max(1, len(b.Rows))
+				b.markTruncated()
 				return nil
 			}
 			data := unsafe.Slice((*byte)(v.data), v.size)
