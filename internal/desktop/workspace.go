@@ -448,9 +448,16 @@ func (a *App) connectionCard(c *ui.Context, p model.Connection) {
 				meta += " (" + user + ")"
 			}
 		}
-		if p.Kind == "sqlite" {
+		if p.Kind == "sqlite" || p.Kind == "duckdb" {
 			metaIcon = "file"
 			meta = p.String("filePath")
+		}
+		if p.Kind == "athena" {
+			metaIcon = "cloud"
+			meta = p.String("region")
+			if group := p.String("workgroup"); group != "" {
+				meta += " / " + group
+			}
 		}
 		if p.Kind == "bigquery" {
 			metaIcon = "cloud"
@@ -464,7 +471,7 @@ func (a *App) connectionCard(c *ui.Context, p model.Connection) {
 			}
 		}
 		ui.Column(c).FillWidth().Gap(8).Children(func() {
-			for _, line := range []struct{ icon, text string }{{metaIcon, meta}, {"database", connectorLabel(p.Kind)}, {"clock", "Last used: " + lastUsed(p.LastUsed)}} {
+			for _, line := range []struct{ icon, text string }{{metaIcon, meta}, {"database", model.Database(p.Kind).Label}, {"clock", "Last used: " + lastUsed(p.LastUsed)}} {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).TextColor(c.Theme().TextMuted).Children(func() { ui.Icon(c, icons[line.icon]).Size(16, 16); ui.Text(c, line.text).SingleLine().Grow(1) })
 			}
 		})
@@ -498,9 +505,6 @@ func (a *App) connectionCard(c *ui.Context, p model.Connection) {
 			})
 		})
 	})
-}
-func connectorLabel(kind string) string {
-	return map[string]string{"mysql": "MySQL", "tidb": "TiDB", "postgres": "PostgreSQL", "sqlite": "SQLite", "bigquery": "BigQuery", "d1": "Cloudflare D1"}[kind]
 }
 func lastUsed(value string) string {
 	stamp, err := time.Parse(time.RFC3339, value)
