@@ -1,7 +1,7 @@
 export const siteName = "BaseDeck";
 export const siteOrigin = "https://basedeck.app";
-export const releasePageUrl =
-  "https://github.com/zoubingwu/basedeck/releases";
+export const repositoryUrl = "https://github.com/zoubingwu/basedeck";
+export const releasePageUrl = `${repositoryUrl}/releases`;
 export const downloadUrl = "/download";
 export const allDownloadsUrl = "/download/all";
 

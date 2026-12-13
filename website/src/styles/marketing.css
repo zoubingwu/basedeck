@@ -170,6 +170,19 @@ code {
   color: var(--text);
 }
 
+.nav-github {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-inline: -8px;
+  border-radius: 7px;
+}
+
+.nav-github:hover {
+  background: var(--surface-muted);
+}
+
 .nav-download {
   padding: 0.3rem 0.85rem;
   border-radius: 7px;
@@ -364,6 +377,10 @@ p a:hover {
     gap: 0.4rem;
   }
 
+  .site-nav {
+    gap: 0.875rem;
+  }
+
   .nav-download {
     padding-inline: 0.65rem;
   }
@@ -375,5 +392,11 @@ p a:hover {
   .guide-step-number {
     position: static;
     margin-bottom: 0.8rem;
+  }
+}
+
+@media (max-width: 355px) {
+  .site-nav a[href="/guides"] {
+    display: none;
   }
 }
