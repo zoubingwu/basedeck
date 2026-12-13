@@ -206,7 +206,7 @@ func (s *Store) Connection(id string) (model.Connection, error) {
 func (s *Store) SaveConnection(p model.Connection) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !slices.Contains(model.Kinds, p.Kind) {
+	if model.Database(p.Kind).Kind == "" {
 		return errors.New("unsupported connection type")
 	}
 	items := map[string]model.Connection{}
@@ -217,6 +217,11 @@ func (s *Store) SaveConnection(p model.Connection) error {
 		p.ID = randomID(8)
 	}
 	old := items[p.ID]
+	if old.Kind != p.Kind {
+		// Never reuse a different provider's saved password or token.
+		old = model.Connection{}
+		p.EncryptedOptions = nil
+	}
 	if p.Options == nil {
 		p.Options = map[string]any{}
 	}

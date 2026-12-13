@@ -37,7 +37,7 @@ func (p Connection) Bool(key string) bool {
 	value := p.Options[key]
 	if value == nil {
 		// Legacy TiDB profiles defaulted to TLS when the option was absent.
-		return key == "useTLS" && p.Kind == "tidb"
+		return key == "useTLS" && Database(p.Kind).TLS
 	}
 	if n, ok := value.(float64); ok {
 		return n != 0
@@ -127,4 +127,4 @@ func Value(v any) string {
 }
 
 var Kinds = []string{"mysql", "tidb", "postgres", "sqlite", "bigquery", "d1"}
-var SecretFields = []string{"password", "sshPassword", "sshPassphrase", "serviceAccountJson", "apiToken"}
+var SecretFields = []string{"password", "sshPassword", "sshPassphrase", "serviceAccountJson", "apiToken", "accessKeyId", "secretAccessKey", "sessionToken"}

@@ -14,8 +14,7 @@ import (
 // OpenCatalog checks a new login without borrowing a previous session or
 // disturbing concurrent reads. Test Connection and the workspace both use it.
 func (s *Service) OpenCatalog(ctx context.Context, p model.Connection) ([]model.Node, error) {
-	switch p.Kind {
-	case "mysql", "tidb", "postgres":
+	if model.Database(p.Kind).SupportsSSH() {
 		h, err := s.database(ctx, p)
 		if err != nil {
 			return nil, err
@@ -23,7 +22,8 @@ func (s *Service) OpenCatalog(ctx context.Context, p model.Connection) ([]model.
 		// Reuse the transport (including an SSH tunnel), but authenticate a new SQL session.
 		db := sql.OpenDB(h.connector)
 		defer db.Close()
-		roots, err := sqlRoots(ctx, p.Kind, db)
+		page, err := queryDB(ctx, db, rootSQL(p.Kind))
+		roots, err := rootNodes(p.Kind, page, err)
 		if err == nil && len(roots) == 0 {
 			return nil, errors.New("No databases or schemas are visible to this connection. Check the database name and catalog permissions.")
 		}
