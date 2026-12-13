@@ -34,6 +34,8 @@ type handle struct {
 	tunnel    *sshTunnel
 }
 type Service struct {
+	catalogs   metadataCache[[]model.Node]
+	schemas    metadataCache[model.Schema]
 	querySlots chan struct{}
 	mu         sync.Mutex
 	pools      map[[32]byte]*handle
@@ -321,6 +323,11 @@ func (s *Service) Browse(ctx context.Context, p model.Connection, r CatalogReque
 	if r.Search != "" && (r.Parent == "" || !validName(r.Search)) {
 		return nil, errors.New("table search requires a parent and a valid search string")
 	}
+	return s.catalogs.get(ctx, p, r, func(ctx context.Context) ([]model.Node, error) {
+		return s.browse(ctx, p, r)
+	})
+}
+func (s *Service) browse(ctx context.Context, p model.Connection, r CatalogRequest) ([]model.Node, error) {
 	nodes, err := s.catalogWindow(ctx, p, r)
 	if err != nil {
 		return nil, err
@@ -375,6 +382,9 @@ func (s *Service) catalogWindow(ctx context.Context, p model.Connection, r Catal
 }
 
 func (s *Service) Schema(ctx context.Context, p model.Connection, e model.Entity) (model.Schema, error) {
+	return s.schemas.get(ctx, p, e, func(ctx context.Context) (model.Schema, error) { return s.schema(ctx, p, e) })
+}
+func (s *Service) schema(ctx context.Context, p model.Connection, e model.Entity) (model.Schema, error) {
 	if !validName(e.Name) || !validName(e.Namespace) {
 		return model.Schema{}, errors.New("namespace and entity name are required")
 	}
