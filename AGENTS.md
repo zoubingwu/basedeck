@@ -38,7 +38,7 @@
 
 ## Release Topology
 
-- Source: `zoubingwu/basedeck`; public distribution: `zoubingwu/basedeck-releases`.
+- Source and releases share `zoubingwu/basedeck`. Preserve `zoubingwu/basedeck-releases` as a read-only archive for clients through v0.34.4.
 - Keep `mygo.json`, `package.json` and release notes at the same version.
 - `cmd/package-release/` verifies native signed updates and produces old Electrobun migration feeds.
 - `cmd/legacy-launcher/` preserves old Windows shortcuts.

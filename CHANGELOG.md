@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.34.5
+
+- Download BaseDeck for Linux x64 or ARM64. The Linux installer adds a desktop entry and supports signed updates.
+- BaseDeck is now open source under Apache-2.0. Source code, downloads and automatic updates are hosted together at https://github.com/zoubingwu/basedeck.
+- Existing macOS and Windows installations can update normally. This release connects the updater to the new repository.
+
 ## 0.34.4
 
 - Find Settings and Check for Updates in the BaseDeck menu, and Send Feedback in Help.

@@ -2,14 +2,14 @@
   "name": "BaseDeck",
   "slug": "basedeck",
   "identifier": "com.zoubingwu.basedeck",
-  "version": "0.34.4",
+  "version": "0.34.5",
   "main": "./cmd/basedeck",
   "out": "build/native",
   "icon": "assets/icon.png",
   "resourcesExclude": ["skills", "**/*.psd"],
   "updates": {
     "publicKey": "k68l6bl+vEMH88jEOrL/VsLiAn+2OA0oMx0wzmSuOds=",
-    "github": "zoubingwu/basedeck-releases",
+    "github": "zoubingwu/basedeck",
     "deltas": 0
   },
   "macos": { "minimumSystemVersion": "12.0" },

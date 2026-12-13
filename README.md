@@ -9,6 +9,12 @@ A free native desktop browser for database structure and bounded data previews, 
 - Read-only access to all saved connections when MCP sharing is enabled.
 - No built-in AI chat, agent launcher, SQL editor or arbitrary SQL execution.
 
+## Downloads
+
+[Download BaseDeck](https://basedeck.app/download/all) for macOS, Windows or Linux. [GitHub Releases](https://github.com/zoubingwu/basedeck/releases) includes signed update archives, installers and checksums. [Older downloads](https://github.com/zoubingwu/basedeck-releases/releases) remain available.
+
+On Linux, download `install.sh` from the latest release and run `sh install.sh` as your regular user. It uses OpenSSL 3 to verify the download and installs the desktop entry and `~/.local/bin/basedeck`. For a portable installation, extract the matching archive into its own writable directory and run `./basedeck`. Install GTK 3 and libsecret with a Secret Service provider such as GNOME Keyring.
+
 ## Development
 
 Install Go 1.27.3 or newer, then run:
@@ -110,7 +116,7 @@ go run ./cmd/package-release -platform linux/amd64
 go run ./cmd/package-release -platform linux/arm64
 ```
 
-Set `MYGO_UPDATER_PRIVATE_KEY`, or `BASEDECK_UPDATE_KEY_FILE` pointing at the persistent private key. On the author's Mac, the default file is `~/Library/Application Support/BaseDeck/release-keys/mygo-update.key`. No private key belongs in this repository. CI uses the public release repository's `MYGO_UPDATER_PRIVATE_KEY` secret. Windows installers need NSIS; MyGo downloads it on Windows when absent.
+Set `MYGO_UPDATER_PRIVATE_KEY`, or `BASEDECK_UPDATE_KEY_FILE` pointing at the persistent private key. On the author's Mac, the default file is `~/Library/Application Support/BaseDeck/release-keys/mygo-update.key`. No private key belongs in this repository. The release workflow reads `MYGO_UPDATER_PRIVATE_KEY` from GitHub Actions secrets. Windows installers need NSIS; MyGo downloads it on Windows when absent.
 
 Packaging verifies the native archive signature before producing public artifacts. `artifacts/` contains native signed manifests/archives, versioned public downloads and legacy `stable-<platform>-<arch>-update.json` / `.tar.zst` feeds. Existing Electrobun apps download a full native replacement. Windows keeps a minimal `bin/launcher.exe` shim so old shortcuts continue to work; the native program and later native updates live beside it. macOS preserves the bundle identifier and app name.
 
@@ -120,7 +126,7 @@ The Windows installer also closes the old stable installation before installing 
 
 Native builds use MyGo to check the public GitHub Releases feed and verify signed updates. The website serves public update metadata for older Electrobun clients.
 
-The private source repository and public `basedeck-releases` repository remain separate. Pushing a version tag triggers the public workflow. It builds and verifies the macOS, Windows and Linux packages, publishes the release after all assets upload, then syncs the website.
+Push a `vX.Y.Z` tag on the master branch to publish from this repository. The Release workflow verifies five builds, publishes a GitHub Release and syncs its metadata to the website. Configure the same `RELEASE_SYNC_SECRET` in GitHub Actions and the Cloudflare Worker. Rerun a failed sync job without rebuilding. Version 0.34.5 is the final update also available from the old release repository.
 
 Current candidate builds use ad-hoc macOS app signatures and an unsigned Windows installer. Their update archives have separate Ed25519 signatures. Developer ID notarization, Windows Authenticode signing and a real existing-user upgrade rehearsal remain distribution checks before public rollout. BigQuery/D1 have API contract verification; live cloud accounts and a standalone TiDB instance have not been verified in this rewrite.
 
@@ -140,3 +146,7 @@ pnpm build:website
 ```
 
 The existing website checks run with Vitest and Node's SQLite API. Run `pnpm telemetry:report --help` for report options. Telemetry reports default to remote D1. Direct script execution uses `node website/scripts/<script>.ts` and defaults to local D1.
+
+## License
+
+BaseDeck is licensed under the [Apache License 2.0](LICENSE). Third-party dependencies and sample datasets retain their respective licenses.

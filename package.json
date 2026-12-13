@@ -1,7 +1,8 @@
 {
   "name": "basedeck",
-  "version": "0.34.4",
+  "version": "0.34.5",
   "private": true,
+  "license": "Apache-2.0",
   "type": "module",
   "description": "Native database browser and read-only MCP server",
   "scripts": {
