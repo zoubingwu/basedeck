@@ -33,10 +33,11 @@ func main() {
 	platform := flag.String("platform", runtime.GOOS+"/"+runtime.GOARCH, "Build target")
 	skipInstaller := flag.Bool("skip-installer", false, "Skip installer for cross-build verification")
 	skipBuild := flag.Bool("skip-build", false, "Package a previous native build")
+	stapled := flag.Bool("from-stapled", false, "Package a verified, stapled macOS app without rebuilding")
 	flag.Parse()
-	must(run(*platform, *skipInstaller, *skipBuild))
+	must(run(*platform, *skipInstaller, *skipBuild, *stapled))
 }
-func run(target string, skipInstaller, skipBuild bool) error {
+func run(target string, skipInstaller, skipBuild, stapled bool) error {
 	switch target {
 	case "darwin/arm64", "darwin/amd64", "windows/amd64", "windows/arm64", "linux/amd64", "linux/arm64":
 	default:
@@ -50,6 +51,8 @@ func run(target string, skipInstaller, skipBuild bool) error {
 		} `json:"macos"`
 		Updates struct {
 			PublicKey string `json:"publicKey"`
+			GitHub    string `json:"github"`
+			Deltas    int    `json:"deltas"`
 		} `json:"updates"`
 	}
 	b, err := os.ReadFile("mygo.json")
@@ -98,7 +101,15 @@ func run(target string, skipInstaller, skipBuild bool) error {
 	if base64.StdEncoding.EncodeToString(public) != config.Updates.PublicKey {
 		return errors.New("update signing key does not match mygo.json; refusing to strand installed clients")
 	}
-	if !skipBuild {
+	stage := filepath.Join("build", "native", osName+"-"+arch)
+	if stapled {
+		if skipBuild || osName != "darwin" || runtime.GOOS != "darwin" || config.Updates.Deltas != 0 {
+			return errors.New("-from-stapled requires a macOS full update without -skip-build")
+		}
+		if err := packageStapled(stage, arch, config.Version, config.Updates.GitHub, private); err != nil {
+			return err
+		}
+	} else if !skipBuild {
 		args := []string{"tool", "mygo", "build", "-platform", target, "-skip-dmg"}
 		if skipInstaller {
 			args = append(args, "-skip-installer")
@@ -114,7 +125,6 @@ func run(target string, skipInstaller, skipBuild bool) error {
 			return err
 		}
 	}
-	stage := filepath.Join("build", "native", osName+"-"+arch)
 	manifestPath := filepath.Join(stage, "update-"+osName+"-"+arch+".json")
 	manifest, err := os.ReadFile(manifestPath)
 	if err != nil {

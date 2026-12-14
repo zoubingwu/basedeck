@@ -19,6 +19,10 @@ codesign --force --options runtime --timestamp --sign "$identity" \
   --entitlements "$(dirname "$0")/macos-release.entitlements" "$app"
 codesign --verify --deep --strict "$app"
 
+if [[ ${BASEDECK_SIGN_ONLY:-} == 1 ]]; then
+  exit 0
+fi
+
 # Staple before MyGo archives and signs the native and legacy update payload.
 work=$(mktemp -d)
 trap 'rm -f "$work/BaseDeck.zip"; rmdir "$work"' EXIT
