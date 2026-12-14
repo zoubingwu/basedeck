@@ -173,7 +173,13 @@ Push a `vX.Y.Z` tag on the master branch to publish from this repository. The Re
 
 macOS release builds require the Developer ID Application identity in the login keychain. Set `APPLE_TEAM_ID` if multiple teams are available. Run `xcrun notarytool store-credentials BaseDeck --team-id TEAM_ID --apple-id EMAIL` once and enter an app-specific password at the prompt. The release build signs the app with hardened runtime and a secure timestamp, submits it to Apple, and staples the ticket before MyGo signs the update archive.
 
-The two macOS release jobs import the identity into temporary keychains using Actions secrets `MACOS_CERTIFICATE_P12` (base64-encoded PKCS#12), `MACOS_CERTIFICATE_PASSWORD`, `APPLE_ID`, `APPLE_TEAM_ID` and `APPLE_APP_PASSWORD`. They verify the extracted app's identity, ticket and Gatekeeper assessment before upload. Windows installers remain unsigned. Update archives have separate Ed25519 signatures.
+The two macOS release jobs import the identity into temporary keychains using Actions secrets `MACOS_CERTIFICATE_P12` (base64-encoded PKCS#12), `MACOS_CERTIFICATE_PASSWORD`, `APPLE_ID`, `APPLE_TEAM_ID` and `APPLE_APP_PASSWORD`. Each job submits its signed ZIP once and saves the ZIP and submission receipt as separate workflow artifacts. Only artifacts named `release-*` reach the release.
+
+Configure GitHub environment wait timers before the first release. Use `notary-3m`, `notary-15m`, `notary-90m`, `notary-360m` and `notary-720m` with the matching number of minutes. No runner is allocated during these waits. Each check queries both submissions. Both must be accepted before the workflow staples the saved apps, signs the update archives and checks the extracted apps with Gatekeeper.
+
+If a status check or packaging fails, choose **Re-run failed jobs** while the artifacts are available. If the last check still reports pending, wait for acceptance before retrying. The last check uses the three-minute timer on a retry. A fresh dispatch or a full rerun builds and submits again. For tags predating this workflow, dispatch from master with the original tag to use the current packaging scripts with the tagged app source.
+
+Windows installers remain unsigned. Update archives have separate Ed25519 signatures.
 
 ## Website
 
