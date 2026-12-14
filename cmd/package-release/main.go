@@ -106,7 +106,7 @@ func run(target string, skipInstaller, skipBuild bool) error {
 		command := exec.Command("go", args...)
 		command.Env = append(os.Environ(), "CGO_ENABLED=1", "MYGO_UPDATER_PRIVATE_KEY="+key, "MYGO_LDFLAGS=-X main.version="+config.Version)
 		if osName == "darwin" {
-			command.Env = append(command.Env, "MACOSX_DEPLOYMENT_TARGET="+config.MacOS.MinimumSystemVersion)
+			command.Env = append(command.Env, "BASEDECK_MACOS_RELEASE=1", "MACOSX_DEPLOYMENT_TARGET="+config.MacOS.MinimumSystemVersion)
 		}
 		command.Stdout = os.Stdout
 		command.Stderr = os.Stderr
