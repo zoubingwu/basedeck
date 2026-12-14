@@ -1,0 +1,73 @@
+name: Check Apple notarization
+
+on:
+  workflow_call:
+    inputs:
+      delay:
+        required: true
+        type: number
+      last:
+        type: boolean
+        default: false
+    secrets:
+      APPLE_ID:
+        required: true
+      APPLE_TEAM_ID:
+        required: true
+      APPLE_APP_PASSWORD:
+        required: true
+    outputs:
+      status:
+        value: ${{ jobs.check.outputs.status }}
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: macos-latest
+    timeout-minutes: 5
+    # Environment timers elapse before a runner is allocated.
+    environment: notary-${{ github.run_attempt > 1 && inputs.last && 3 || inputs.delay }}m
+    outputs:
+      status: ${{ steps.apple.outputs.status }}
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          pattern: receipt-*
+          path: receipts
+          merge-multiple: true
+      - id: apple
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          LAST: ${{ inputs.last }}
+        run: |
+          set -euo pipefail
+          query_status() {
+            xcrun notarytool info "$1" --output-format json \
+              --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" |
+              jq -er '.status'
+          }
+          result=accepted
+          for arch in arm64 amd64; do
+            id=$(cat "receipts/$arch.id")
+            [[ "$id" =~ ^[a-fA-F0-9-]{36}$ ]]
+            echo "::add-mask::$id"
+            if ! status=$(query_status "$id"); then
+              sleep 5
+              status=$(query_status "$id")
+            fi
+            echo "$arch: $status"
+            case "$status" in
+              Accepted) ;;
+              "In Progress") result=pending ;;
+              *) echo "::error::Apple did not accept $arch. Inspect the notarization log."; exit 1 ;;
+            esac
+          done
+          if [[ $result == pending && $LAST == true ]]; then
+            echo "::error::Still processing. Re-run failed jobs after Apple accepts both submissions."
+            exit 1
+          fi
+          echo "status=$result" >> "$GITHUB_OUTPUT"

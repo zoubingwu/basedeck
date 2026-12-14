@@ -21,6 +21,9 @@ jobs:
   metadata:
     if: github.repository == 'zoubingwu/basedeck'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     outputs:
       ref: ${{ steps.release.outputs.ref }}
       tag: ${{ steps.release.outputs.tag }}
@@ -37,6 +40,20 @@ jobs:
           git merge-base --is-ancestor "$SOURCE_SHA" origin/master
           echo "ref=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
           echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+      - name: Verify notarization wait timers before building
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/environments?per_page=100" > timers.json
+          for delay in 3 15 90 360 720; do
+            jq -e --argjson minutes "$delay" '
+              .environments[] | select(.name == "notary-\($minutes)m") |
+              any(.protection_rules[]; .type == "wait_timer" and .wait_timer == $minutes)
+            ' timers.json >/dev/null || {
+              echo "::error::Configure the notary-${delay}m environment with a $delay minute wait timer."
+              exit 1
+            }
+          done
 
   build:
     needs: metadata
@@ -50,6 +67,7 @@ jobs:
           - {os: ubuntu-24.04, target: linux/amd64, artifact: linux-x64}
           - {os: ubuntu-24.04-arm, target: linux/arm64, artifact: linux-arm64}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
     permissions:
       contents: read
     steps:
@@ -57,6 +75,22 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ needs.metadata.outputs.ref }}
+      # A manual dispatch can finish a tag that predates asynchronous notarization.
+      - &tools
+        uses: actions/checkout@v6
+        if: github.event_name == 'workflow_dispatch' && runner.os == 'macOS'
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          path: .release-tools
+          sparse-checkout: |
+            scripts
+            cmd/package-release
+      - &use-tools
+        if: github.event_name == 'workflow_dispatch' && runner.os == 'macOS'
+        run: |
+          cp .release-tools/scripts/{submit,finish,sign,verify}-macos.sh scripts/
+          cp .release-tools/cmd/package-release/*.go cmd/package-release/
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
@@ -92,7 +126,13 @@ jobs:
             --team-id "${APPLE_TEAM_ID:?}" --apple-id "${APPLE_ID:?}" --password "${APPLE_APP_PASSWORD:?}"
           echo "APPLE_TEAM_ID=$APPLE_TEAM_ID" >> "$GITHUB_ENV"
           echo "BASEDECK_NOTARY_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+      - name: Submit signed app without waiting for Apple
+        if: runner.os == 'macOS'
+        env:
+          RELEASE_TAG: ${{ needs.metadata.outputs.tag }}
+        run: bash scripts/submit-macos.sh "${{ matrix.target }}"
       - name: Build signed native and legacy-compatible updates
+        if: runner.os != 'macOS'
         env:
           MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
           RELEASE_TAG: ${{ needs.metadata.outputs.tag }}
@@ -102,10 +142,21 @@ jobs:
         run: |
           keychain="$RUNNER_TEMP/basedeck.keychain-db"
           if [[ -f "$keychain" ]]; then security delete-keychain "$keychain"; fi
-      - run: go run ./cmd/verify-release -platform ${{ matrix.target }}
-      - name: Check Developer ID and notarization in the shipped archive
+      - uses: actions/upload-artifact@v6
         if: runner.os == 'macOS'
-        run: bash scripts/verify-macos.sh artifacts/basedeck-*-darwin-*.tar.gz
+        with:
+          name: signed-${{ matrix.artifact }}
+          path: notary/*.zip
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        if: runner.os == 'macOS'
+        with:
+          name: receipt-${{ matrix.artifact }}
+          path: notary/*.id
+          if-no-files-found: error
+      - run: go run ./cmd/verify-release -platform ${{ matrix.target }}
+        if: runner.os != 'macOS'
       - name: Verify per-user Linux installation
         if: runner.os == 'Linux'
         env:
@@ -121,26 +172,117 @@ jobs:
             mv artifacts/install.sh "$RUNNER_TEMP/"
           fi
       - uses: actions/upload-artifact@v6
+        if: runner.os != 'macOS'
         with:
-          name: ${{ matrix.artifact }}
+          name: release-${{ matrix.artifact }}
+          path: |
+            artifacts/*
+            !artifacts/SHA256SUMS
+          if-no-files-found: error
+
+  check_3:
+    needs: build
+    uses: ./.github/workflows/notary-check.yml
+    with:
+      delay: 3
+    secrets: &notary-secrets
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+
+  check_15:
+    needs: check_3
+    if: needs.check_3.outputs.status == 'pending'
+    uses: ./.github/workflows/notary-check.yml
+    with:
+      delay: 15
+    secrets: *notary-secrets
+
+  check_90:
+    needs: check_15
+    if: needs.check_15.outputs.status == 'pending'
+    uses: ./.github/workflows/notary-check.yml
+    with:
+      delay: 90
+    secrets: *notary-secrets
+
+  check_360:
+    needs: check_90
+    if: needs.check_90.outputs.status == 'pending'
+    uses: ./.github/workflows/notary-check.yml
+    with:
+      delay: 360
+    secrets: *notary-secrets
+
+  check_720:
+    needs: check_360
+    if: needs.check_360.outputs.status == 'pending'
+    uses: ./.github/workflows/notary-check.yml
+    with:
+      delay: 720
+      last: true
+    secrets: *notary-secrets
+
+  finish_macos:
+    needs: [metadata, build, check_3, check_15, check_90, check_360, check_720]
+    if: >-
+      !cancelled() && !failure() &&
+      (needs.check_3.outputs.status == 'accepted' ||
+       needs.check_15.outputs.status == 'accepted' ||
+       needs.check_90.outputs.status == 'accepted' ||
+       needs.check_360.outputs.status == 'accepted' ||
+       needs.check_720.outputs.status == 'accepted')
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          ref: ${{ needs.metadata.outputs.ref }}
+      - *tools
+      - *use-tools
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@v6
+        with:
+          pattern: signed-macos-*
+          path: notary
+          merge-multiple: true
+      - name: Staple and verify both update formats
+        env:
+          RELEASE_TAG: ${{ needs.metadata.outputs.tag }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+        run: bash scripts/finish-macos.sh
+      - uses: actions/upload-artifact@v6
+        with:
+          name: release-macos
           path: |
             artifacts/*
             !artifacts/SHA256SUMS
           if-no-files-found: error
 
   publish:
-    needs: [metadata, build]
+    needs: [metadata, build, finish_macos]
+    if: "!cancelled() && needs.build.result == 'success' && needs.finish_macos.result == 'success'"
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v6
         with:
+          pattern: release-*
           path: artifacts
           merge-multiple: true
       - name: Regenerate combined checksums
         working-directory: artifacts
-        run: find . -maxdepth 1 -type f ! -name SHA256SUMS -printf '%f\n' | sort | xargs sha256sum > SHA256SUMS
+        run: |
+          for target in darwin-arm64 darwin-amd64 linux-amd64 linux-arm64 windows-amd64; do
+            test -s "update-$target.json"
+            test -s "$(jq -er '.url | split("/") | last' "update-$target.json")"
+          done
+          find . -maxdepth 1 -type f ! -name SHA256SUMS -printf '%f\n' | sort | xargs sha256sum > SHA256SUMS
       - name: Publish verified release assets
         env:
           GH_TOKEN: ${{ github.token }}
@@ -186,6 +328,7 @@ jobs:
 
   sync:
     needs: [metadata, publish]
+    if: "!cancelled() && needs.publish.result == 'success'"
     runs-on: ubuntu-latest
     permissions:
       contents: read
