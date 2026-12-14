@@ -15,7 +15,8 @@ if [[ ! $identity =~ ^[A-Fa-f0-9]{40}$ ]]; then
   echo "Expected one Developer ID Application identity. Check the keychain and APPLE_TEAM_ID." >&2
   exit 1
 fi
-codesign --force --options runtime --timestamp --sign "$identity" "$app"
+codesign --force --options runtime --timestamp --sign "$identity" \
+  --entitlements "$(dirname "$0")/macos-release.entitlements" "$app"
 codesign --verify --deep --strict "$app"
 
 # Staple before MyGo archives and signs the native and legacy update payload.
