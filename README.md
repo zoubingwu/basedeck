@@ -141,7 +141,7 @@ The native app reads the existing `~/.basedeck/config.json` and AES-GCM credenti
 
 macOS reads each legacy Keychain item once through the compatibility path, then copies the same value into `com.zoubingwu.basedeck.native`, owned by the native app. Subsequent reads and all new writes use MyGo's native Security.framework API. Original items stay in `com.zoubingwu.basedeck` for rollback. The AES-GCM format stays unchanged; the master key is cached in memory during the app session.
 
-The first legacy read or a locked login keychain may still require macOS authorization. A stable Developer ID signature is required for macOS to recognize updated builds as the same app; an ad-hoc signature changes with the executable and can trigger another prompt after rebuilding. Configure `macos.signingIdentity` in `mygo.json` with the same Developer ID for release builds, and use MyGo's `-sign` option for local signed builds. This does not bypass Keychain access controls.
+The first legacy read or a locked login keychain may still require macOS authorization. A stable Developer ID signature is required for macOS to recognize updated builds as the same app; an ad-hoc signature changes with the executable and can trigger another prompt after rebuilding. Release builds use a stable Developer ID. Ordinary local builds use ad-hoc signing. This does not bypass Keychain access controls.
 
 Appearance now uses only light and dark palettes, with an optional System selector. Existing light/dark/system preferences carry over; old named themes no longer affect the interface.
 
@@ -171,7 +171,9 @@ Native builds use MyGo to check the public GitHub Releases feed and verify signe
 
 Push a `vX.Y.Z` tag on the master branch to publish from this repository. The Release workflow verifies five builds, publishes a GitHub Release and syncs its metadata to the website. Configure the same `RELEASE_SYNC_SECRET` in GitHub Actions and the Cloudflare Worker. Rerun a failed sync job without rebuilding. Version 0.34.5 is the final update also available from the old release repository.
 
-Current candidate builds use ad-hoc macOS app signatures and an unsigned Windows installer. Their update archives have separate Ed25519 signatures. Developer ID notarization, Windows Authenticode signing and a real existing-user upgrade rehearsal remain distribution checks before public rollout.
+macOS release builds require the Developer ID Application identity in the login keychain. Set `APPLE_TEAM_ID` if multiple teams are available. Run `xcrun notarytool store-credentials BaseDeck --team-id TEAM_ID --apple-id EMAIL` once and enter an app-specific password at the prompt. The release build signs the app with hardened runtime and a secure timestamp, submits it to Apple, and staples the ticket before MyGo signs the update archive.
+
+The two macOS release jobs import the identity into temporary keychains using Actions secrets `MACOS_CERTIFICATE_P12` (base64-encoded PKCS#12), `MACOS_CERTIFICATE_PASSWORD`, `APPLE_ID`, `APPLE_TEAM_ID` and `APPLE_APP_PASSWORD`. They verify the extracted app's identity, ticket and Gatekeeper assessment before upload. Windows installers remain unsigned. Update archives have separate Ed25519 signatures.
 
 ## Website
 

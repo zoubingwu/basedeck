@@ -66,12 +66,46 @@ jobs:
       - run: go run ./cmd/smoke-credentials
         env:
           BASEDECK_VERIFY_SYSTEM_KEYCHAIN: '1'
+      - name: Prepare temporary Developer ID keychain
+        if: runner.os == 'macOS'
+        env:
+          MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          set -eu
+          umask 077
+          keychain="$RUNNER_TEMP/basedeck.keychain-db"
+          cert="$RUNNER_TEMP/identity.p12"
+          trap 'rm -f "$cert"' EXIT
+          password=$(openssl rand -hex 32)
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security list-keychains -d user -s "$keychain" "$HOME/Library/Keychains/login.keychain-db"
+          printf %s "${MACOS_CERTIFICATE_P12:?}" | base64 -D > "$cert"
+          security import "$cert" -k "$keychain" -P "${MACOS_CERTIFICATE_PASSWORD:?}" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
+          xcrun notarytool store-credentials BaseDeck --keychain "$keychain" \
+            --team-id "${APPLE_TEAM_ID:?}" --apple-id "${APPLE_ID:?}" --password "${APPLE_APP_PASSWORD:?}"
+          echo "APPLE_TEAM_ID=$APPLE_TEAM_ID" >> "$GITHUB_ENV"
+          echo "BASEDECK_NOTARY_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
       - name: Build signed native and legacy-compatible updates
         env:
           MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
           RELEASE_TAG: ${{ needs.metadata.outputs.tag }}
         run: go run ./cmd/package-release -platform ${{ matrix.target }}
+      - name: Remove temporary Developer ID keychain
+        if: always() && runner.os == 'macOS'
+        run: |
+          keychain="$RUNNER_TEMP/basedeck.keychain-db"
+          if [[ -f "$keychain" ]]; then security delete-keychain "$keychain"; fi
       - run: go run ./cmd/verify-release -platform ${{ matrix.target }}
+      - name: Check Developer ID and notarization in the shipped archive
+        if: runner.os == 'macOS'
+        run: bash scripts/verify-macos.sh artifacts/basedeck-*-darwin-*.tar.gz
       - name: Verify per-user Linux installation
         if: runner.os == 'Linux'
         env:
