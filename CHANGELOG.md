@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.36.1
+
+- macOS downloads are signed with Developer ID and notarized by Apple. When upgrading from an earlier build, macOS may ask you to allow Keychain access again.
+- Browse large catalogs in pages and reuse table schemas when moving between preview pages.
+- Search table and view names with the new `search` option in `browse_catalog`. Use `refresh` in `browse_catalog` or `get_entity_schema` to fetch the latest metadata after a schema change.
+
 ## 0.36.0
 
 - Browse schemas, preview rows and run read-only MCP queries on 18 more SQL connection types, including SQL Server, MariaDB, ClickHouse, Snowflake, Amazon Redshift and Amazon Athena. See the [SQL connection guide](https://basedeck.app/guides/sql-connections/) for setup instructions.
