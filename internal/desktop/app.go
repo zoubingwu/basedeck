@@ -6,6 +6,7 @@ import (
 	"encoding/csv"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"runtime"
 	"slices"
@@ -34,7 +35,7 @@ type App struct {
 	profile              model.Connection
 	connectionName       string
 	sidebar              float32
-	search               string
+	history              []model.Position
 	more                 map[string]connectors.CatalogRequest
 	roots                []string
 	nodes                map[string]model.Node
@@ -244,7 +245,7 @@ func (a *App) connect(p model.Connection) {
 	a.activeTab = ""
 	a.page = model.Page{}
 	a.info = model.EntityInfo{}
-	a.search = ""
+	a.history = nil
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	a.cancel = cancel
 	go func() {
@@ -291,6 +292,9 @@ func (a *App) appendCatalog(r connectors.CatalogRequest, page connectors.Catalog
 		delete(a.more, moreID)
 	}
 	for _, n := range page.Items {
+		if _, exists := a.nodes[n.ID]; exists && (r.Cursor != "" || page.NextCursor != "") {
+			continue
+		}
 		ids = append(ids, n.ID)
 		a.nodes[n.ID] = n
 	}
@@ -344,7 +348,7 @@ func (a *App) loadEntity(e model.Entity, position model.Position) {
 
 func (a *App) navigatePage(position model.Position) {
 	e := *a.entity
-	reuse := a.info.Entity == e && a.info.HasMetadata() && a.info.Warning == ""
+	reuse := a.info.Schema != nil && a.info.Entity == e && a.info.HasMetadata() && a.info.Warning == ""
 	a.loadPage(e, position, reuse)
 }
 
@@ -414,7 +418,7 @@ func (a *App) loadPage(e model.Entity, position model.Position, reuse bool) {
 }
 
 func previewStatus(page model.Page) string {
-	if page.NextOffset > page.Offset+len(page.Rows) {
+	if page.Truncated && page.NextOffset > page.Offset+len(page.Rows) {
 		return "Row exceeds 2 MiB preview limit; skipped. Use Next to continue."
 	}
 	if page.Truncated {
@@ -520,6 +524,20 @@ func (a *App) copySelection() {
 }
 func (a *App) structureView(c *ui.Context) {
 	if a.info.Schema == nil {
+		if len(a.info.Properties) == 0 {
+			return
+		}
+		keys := slices.Sorted(maps.Keys(a.info.Properties))
+		cols := []ui.TableColumn{{Title: "Property", Width: 180}, {Title: "Value", Width: 340}}
+		a.fieldState.RowHeight = 32
+		c.Key("properties-grid")
+		ui.Table(c, &a.fieldState, cols, len(keys), func(row, col int) {
+			value := keys[row]
+			if col == 1 {
+				value = a.info.Properties[value]
+			}
+			ui.Text(c, value).SingleLine()
+		}).Fill()
 		return
 	}
 	cols := []ui.TableColumn{{Title: "Field", Width: 200}, {Title: "Type", Width: 180}, {Title: "Nullable", Width: 85}, {Title: "Key", Width: 80}, {Title: "Default", Width: 180}, {Title: "Description", Width: 280}}
