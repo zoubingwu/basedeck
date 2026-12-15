@@ -13,19 +13,18 @@ import (
 	"github.com/zoubingwu/basedeck/internal/storage"
 )
 
-// ReportUsage preserves the existing opt-out and at-most-daily report format.
+// ReportUsage attempts one startup report per installation every 24 hours.
 func ReportUsage(store *storage.Store, version string) {
 	var id string
 	var scheduled bool
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	err := store.UpdateJSON("telemetry", func(state map[string]any) bool {
-		if enabled, present := state["enabled"].(bool); present && !enabled {
-			return false
-		}
+		_, legacySetting := state["enabled"]
+		delete(state, "enabled")
 		for _, key := range []string{"lastReportAttemptAt", "lastSuccessfulReportAt"} {
 			if value, ok := state[key].(string); ok {
 				if stamp, err := time.Parse(time.RFC3339Nano, value); err == nil && time.Since(stamp) < 24*time.Hour {
-					return false
+					return legacySetting
 				}
 			}
 		}
@@ -64,9 +63,6 @@ func ReportUsage(store *storage.Store, version string) {
 		return
 	}
 	_ = store.UpdateJSON("telemetry", func(latest map[string]any) bool {
-		if enabled, present := latest["enabled"].(bool); present && !enabled {
-			return false
-		}
 		if latest["installationId"] != id {
 			return false
 		}
