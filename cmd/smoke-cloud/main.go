@@ -249,9 +249,10 @@ func main() {
 		checkCloudAccess(ctx, p)
 		roots, err := service.OpenCatalog(ctx, p)
 		must(err)
-		check(len(roots) == 1, "cloud namespaces missing")
-		tables, err := service.Catalog(ctx, p, roots[0].ID)
+		check(len(roots.Items) == 1, "cloud namespaces missing")
+		tablesPage, err := service.Browse(ctx, p, connectors.CatalogRequest{Parent: roots.Items[0].ID})
 		must(err)
+		tables := tablesPage.Items
 		check(len(tables) > 0, "cloud tables missing")
 		namespace := ""
 		if p.Kind == "d1" {
@@ -281,15 +282,15 @@ func main() {
 		}
 
 		for _, table := range tables {
-			schema, err := service.Schema(ctx, p, *table.Entity)
+			schema, err := service.Inspect(ctx, p, *table.Entity)
 			must(err)
 			check(len(schema.Fields) == 2, "cloud schema mismatch")
-			page, err := service.Read(ctx, p, *table.Entity, 2, 0)
+			page, err := service.Read(ctx, p, connectors.ReadRequest{Entity: *table.Entity, Limit: 2})
 			must(err)
 			check(len(page.Rows) == 2 && page.HasMore, "cloud preview pagination mismatch")
 			if p.Kind == "bigquery" && table.Entity.Kind != "table" {
 				check(page.Rows[0][0] == "1" && page.NextOffset == 2, "query-backed BigQuery first page changed")
-				last, err := service.Read(ctx, p, *table.Entity, 2, page.NextOffset)
+				last, err := service.Read(ctx, p, connectors.ReadRequest{Entity: *table.Entity, Limit: 2, Position: model.Position{Offset: page.NextOffset}})
 				must(err)
 				check(len(last.Rows) == 1 && last.Rows[0][0] == "3" && !last.HasMore && last.NextOffset == 3,
 					"query-backed BigQuery last page changed")
@@ -297,7 +298,7 @@ func main() {
 			if p.Kind == "d1" {
 				check(model.Value(page.Rows[0][0]) == "9007199254740993", "D1 bigint precision lost")
 				p.Options["accountId"] = "other-account"
-				_, err = service.Read(ctx, p, *table.Entity, 2, 0)
+				_, err = service.Read(ctx, p, connectors.ReadRequest{Entity: *table.Entity, Limit: 2})
 				check(err != nil, "D1 account scope bypass")
 				delete(p.Options, "accountId")
 			}
@@ -305,7 +306,7 @@ func main() {
 		oversized := connectors.NewWithClient(&http.Client{Transport: fixtureTransport{oversized: true}, Timeout: time.Second})
 		for _, table := range tables {
 			for offset := 0; offset < 4; {
-				page, err := oversized.Read(ctx, p, *table.Entity, 2, offset)
+				page, err := oversized.Read(ctx, p, connectors.ReadRequest{Entity: *table.Entity, Limit: 2, Position: model.Position{Offset: offset}})
 				must(err)
 				check(page.NextOffset == offset+1, "cloud preview did not advance exactly one row")
 				if offset == 1 || offset == 2 {
@@ -335,7 +336,7 @@ func checkCloudAccess(ctx context.Context, p model.Connection) {
 		roots, err := service.OpenCatalog(ctx, p)
 		if want == "" {
 			must(err)
-			check(len(roots) == count, "unexpected number of accessible cloud roots")
+			check(len(roots.Items) == count, "unexpected number of accessible cloud roots")
 			return
 		}
 		check(err != nil && strings.Contains(err.Error(), want), fmt.Sprintf("%s: expected %q, got %v", p.Kind, want, err))

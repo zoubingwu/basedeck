@@ -8,7 +8,7 @@ import (
 	"github.com/zoubingwu/basedeck/internal/model"
 )
 
-func (s *Service) relations(ctx context.Context, p model.Connection, schema *model.Schema) error {
+func (s *Service) relations(ctx context.Context, p model.Connection, schema *model.EntityInfo) error {
 	e := schema.Entity
 	var indexes, foreign model.Page
 	var err error
@@ -122,7 +122,7 @@ func (s *Service) relations(ctx context.Context, p model.Connection, schema *mod
 	return nil
 }
 
-func (s *Service) finishSchema(ctx context.Context, p model.Connection, result model.Schema) (model.Schema, error) {
+func (s *Service) finishSchema(ctx context.Context, p model.Connection, result model.EntityInfo) (model.EntityInfo, error) {
 	if err := s.relations(ctx, p, &result); err != nil {
 		result.Warning = fmt.Sprintf("Index/relationship metadata unavailable: %s", err)
 	}

@@ -97,7 +97,7 @@ func readForwarded(ctx context.Context, data *connectors.Service, p model.Connec
 	if p.Kind == "postgres" {
 		namespace = "public"
 	}
-	page, err := data.Read(ctx, p, model.Entity{Namespace: namespace, Name: "widgets"}, 2, 0)
+	page, err := data.Read(ctx, p, connectors.ReadRequest{Entity: model.Entity{Namespace: namespace, Name: "widgets"}, Limit: 2})
 	if err != nil {
 		return err
 	}

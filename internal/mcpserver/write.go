@@ -35,8 +35,10 @@ func supportsApproval(req *mcp.CallToolRequest) bool {
 	return caps.Elicitation.Form != nil || caps.Elicitation.URL == nil
 }
 
-func describeConnection(p model.Connection, forms bool) connectionInfo {
-	return connectionInfo{ID: p.ID, Name: p.Label(), Kind: p.Kind, SupportsExecute: forms && connectors.SupportsExecute(p.Kind)}
+func (s *server) describeConnection(p model.Connection, forms bool) connectionInfo {
+	caps := s.data.Capabilities(p)
+	caps.SQLWrite = forms && caps.SQLWrite
+	return connectionInfo{ID: p.ID, Name: p.Label(), Kind: p.Kind, Capabilities: caps, SupportsExecute: caps.SQLWrite}
 }
 
 type approval struct {

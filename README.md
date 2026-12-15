@@ -133,7 +133,11 @@ Results contain `columns`, `rows` and `truncated`. The default is 100 rows. A ca
 
 Each MCP process runs at most five SQL statements at once, with a 30-second execution deadline. TiDB analytical snapshots may lag writes by up to five seconds. D1 and libSQL check the compiled SQLite plan before execution. BigQuery sets a 1 GB billed-byte ceiling and a 30-second job timeout. Cancellation of an accepted cloud job depends on the provider. Athena and Snowflake queries can incur costs even when few rows are returned. Configure limits in your workgroup or warehouse.
 
-For `read_entity`, follow `nextOffset` while `hasMore` is true. The byte budget may shorten a page; a single row that cannot fit by itself is skipped with `truncated: true` and an advancing `nextOffset`, so later rows remain accessible. The desktop shows a warning for these omissions. The smoke checks cover oversized BLOB/text rows through real SQLite/MCP and D1/BigQuery API fixtures.
+Both connection tools return `capabilities` with `browse`, `inspect`, `read`, `sqlQuery` and `sqlWrite`. The last flag mirrors `supportsExecute` and requires client support for approval forms. Database permissions still apply.
+
+For `browse_catalog` and `read_entity`, follow `hasMore` even on an empty page. Send `nextCursor` back as `cursor` when present, otherwise send `nextOffset` as `offset`. Keep the connection, entity or parent, and search unchanged. Current SQL connectors use offsets and reject cursors.
+
+For `read_entity`, the byte budget may shorten a page; a single row that cannot fit by itself is skipped with `truncated: true` and an advancing `nextOffset`, so later rows remain accessible. The desktop shows a warning for these omissions. The smoke checks cover oversized BLOB/text rows through real SQLite/MCP and D1/BigQuery API fixtures.
 
 ## Existing users
 
