@@ -91,7 +91,7 @@ func checkDuckDB(ctx context.Context, dir string, store *storage.Store, session 
 	must(err)
 	check(len(empty.Rows) == 0 && slices.Equal(empty.Columns, []string{"id", "id"}), "DuckDB lost empty result columns")
 	query := func(statement string) *mcp.CallToolResult {
-		result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "query", Arguments: map[string]any{"connectionId": p.ID, "sql": statement, "limit": 2}})
+		result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "query_sql", Arguments: map[string]any{"connectionId": p.ID, "sql": statement, "limit": 2}})
 		must(err)
 		return result
 	}

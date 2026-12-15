@@ -130,9 +130,12 @@ func main() {
 	must(err)
 	var names []string
 	for _, tool := range tools.Tools {
+		check(tool.Title != "" && tool.Description != "", "missing MCP tool metadata")
 		a := tool.Annotations
+		external := tool.Name != "list_connections" && tool.Name != "get_connection_info"
+		check(a != nil && a.OpenWorldHint != nil && *a.OpenWorldHint == external, "incorrect open world annotation")
 		switch tool.Name {
-		case "execute":
+		case "execute_sql":
 			check(a != nil && !a.ReadOnlyHint && !a.IdempotentHint && a.DestructiveHint != nil && *a.DestructiveHint, "unsafe write tool annotations")
 		default:
 			check(a != nil && a.ReadOnlyHint, "missing tool safety annotation")
@@ -140,10 +143,13 @@ func main() {
 		names = append(names, tool.Name)
 	}
 	slices.Sort(names)
-	check(slices.Equal(names, []string{"browse_catalog", "execute", "get_connection_info", "get_entity_schema", "list_connections", "query", "read_entity"}), "unexpected MCP tool surface")
+	check(slices.Equal(names, []string{"browse_catalog", "execute_sql", "get_connection_info", "inspect_entity", "list_connections", "query_sql", "read_entity"}), "unexpected MCP tool surface")
+	unsupported, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "browse_catalog", Arguments: map[string]any{"connectionId": "old-id", "parent": nodes[0].ID, "exactName": "inventory"}})
+	must(err)
+	check(unsupported.IsError, "SQL catalog silently ignored exact lookup")
 	checkCatalogPages(ctx, session, dbPath, nodes[0].ID, entity)
 	analytical := func(query string, limit int) *mcp.CallToolResult {
-		out, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "query", Arguments: map[string]any{"connectionId": "old-id", "sql": query, "limit": limit}})
+		out, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "query_sql", Arguments: map[string]any{"connectionId": "old-id", "sql": query, "limit": limit}})
 		must(err)
 		return out
 	}
@@ -187,13 +193,17 @@ func main() {
 		check(!result.IsError, "MCP oversized preview failed")
 		encoded, err := json.Marshal(result.StructuredContent)
 		must(err)
-		var next model.Page
+		var next struct {
+			Relational         struct{ Rows [][]any }
+			NextOffset         int
+			Truncated, HasMore bool
+		}
 		must(json.Unmarshal(encoded, &next))
 		check(next.NextOffset > offset, "MCP continuation did not advance")
 		if offset < 3 {
-			check(len(next.Rows) == 0 && next.Truncated && next.HasMore, "MCP oversized row was not explicitly skipped")
+			check(len(next.Relational.Rows) == 0 && next.Truncated && next.HasMore, "MCP oversized row was not explicitly skipped")
 		} else {
-			check(len(next.Rows) == 1 && next.Rows[0][0] == "4" && !next.HasMore, "MCP lost the row after oversized values")
+			check(len(next.Relational.Rows) == 1 && next.Relational.Rows[0][0] == "4" && !next.HasMore, "MCP lost the row after oversized values")
 		}
 		offset = next.NextOffset
 	}
@@ -204,11 +214,11 @@ func main() {
 	listed, err := json.Marshal(list.StructuredContent)
 	must(err)
 	check(!list.IsError && strings.Contains(string(listed), `"id":"old-id"`) && strings.Contains(string(listed), `"id":"new-id"`), "MCP did not list all saved connections")
-	result, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "get_entity_schema", Arguments: map[string]any{"connectionId": added.ID, "entity": entity}})
+	result, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "inspect_entity", Arguments: map[string]any{"connectionId": added.ID, "entity": entity}})
 	must(err)
 	check(!result.IsError, "new connection missing from running MCP server")
 	must(store.DeleteConnection(added.ID))
-	result, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "get_entity_schema", Arguments: map[string]any{"connectionId": added.ID, "entity": entity}})
+	result, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "inspect_entity", Arguments: map[string]any{"connectionId": added.ID, "entity": entity}})
 	must(err)
 	check(result.IsError, "deleted connection remained accessible")
 	checkProviderSecrets(ctx, dir, store, session)
@@ -347,12 +357,15 @@ func checkCatalogPages(ctx context.Context, session *mcp.ClientSession, path, pa
 		must(err)
 		return out
 	}
-	schema := call("get_entity_schema", map[string]any{"entity": entity})
+	schema := call("inspect_entity", map[string]any{"entity": entity})
 	raw, err := json.Marshal(schema.StructuredContent)
 	must(err)
-	var legacy struct{ Fields []model.Field }
-	must(json.Unmarshal(raw, &legacy))
-	check(!schema.IsError && len(legacy.Fields) == 4, "missing MCP schema fields")
+	var metadata struct {
+		BrowseMode string
+		Relational model.Schema
+	}
+	must(json.Unmarshal(raw, &metadata))
+	check(!schema.IsError && metadata.BrowseMode == "relational" && len(metadata.Relational.Fields) == 4, "missing MCP schema fields")
 	for _, offset := range []int{0, connectors.CatalogSize} {
 		out := call("browse_catalog", map[string]any{"parent": parent, "search": "catalog_", "offset": offset})
 		check(!out.IsError, "catalog page failed")
@@ -373,5 +386,5 @@ func checkCatalogPages(ctx context.Context, session *mcp.ClientSession, path, pa
 		args["offset"] = 1
 		check(call(name, args).IsError, "mixed pagination accepted")
 	}
-	fmt.Println("PASS: MCP schema compatibility, catalog search across two pages and SQL cursor rejection")
+	fmt.Println("PASS: MCP relational metadata, catalog search across two pages and SQL cursor rejection")
 }

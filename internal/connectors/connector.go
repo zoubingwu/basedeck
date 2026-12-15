@@ -10,6 +10,7 @@ import (
 // A Connector is bound to one connection snapshot. Service owns the pools.
 // OpenCatalog must verify fresh access even when metadata is cached.
 type Connector interface {
+	BrowseMode() string
 	OpenCatalog(context.Context) (CatalogPage, error)
 	Browse(context.Context, CatalogRequest) (CatalogPage, error)
 	Inspect(context.Context, model.Entity) (model.EntityInfo, error)
@@ -25,7 +26,7 @@ type SQLWriter interface {
 }
 
 type CatalogRequest struct {
-	Parent, Search string
+	Parent, Search, ExactName string
 	model.Position
 }
 
@@ -43,11 +44,12 @@ type ReadRequest struct {
 }
 
 type Capabilities struct {
-	Browse   bool `json:"browse"`
-	Inspect  bool `json:"inspect"`
-	Read     bool `json:"read"`
-	SQLQuery bool `json:"sqlQuery"`
-	SQLWrite bool `json:"sqlWrite"`
+	ExactLookup bool `json:"exactLookup"`
+	Browse      bool `json:"browse"`
+	Inspect     bool `json:"inspect"`
+	Read        bool `json:"read"`
+	SQLQuery    bool `json:"sqlQuery"`
+	SQLWrite    bool `json:"sqlWrite"`
 }
 
 type sqlBackend struct {
@@ -75,11 +77,21 @@ func (s *Service) connector(p model.Connection) Connector {
 	}
 }
 
-func (s *Service) Capabilities(p model.Connection) Capabilities {
+func (sqlBackend) BrowseMode() string { return "relational" }
+
+type catalogLookup interface {
+	Lookup(context.Context, string, string) (CatalogPage, error)
+}
+
+func (s *Service) Describe(p model.Connection) (string, Capabilities) {
 	c := s.connector(p)
+	if c == nil {
+		return "unknown", Capabilities{}
+	}
+	_, lookup := c.(catalogLookup)
 	_, query := c.(SQLQuerier)
 	_, write := c.(SQLWriter)
-	return Capabilities{Browse: c != nil, Inspect: c != nil, Read: c != nil, SQLQuery: query, SQLWrite: write}
+	return c.BrowseMode(), Capabilities{Browse: true, Inspect: true, Read: true, ExactLookup: lookup, SQLQuery: query, SQLWrite: write}
 }
 
 func (s *Service) OpenCatalog(ctx context.Context, p model.Connection) (CatalogPage, error) {
@@ -97,6 +109,16 @@ func (s *Service) Browse(ctx context.Context, p model.Connection, r CatalogReque
 	}
 	if err := r.Position.Validate(); err != nil {
 		return CatalogPage{}, err
+	}
+	if r.ExactName != "" {
+		lookup, ok := c.(catalogLookup)
+		if !ok {
+			return CatalogPage{}, errors.New("exact lookup is unavailable for this connector")
+		}
+		if r.Parent == "" || r.Search != "" || !r.Position.First() {
+			return CatalogPage{}, errors.New("exactName requires a parent without search, cursor or offset")
+		}
+		return lookup.Lookup(ctx, r.Parent, r.ExactName)
 	}
 	return c.Browse(ctx, r)
 }
