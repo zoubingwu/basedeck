@@ -26,7 +26,7 @@ BaseDeck runs on macOS, Windows, and Linux. The desktop app browses tables and s
 
 - [BaseDeck](${siteOrigin}/): Features, supported databases, and licensing.
 - [Download BaseDeck](${siteOrigin}${allDownloadsUrl}): Choose a platform and processor for the latest stable release.
-- [Privacy](${siteOrigin}${privacyUrl}): Local storage, optional telemetry, and privacy controls.
+- [Privacy](${siteOrigin}${privacyUrl}): Local storage, MCP access, and usage statistics.
 
 ## Guides
 

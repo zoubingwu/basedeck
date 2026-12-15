@@ -13,22 +13,6 @@ import (
 	"github.com/zoubingwu/basedeck/internal/storage"
 )
 
-func UsageEnabled(store *storage.Store) bool {
-	value, present := store.JSON("telemetry")["enabled"].(bool)
-	return !present || value
-}
-func SaveUsageEnabled(store *storage.Store, enabled bool) error {
-	return store.UpdateJSON("telemetry", func(state map[string]any) bool { state["enabled"] = enabled; return true })
-}
-func ResetUsageID(store *storage.Store) error {
-	return store.UpdateJSON("telemetry", func(state map[string]any) bool {
-		state["installationId"] = uuid.NewString()
-		delete(state, "lastReportAttemptAt")
-		delete(state, "lastSuccessfulReportAt")
-		return true
-	})
-}
-
 // ReportUsage preserves the existing opt-out and at-most-daily report format.
 func ReportUsage(store *storage.Store, version string) {
 	var id string

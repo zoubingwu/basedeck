@@ -4,7 +4,7 @@ import { guides, privacyUrl } from "../lib/marketing-content";
 import { createBreadcrumbList } from "../lib/seo";
 
 const description =
-  "Learn where BaseDeck stores database credentials, what MCP clients can access, which usage statistics are optional, and how to disable them.";
+  "Learn where BaseDeck stores database credentials, what MCP clients can access, and how BaseDeck collects usage statistics.";
 ---
 
 <MarketingLayout
@@ -40,8 +40,8 @@ const description =
       <article class="guide-step" data-testid="privacy-collected-card">
         <h2>What is collected</h2>
         <p>
-          Download redirect requests (download intent), a random installation
-          identifier, first and most recent activity times, app version,
+          Download redirect requests (download intent), a hash of a random
+          installation identifier, first and most recent activity times, app version,
           operating system, CPU architecture, and country or state-level region
           derived by Cloudflare from the request's network exit.
         </p>
@@ -57,13 +57,14 @@ const description =
       </article>
 
       <article class="guide-step" data-testid="privacy-control-card">
-        <h2>Your control</h2>
+        <h2>Desktop usage statistics</h2>
         <p>
-          Optional usage statistics are enabled by default and use a
-          pseudonymous random installation identifier. You can disable them at
-          any time in BaseDeck Preferences under Privacy. The same screen can
-          reset the identifier. Disabling statistics does not affect product
-          features.
+          By default, BaseDeck sends a random installation ID, app version,
+          operating system, and CPU architecture at startup, at most once every
+          24 hours. The server uses a hash of the ID to recognize repeat activity
+          from the same installation. If you disabled reporting in an earlier
+          version, BaseDeck keeps that choice. Versions without a Privacy tab
+          have no in-app control to change it.
         </p>
       </article>
 
