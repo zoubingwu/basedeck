@@ -2,7 +2,7 @@
   "name": "BaseDeck",
   "slug": "basedeck",
   "identifier": "com.zoubingwu.basedeck",
-  "version": "0.36.1",
+  "version": "0.37.0",
   "main": "./cmd/basedeck",
   "out": "build/native",
   "icon": "assets/icon.png",

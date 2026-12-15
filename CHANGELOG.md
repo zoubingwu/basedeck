@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.37.0
+
+- Browse standalone Redis and Valkey databases in BaseDeck and through MCP. Inspect key types, sizes and expiration times, and preview values with read-only access.
+- Press **⌘P** on macOS or **Ctrl+P** on Windows and Linux to open Quick Access. Search saved connections, jump to tables and keys, or run commands. You can also click the magnifying glass or choose **View → Quick Access**.
+- Search for an exact Redis key without expanding the sidebar. For partial matches, use **Show more** to continue scanning and append results. The sidebar and search results load independently.
+- On Windows, the menu bar stays hidden until you press **Alt** or **F10**. Keyboard shortcuts remain available.
+
 ## 0.36.1
 
 - macOS downloads are signed with Developer ID and notarized by Apple. When upgrading from an earlier build, macOS may ask you to allow Keychain access again.
