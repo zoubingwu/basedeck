@@ -517,6 +517,9 @@ func (a *App) dataView(c *ui.Context) {
 }
 
 func (a *App) columnWidth(index int, name string) float32 {
+	if a.profile.Kind == "dynamodb" && index == len(a.page.Columns)-1 {
+		return 760
+	}
 	if a.entity != nil && a.entity.Kind == "collection" && index == 1 {
 		return 800
 	}

@@ -108,7 +108,7 @@ func (e *connectionEditor) importView(c *ui.Context) {
 }
 
 func (a *App) inspectValue(value string) {
-	if a.entity != nil && a.entity.Kind == "collection" && len(value) > 0 && value[0] == '{' {
+	if a.entity != nil && (a.entity.Kind == "collection" || a.profile.Kind == "dynamodb") && len(value) > 0 && value[0] == '{' {
 		var pretty bytes.Buffer
 		if json.Indent(&pretty, []byte(value), "", "  ") == nil {
 			value = pretty.String()

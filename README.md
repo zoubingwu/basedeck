@@ -127,6 +127,12 @@ Only use the SQL tools when `capabilities.sqlQuery` or `capabilities.sqlWrite`, 
 
 Expand the database and select a collection. Double-click a document for formatted JSON. In MCP, `inspect_entity` returns collection properties under `document`. The `read_entity` result contains a `document` array with `id` and `fields` for each record. Both providers are read-only.
 
+### Amazon DynamoDB
+
+Enter the AWS region, access key ID, secret access key and optional session token. Set a table name to restrict the connection to one table, or grant `dynamodb:ListTables` to browse a region. Table access requires `dynamodb:DescribeTable` and `dynamodb:Scan`. Scans consume read capacity and have no guaranteed order.
+
+Inspect a table for its partition and optional sort key. Previews show these keys and the complete item in DynamoDB JSON. Double-click the item to inspect nested attributes. MCP returns `keyValue.fields` and `keyValue.entries`. Follow `nextCursor` for additional items. SQL and writes are disabled.
+
 ### Redis and Valkey
 
 Choose Redis or Valkey, set the host and port (default 6379), then select a database index (default 0). Each connection stays in that database. Authentication, TLS and SSH tunnels are optional. Import a `redis://` or `rediss://` URL for plain or TLS connections. Cluster and Sentinel discovery are unsupported.

@@ -533,7 +533,7 @@ func (a *App) connectionCard(c *ui.Context, p model.Connection) {
 			metaIcon = "file"
 			meta = p.String("filePath")
 		}
-		if p.Kind == "athena" {
+		if p.Kind == "athena" || p.Kind == "dynamodb" {
 			metaIcon = "cloud"
 			meta = p.String("region")
 			if group := p.String("workgroup"); group != "" {

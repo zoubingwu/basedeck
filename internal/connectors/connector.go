@@ -63,6 +63,8 @@ var errUnsupported = errors.New("unsupported database type")
 
 func (s *Service) connector(p model.Connection) Connector {
 	switch p.Driver() {
+	case "dynamodb":
+		return dynamoBackend{s, p}
 	case "mongodb":
 		return mongoBackend{p}
 	case "firestore":

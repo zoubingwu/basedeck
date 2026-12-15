@@ -39,6 +39,25 @@ func (f fixtureTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	switch {
 	case r.URL.Host == "oauth2.googleapis.com":
 		out = `{"access_token":"fixture-token","token_type":"Bearer","expires_in":3600}`
+	case r.URL.Host == "dynamodb.us-east-1.amazonaws.com":
+		if !strings.Contains(r.Header.Get("Authorization"), "Credential=fixture/") || r.Header.Get("X-Amz-Security-Token") != "session" {
+			return nil, fmt.Errorf("missing DynamoDB signature")
+		}
+		switch r.Header.Get("X-Amz-Target") {
+		case "DynamoDB_20120810.ListTables":
+			out = `{"TableNames":["Orders","Products"]}`
+		case "DynamoDB_20120810.DescribeTable":
+			out = `{"Table":{"TableName":"Orders","TableStatus":"ACTIVE","KeySchema":[{"AttributeName":"id","KeyType":"HASH"},{"AttributeName":"rev","KeyType":"RANGE"}]}}`
+		case "DynamoDB_20120810.Scan":
+			data, _ := io.ReadAll(r.Body)
+			if strings.Contains(string(data), "ExclusiveStartKey") {
+				out = `{"Items":[]}`
+			} else {
+				out = `{"Items":[{"id":{"S":"order-1"},"rev":{"N":"9007199254740993"},"data":{"M":{"ready":{"BOOL":true}}}}],"LastEvaluatedKey":{"id":{"S":"order-1"},"rev":{"N":"9007199254740993"}}}`
+			}
+		default:
+			return nil, fmt.Errorf("unexpected DynamoDB operation")
+		}
 	case r.URL.Host == "firestore.googleapis.com":
 		if r.Header.Get("Authorization") != "Bearer fixture-token" {
 			return nil, fmt.Errorf("missing Firestore token")
@@ -261,6 +280,7 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	checkFirestore(ctx, service, string(account))
+	checkDynamo(ctx, service)
 	for _, p := range []model.Connection{{Kind: "d1", Options: map[string]any{"apiToken": "fixture-only"}}, {Kind: "bigquery", Options: map[string]any{"projectId": "project", "serviceAccountJson": string(account)}}} {
 		checkCloudAccess(ctx, p)
 		roots, err := service.OpenCatalog(ctx, p)
@@ -394,4 +414,28 @@ func checkFirestore(ctx context.Context, service *connectors.Service, account st
 	_, err = service.Read(ctx, p, connectors.ReadRequest{Entity: e, Limit: 1})
 	check(err != nil, "Firestore database scope")
 	fmt.Println("PASS: Firestore collection search, typed fields, pagination and database scope")
+}
+
+func checkDynamo(ctx context.Context, s *connectors.Service) {
+	p := model.Connection{Kind: "dynamodb", Options: map[string]any{"region": "us-east-1", "accessKeyId": "fixture", "secretAccessKey": "fixture", "sessionToken": "session"}}
+	roots, err := s.OpenCatalog(ctx, p)
+	must(err)
+	tables, err := s.Browse(ctx, p, connectors.CatalogRequest{Parent: roots.Items[0].ID, Search: "ord"})
+	must(err)
+	check(len(tables.Items) == 1, "DynamoDB table filtering")
+	e := *tables.Items[0].Entity
+	p.Options["dbName"] = "Orders"
+	info, err := s.Inspect(ctx, p, e)
+	must(err)
+	check(info.Properties["Sort key"] == "rev", "DynamoDB key schema")
+	page, err := s.Read(ctx, p, connectors.ReadRequest{Entity: e, Limit: 1})
+	must(err)
+	check(page.HasMore && page.Rows[0][1] == "9007199254740993" && strings.Contains(model.Value(page.Rows[0][2]), "ready"), "DynamoDB key or nested value lost")
+	next, err := s.Read(ctx, p, connectors.ReadRequest{Entity: e, Limit: 1, Position: model.Position{Cursor: page.NextCursor}})
+	must(err)
+	check(!next.HasMore && len(next.Rows) == 0, "DynamoDB continuation")
+	e.Name = "Products"
+	_, err = s.Read(ctx, p, connectors.ReadRequest{Entity: e, Limit: 1})
+	check(err != nil, "DynamoDB pinned table bypass")
+	fmt.Println("PASS: DynamoDB signed catalog, composite keys, nested items, pagination and pinned table")
 }

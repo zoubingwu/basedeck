@@ -19,6 +19,9 @@ func guidance(mode, driver string) string {
 		}
 		return "Browse collections in the configured MongoDB database. Inspect for index names. Read documents in _id order with offsets. Values use MongoDB Extended JSON."
 	case "keyValue":
+		if driver == "dynamodb" {
+			return "Browse tables in the configured AWS region. Inspect for partition and sort keys. Read scans items in no guaranteed order and can incur charges. Pass nextCursor unchanged. Each entry contains primary key values followed by the complete item in DynamoDB JSON."
+		}
 		return "Redis and Valkey are read-only. Use the database branch id as parent. Use exactName for a known key or case-sensitive search for a substring. Scans can repeat keys or return empty pages. Inspect for type, length and TTL. Entries follow the labels in fields. Strings use fixed 256 KiB ranges with byte offsets regardless of limit. Lists and sorted sets use offsets. Hashes, sets and streams use cursors. Binary values and names use base64: encoding, including literal names with that prefix."
 	case "relational":
 		text := "Browse namespaces for tables and views. Search is a case-insensitive literal substring. Inspect fields, indexes and foreign keys before writing SQL. Use offsets for catalog and row pages."
