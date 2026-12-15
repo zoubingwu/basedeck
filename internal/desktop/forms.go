@@ -488,9 +488,12 @@ func (a *App) settingsView(c *ui.Context) {
 			ui.Column(c).Width(168).FillHeight().Padding(16).Gap(4).Background(mix(c.Theme().Background, c.Theme().SurfaceHover, .2)).BorderWidth(0, 1, 0, 0).BorderColor(c.Theme().Border).Children(func() {
 				ui.Text(c, "Preferences").FontSize(18).FontWeight(600).Margin(8, 8, 14, 8)
 				for _, name := range []string{"Appearance", "Privacy", "MCP"} {
-					button := ui.ButtonBase(c).Key("preferences-"+strings.ToLower(name)).Label(name).Height(36).FillWidth().Padding(8, 12).Radius(4).Justify(ui.Start)
-					if a.settingsTab == name {
+					button := ui.ButtonBase(c.Key("preferences-"+strings.ToLower(name))).Label(name).Height(36).FillWidth().Padding(8, 12).Radius(4).Justify(ui.Start)
+					button.Transition(feedbackColors)
+					if a.settingsTab == name || button.Pressed() {
 						button.Background(c.Theme().SurfaceHover)
+					} else if c.Preferences().AnyHover() && button.Hovered() {
+						button.Background(c.Theme().SurfaceHover.Alpha(.55))
 					}
 					button.Children(func() { ui.Text(c, name) })
 					if button.Clicked() {
@@ -499,7 +502,9 @@ func (a *App) settingsView(c *ui.Context) {
 				}
 			})
 			c.Key("preferences-content-" + a.settingsTab)
-			ui.Scroll(c).Grow(1).FillHeight().Padding(24).Children(func() {
+			ui.Scroll(c).Grow(1).FillHeight().Padding(24).Transition(ui.ElementTransition{
+				Duration: 140 * time.Millisecond, Ease: feedbackEase, Enter: &ui.Motion{Y: 4}, Colors: true,
+			}).Children(func() {
 				ui.Column(c).FillWidth().Gap(16).Children(func() {
 					ui.Text(c, a.settingsTab).FontSize(18).FontWeight(500)
 					switch a.settingsTab {
