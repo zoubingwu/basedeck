@@ -70,6 +70,8 @@ go tool mygo-automation open --socket /tmp/basedeck.sock
 
 For the connection-card layout check, copy `fixture/native/connection-layout.json` to an isolated config directory as `config.json`, launch the E2E build with that directory, and attach automation. The fixture contains seven synthetic profiles; no database access is needed. With the window at 1374px wide (four columns), run `python3 scripts/smoke-connection-layout.py --session default --columns 4 --count 7`. The same check covers 800px/two columns, 1024px/three columns and 1600px/five columns. It asserts equal button widths, shared column positions and aligned footer rows, including the incomplete final row.
 
+With an isolated E2E build connected to a static Redis or Valkey fixture containing at least three pages of keys, expand the database and run `python3 scripts/smoke-key-pages.py --session default` to check sidebar paging and tab retention.
+
 From the welcome screen of an isolated E2E build, run `python3 scripts/smoke-connection-form.py --session default` to check distinct editor identities and retained values across the 24 built-in types, TLS/SSH controls and Preferences tabs. Add `--duckdb` and/or `--oracle` to assert that the corresponding client is detected and check its fields. It uses synthetic values without saving connections or starting MCP.
 
 ## MCP
@@ -101,7 +103,9 @@ Use `list_connections` and `get_connection_info` to identify a connection, then 
 
 Choose Redis or Valkey, set the host and port (default 6379), then select a database index (default 0). Each connection stays in that database. Authentication, TLS and SSH tunnels are optional. Import a `redis://` or `rediss://` URL for plain or TLS connections. Cluster and Sentinel discovery are unsupported.
 
-Expand the database to scan keys. Open a key for a bounded preview, or choose **View structure** to inspect its type, length and TTL at the last refresh. Strings use 256 KiB byte ranges. Lists and sorted sets use offsets. Hashes, sets and streams use cursors. Stream entries retain field order and duplicate names. Binary keys and values use a `base64:` prefix. Literal keys with that prefix are encoded too.
+Expand the database to scan keys. The sidebar holds one page of up to 200 keys. Use the bottom-left controls to move forward, revisit up to 128 previous scan positions or start over. A page number tracks the current traversal. Keys can change between scans. Open tabs stay available when their keys leave the sidebar.
+
+Open a key for a bounded preview, or choose **View structure** to inspect its type, length and TTL at the last refresh. Strings use 256 KiB byte ranges. Lists and sorted sets use offsets. Hashes, sets and streams use cursors. Stream entries retain field order and duplicate names. Binary keys and values use a `base64:` prefix. Literal keys with that prefix are encoded too.
 
 For MCP, pass the database node ID as `parent` and optionally supply a case-sensitive literal `search`. Scans can yield duplicates or empty pages. Follow `hasMore` and pass the returned entity unchanged to `get_entity_schema` or `read_entity`. Both SQL capabilities are disabled. BaseDeck exposes no raw Redis commands or mutations. Use an account scoped to the data you intend to browse.
 
