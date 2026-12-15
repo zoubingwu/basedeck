@@ -133,8 +133,9 @@ def main():
     nodes = json.loads(run("snapshot", "--full", "--json"))["nodes"]
     assert any(n.get("key") == "mcp-enabled" for n in nodes)
     assert not any(n.get("key") == "mcp-port" for n in nodes)
-    run("press", "key=preferences-privacy", "--settle")
-    node("checkBox", "Share optional usage statistics")
+    assert not any(n.get("key") == "preferences-privacy" for n in nodes)
+    run("press", "key=preferences-about", "--settle")
+    node("button", "Copy build information")
     run("press", "key=preferences-done")
     window("BaseDeck")
     print(f"PASS: {len(labels)} connector types, distinct field identities, preserved values, TLS/SSH controls and Preferences tabs")

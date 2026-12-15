@@ -16,7 +16,6 @@ import (
 	"github.com/zoubingwu/basedeck/internal/connectors"
 	"github.com/zoubingwu/basedeck/internal/mcpclient"
 	"github.com/zoubingwu/basedeck/internal/model"
-	"github.com/zoubingwu/basedeck/internal/platform"
 )
 
 type connectionEditor struct {
@@ -487,7 +486,7 @@ func (a *App) settingsView(c *ui.Context) {
 		ui.Row(c).FillWidth().Grow(1).Children(func() {
 			ui.Column(c).Width(168).FillHeight().Padding(16).Gap(4).Background(mix(c.Theme().Background, c.Theme().SurfaceHover, .2)).BorderWidth(0, 1, 0, 0).BorderColor(c.Theme().Border).Children(func() {
 				ui.Text(c, "Preferences").FontSize(18).FontWeight(600).Margin(8, 8, 14, 8)
-				for _, name := range []string{"Appearance", "Privacy", "MCP", "About"} {
+				for _, name := range []string{"Appearance", "MCP", "About"} {
 					button := ui.ButtonBase(c.Key("preferences-"+strings.ToLower(name))).Label(name).Height(36).FillWidth().Padding(8, 12).Radius(4).Justify(ui.Start)
 					button.Transition(feedbackColors)
 					if a.settingsTab == name || button.Pressed() {
@@ -517,8 +516,6 @@ func (a *App) settingsView(c *ui.Context) {
 					switch a.settingsTab {
 					case "Appearance":
 						a.appearanceSettings(c)
-					case "Privacy":
-						a.privacySettings(c)
 					case "MCP":
 						a.mcpSettings(c)
 					}
@@ -551,20 +548,6 @@ func (a *App) appearanceSettings(c *ui.Context) {
 		}
 	})
 }
-func (a *App) privacySettings(c *ui.Context) {
-	c.Key("usage-statistics")
-	if ui.Checkbox(c, &a.usageEnabled, "Share optional usage statistics").Disabled(a.preferences.pending > 0).Changed() {
-		enabled := a.usageEnabled
-		a.workIn(&a.preferences, "Couldn’t save privacy settings", func() error { return platform.SaveUsageEnabled(a.store, enabled) }, nil)
-	}
-	ui.Text(c, "BaseDeck attempts to send a random installation ID, app version, operating system, and CPU architecture at most once every 24 hours. This pseudonymous ID is not derived from your hardware. The server adds a coarse country and region and does not store your raw IP address.").TextColor(c.Theme().TextMuted)
-	ui.Divider(c)
-	if ui.Button(c, "Reset random ID").Height(36).Disabled(a.preferences.pending > 0).Clicked() {
-		a.workIn(&a.preferences, "Couldn’t reset the installation ID", func() error { return platform.ResetUsageID(a.store) }, nil)
-	}
-	ui.Text(c, "A new random ID will be used for the next usage report.").FontSize(12).TextColor(c.Theme().TextMuted)
-}
-
 func (a *App) mcpSettings(c *ui.Context) {
 	busy := a.preferences.pending > 0
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Children(func() {

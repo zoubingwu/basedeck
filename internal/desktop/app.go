@@ -81,7 +81,6 @@ type App struct {
 	settingsTab        string
 	buildDetails       []buildDetail
 	buildCopiedUntil   time.Time
-	usageEnabled       bool
 }
 
 func Run(store *storage.Store, version string) error {

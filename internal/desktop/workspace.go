@@ -13,7 +13,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/zoubingwu/basedeck/internal/mcpclient"
 	"github.com/zoubingwu/basedeck/internal/model"
-	"github.com/zoubingwu/basedeck/internal/platform"
 )
 
 type workspaceTab struct {
@@ -144,7 +143,6 @@ func (a *App) openSettings() {
 	a.configCopiedUntil, a.promptCopiedUntil = time.Time{}, time.Time{}
 	if a.preferences.pending == 0 {
 		a.settings = a.store.Settings()
-		a.usageEnabled = platform.UsageEnabled(a.store)
 	}
 	if a.settings.Appearance == "" {
 		a.settings.Appearance = "System"
