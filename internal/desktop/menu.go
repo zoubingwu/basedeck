@@ -17,9 +17,6 @@ func (a *App) installMenu(version string) {
 	settings := &mygo.MenuItem{Label: "Settings…", Accelerator: "CmdOrCtrl+,", Click: func(*mygo.MenuItem, *mygo.Window) { a.openSettings() }}
 	updates := &mygo.MenuItem{Label: "Check for Updates…", Click: func(*mygo.MenuItem, *mygo.Window) {
 		a.openAbout()
-		if a.updates.available == nil {
-			a.checkUpdates()
-		}
 	}}
 	appMenu := &mygo.MenuItem{Label: "BaseDeck", Submenu: []*mygo.MenuItem{settings, updates}}
 	if runtime.GOOS == "darwin" {

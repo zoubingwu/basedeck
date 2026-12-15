@@ -37,8 +37,11 @@ func readBuildDetails(version string) []buildDetail {
 
 func (a *App) openAbout() {
 	a.settingsTab = "About"
+	if a.preferences.win != nil {
+		a.checkUpdates()
+		a.preferences.win.Invalidate()
+	}
 	a.openSettings()
-	a.preferences.win.Invalidate()
 }
 
 func (a *App) aboutSettings(c *ui.Context) {

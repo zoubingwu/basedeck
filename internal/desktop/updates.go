@@ -2,6 +2,7 @@ package desktop
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/egoist/mygo"
@@ -13,27 +14,26 @@ type updateState struct {
 	status    string
 	busy      bool
 	installed bool
+	failed    bool
 }
 
 func (a *App) updateControls(c *ui.Context) {
 	u := a.updates
-	if u.busy {
-		ui.Text(c, u.status)
-		return
-	}
-	label, action := "Check for Updates", a.checkUpdates
-	switch {
-	case u.installed:
-		label, action = "Relaunch", func() { mygo.App.Relaunch() }
-	case u.available != nil:
-		label, action = "Install Update", a.installUpdate
-	}
 	ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
-		if u.status != "" {
-			ui.Text(c, u.status).Grow(1)
-		}
-		if ui.Button(c.Key("about-update-"+label), label).Height(34).Clicked() {
-			action()
+		ui.Text(c, u.status).Grow(1)
+		switch {
+		case u.installed:
+			if ui.Button(c.Key("about-relaunch"), "Relaunch").Height(34).Clicked() {
+				mygo.App.Relaunch()
+			}
+		case u.available != nil:
+			if ui.Button(c.Key("about-install"), "Install Update").Height(34).Clicked() {
+				a.installUpdate()
+			}
+		case u.failed:
+			if ui.Button(c.Key("about-retry"), "Retry").Height(34).Clicked() {
+				a.checkUpdates()
+			}
 		}
 	})
 }
@@ -47,7 +47,7 @@ func (a *App) setUpdateState(state updateState) {
 }
 
 func (a *App) updateFailed(title string, err error) {
-	a.setUpdateState(updateState{status: title})
+	a.setUpdateState(updateState{status: title, failed: true})
 	parent := a.preferences.win
 	if parent == nil {
 		parent = a.win
@@ -56,7 +56,7 @@ func (a *App) updateFailed(title string, err error) {
 }
 
 func (a *App) checkUpdates() {
-	if a.updates.busy {
+	if a.updates.busy || a.updates.installed {
 		return
 	}
 	a.setUpdateState(updateState{busy: true, status: "Checking for updates…"})
@@ -64,8 +64,10 @@ func (a *App) checkUpdates() {
 		update, err := mygo.Updater.Check(context.Background())
 		a.win.Update(func() {
 			switch {
+			case errors.Is(err, mygo.ErrUpdatesDisabled):
+				a.setUpdateState(updateState{status: "Updates are unavailable for this build"})
 			case err != nil:
-				a.updateFailed("Couldn’t check for updates", err)
+				a.setUpdateState(updateState{status: "Couldn’t check for updates", failed: true})
 			case update == nil:
 				a.setUpdateState(updateState{status: "BaseDeck is up to date"})
 			default:
@@ -103,7 +105,7 @@ func (a *App) installUpdate() {
 				return
 			}
 			a.setUpdateState(updateState{
-				available: update, installed: true, status: "Relaunch to finish updating to " + update.Version,
+				installed: true, status: "Relaunch to finish updating to " + update.Version,
 			})
 		})
 	}()
