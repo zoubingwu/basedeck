@@ -1,8 +1,9 @@
 package desktop
 
 import (
-	"github.com/egoist/mygo/ui"
 	"time"
+
+	"github.com/egoist/mygo/ui"
 )
 
 var lightPalette = map[string]string{
@@ -115,20 +116,44 @@ func iconButton(c *ui.Context, icon, label, key string, disabled bool) bool {
 	return e.Clicked()
 }
 
+var (
+	feedbackEase   = ui.CubicBezier(.23, 1, .32, 1)
+	feedbackColors = ui.ElementTransition{Duration: 110 * time.Millisecond, Ease: feedbackEase, Colors: true}
+)
+
 func toolbarButton(c *ui.Context, label, key string, disabled bool) ui.Element {
-	e := ui.ButtonBase(c).Key(key).Label(label).Tooltip(label).Size(28, 28).Radius(3).Disabled(disabled)
-	if e.Hovered() {
-		e.Background(c.Theme().SurfaceHover)
-	}
+	e := ui.ButtonBase(c.Key(key)).Label(label).Tooltip(label).Size(28, 28).Radius(3).Disabled(disabled)
+	iconFeedback(c, e)
 	return e
 }
 
-var feedbackEase = ui.CubicBezier(.23, 1, .32, 1)
+func welcomeButton(c *ui.Context, label, key string) ui.Element {
+	e := ui.ButtonBase(c.Key(key)).Label(label).Size(36, 36).Border(1, c.Theme().Border).Radius(6).Background(c.Theme().Background)
+	iconFeedback(c, e)
+	return e
+}
+
+func iconFeedback(c *ui.Context, e ui.Element) {
+	e.Transition(feedbackColors)
+	if e.IsDisabled() {
+		return
+	}
+	scale := float32(1)
+	if e.Pressed() {
+		e.Background(c.Theme().SurfacePressed)
+		scale = .96
+	} else if c.Preferences().AnyHover() && e.Hovered() {
+		e.Background(c.Theme().SurfaceHover)
+	}
+	if !c.Preferences().ReduceMotion {
+		scale = e.AnimateTo("press", scale, ui.Animation{Duration: 110 * time.Millisecond, Ease: feedbackEase})
+		e.Scale(scale, scale)
+	}
+}
 
 const copyHold = 1200 * time.Millisecond
 
 func copyButton(c *ui.Context, label, key string, disabled bool, until time.Time) bool {
-	c.Key(key)
 	button := toolbarButton(c, label, key, disabled)
 	var check float32
 	if remaining := until.Sub(c.Now()); remaining > 0 {

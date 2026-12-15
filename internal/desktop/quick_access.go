@@ -41,11 +41,13 @@ func (a *App) closeQuickAccess() {
 }
 
 func (a *App) quickButton(c *ui.Context, welcome bool) {
-	c.Key("quick-access")
-	b := toolbarButton(c, "Quick Access", "quick-access", false).Tooltip("Quick Access   " + ui.ShortcutText(ui.Cmd, ui.KeyP))
+	var b ui.Element
 	if welcome {
-		b.Size(36, 36).Border(1, c.Theme().Border).Radius(6).Background(c.Theme().Background)
+		b = welcomeButton(c, "Quick Access", "quick-access")
+	} else {
+		b = toolbarButton(c, "Quick Access", "quick-access", false)
 	}
+	b.Tooltip("Quick Access   " + ui.ShortcutText(ui.Cmd, ui.KeyP))
 	b.Children(func() { ui.Icon(c, icons["search"]).Size(16, 16) })
 	if b.Clicked() {
 		a.openQuickAccess()

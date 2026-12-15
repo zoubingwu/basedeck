@@ -357,8 +357,11 @@ func (a *App) tabStrip(c *ui.Context) {
 					key := base64.RawURLEncoding.EncodeToString([]byte(tab.ID))
 					active := tab.ID == a.activeTab
 					e := ui.Row(c).Key("workspace-tab-" + key).MinWidth(112).MaxWidth(220).Height(39).Padding(8).Gap(4).AlignItems(ui.Center)
+					e.Transition(feedbackColors)
 					if active {
 						e.Background(c.Theme().Background)
+					} else if c.Preferences().AnyHover() && e.Hovered() {
+						e.Background(c.Theme().SurfaceHover)
 					}
 					e.ContextMenu(func(m *ui.Menu) {
 						if m.Item("View data").Chosen() {
@@ -390,16 +393,12 @@ func (a *App) tabStrip(c *ui.Context) {
 						}
 					})
 					e.Children(func() {
-						button := ui.ButtonBase(c).Key("tab-"+key).Label(tab.Entity.Name).Grow(1).FillHeight().Padding(0, 4).Justify(ui.Start)
+						button := ui.ButtonBase(c.Key("tab-"+key)).Label(tab.Entity.Name).Grow(1).FillHeight().Padding(0, 4).Justify(ui.Start)
 						button.Children(func() { ui.Text(c, tab.Entity.Name).FontSize(12).FontWeight(500).SingleLine() })
 						if button.Clicked() {
 							a.activateEntity(tab.Entity)
 						}
-						close := ui.ButtonBase(c).Key("close-tab-"+key).Label("Close "+tab.Entity.Name).Size(20, 20)
-						if e.Hovered() || close.Focused() {
-							close.Children(func() { ui.Icon(c, icons["close"]).Size(14, 14) })
-						}
-						if close.Clicked() {
+						if tabCloseButton(c, e, key, tab.Entity.Name) {
 							a.closeTab(tab.ID)
 						}
 					})
@@ -418,6 +417,19 @@ func (a *App) tabStrip(c *ui.Context) {
 		}
 	})
 }
+
+func tabCloseButton(c *ui.Context, tab ui.Element, key, name string) bool {
+	button := ui.ButtonBase(c.Key("close-tab-"+key)).Label("Close "+name).Size(20, 20).Radius(4)
+	iconFeedback(c, button)
+	var opacity float32
+	if tab.Hovered() || button.Focused() || !c.Preferences().AnyHover() {
+		opacity = 1
+	}
+	opacity = button.AnimateTo("reveal", opacity, ui.Animation{Duration: 100 * time.Millisecond, Ease: feedbackEase, NonMotion: true})
+	button.Children(func() { ui.Icon(c, icons["close"]).Size(14, 14).Opacity(opacity) })
+	return button.Clicked()
+}
+
 func (a *App) statusBar(c *ui.Context) {
 	background := mix(ui.Hex(a.palette(c)["sidebar"]), c.Theme().Background, .14)
 	ui.Row(c).Height(28).FillWidth().Padding(0, 8).Gap(6).AlignItems(ui.Center).Background(background).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.7)).Children(func() {
@@ -514,7 +526,7 @@ func (a *App) welcomeView(c *ui.Context) {
 					a.newForm(model.Connection{})
 				}
 				a.quickButton(c, true)
-				preferences := ui.ButtonBase(c).Key("settings").Label("Preferences").Size(36, 36).Border(1, c.Theme().Border).Radius(6).Background(c.Theme().Background)
+				preferences := welcomeButton(c, "Preferences", "settings")
 				preferences.Children(func() { ui.Icon(c, icons["settings"]).Size(16, 16) })
 				if preferences.Clicked() {
 					a.openSettings()
@@ -610,13 +622,16 @@ func (a *App) connectionCard(c *ui.Context, p model.Connection) {
 				connect.Label("Connecting to " + p.Label()).Busy(true).Children(func() {
 					c.Key("loader-" + p.ID)
 					loader := ui.Icon(c, icons["loader"]).Size(16, 16).TextColor(c.Theme().AccentText)
-					loader.Rotate(360 * loader.Loop("spin", time.Second, ui.Linear))
+					if !c.Preferences().ReduceMotion {
+						loader.Rotate(360 * loader.Loop("spin", time.Second, ui.Linear))
+					}
 				})
 			}
 			if connect.Clicked() {
 				a.connect(p)
 			}
-			button := ui.ButtonBase(c).Key("edit-"+p.ID).Label("More options for "+p.Label()).Size(32, 36)
+			button := ui.ButtonBase(c.Key("edit-"+p.ID)).Label("More options for "+p.Label()).Size(32, 36).Radius(6)
+			iconFeedback(c, button)
 			button.Children(func() { ui.Icon(c, icons["more"]).Size(16, 16) })
 			button.PopoverMenuButton(func(m *ui.Menu) {
 				if m.Item("Edit").Chosen() {
