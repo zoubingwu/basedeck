@@ -561,41 +561,6 @@ func (a *App) privacySettings(c *ui.Context) {
 	}
 	ui.Text(c, "A new random ID will be used for the next usage report.").FontSize(12).TextColor(c.Theme().TextMuted)
 }
-func (a *App) checkUpdates() {
-	if a.updateActivity.pending > 0 {
-		return
-	}
-	var update *mygo.Update
-	a.workIn(&a.updateActivity, "Couldn’t check for updates", func() error {
-		var err error
-		update, err = mygo.Updater.Check(context.Background())
-		return err
-	}, func() {
-		options := mygo.MessageOptions{Parent: a.win, Type: mygo.MessageInfo, Title: "Software Update", Message: "You’re up to date"}
-		if update != nil {
-			options.Message = "BaseDeck " + update.Version + " is available"
-			options.Detail = "Install the update and restart BaseDeck?"
-			options.Buttons = []string{"Update and Restart", "Later"}
-			options.CancelButton = 1
-		}
-		var result mygo.MessageResult
-		a.workIn(&a.updateActivity, "Couldn’t show update information", func() error {
-			var err error
-			result, err = mygo.Dialog.Message(options)
-			return err
-		}, func() {
-			if update != nil && result.Button == 0 {
-				a.installUpdate(update)
-			}
-		})
-	})
-}
-
-func (a *App) installUpdate(update *mygo.Update) {
-	a.workIn(&a.updateActivity, "Couldn’t install the update", func() error {
-		return update.Install(context.Background(), nil)
-	}, func() { mygo.App.Relaunch() })
-}
 
 func (a *App) mcpSettings(c *ui.Context) {
 	busy := a.preferences.pending > 0
