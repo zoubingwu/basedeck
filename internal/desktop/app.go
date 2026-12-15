@@ -29,6 +29,8 @@ type App struct {
 	data  *connectors.Service
 	mcp   mcpclient.Connection
 
+	quick                *quickAccess
+	recent               []model.Entity
 	connections          []model.Connection
 	connectionID         string
 	connectingID         string
@@ -273,6 +275,7 @@ func (a *App) connect(p model.Connection) {
 				a.showError(a.win, "Couldn’t connect to "+p.Label(), err)
 				return
 			}
+			a.closeQuickAccess()
 			a.profile = profile
 			a.connectionID = p.ID
 			a.win.SetTitle("BaseDeck - " + p.Label())

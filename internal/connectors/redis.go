@@ -158,6 +158,26 @@ func (c redisBackend) Browse(ctx context.Context, r CatalogRequest) (CatalogPage
 	return page, nil
 }
 
+// LookupRedisKey checks a displayed key name without walking the keyspace.
+func (s *Service) LookupRedisKey(ctx context.Context, p model.Connection, name string) (model.Entity, bool, error) {
+	if p.Driver() != "redis" {
+		return model.Entity{}, false, errUnsupported
+	}
+	c := newRedisBackend(p)
+	e := model.Entity{Kind: "key", Namespace: c.namespace(), Name: name}
+	key, err := c.key(e)
+	if err != nil {
+		return e, false, nil
+	}
+	session, err := c.connect(ctx)
+	if err != nil {
+		return e, false, err
+	}
+	defer session.close()
+	reply, err := session.do("TYPE", key)
+	return e, err == nil && reply.text != "none", err
+}
+
 func (s *redisSession) keyType(key string) (string, error) {
 	reply, err := s.do("TYPE", key)
 	if err != nil {

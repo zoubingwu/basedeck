@@ -38,6 +38,9 @@ func (a *App) rememberTab() {
 	}
 }
 func (a *App) activateEntity(entity model.Entity) {
+	a.recent = slices.DeleteFunc(a.recent, func(e model.Entity) bool { return e == entity })
+	a.recent = slices.Insert(a.recent, 0, entity)
+	a.recent = a.recent[:min(5, len(a.recent))]
 	a.rememberTab()
 	if a.cancel != nil {
 		a.cancel()
@@ -108,6 +111,8 @@ func (a *App) refreshPage() {
 }
 
 func (a *App) disconnect() {
+	a.closeQuickAccess()
+	a.recent = nil
 	if a.detailWindow != nil {
 		a.detailWindow.Close()
 	}
@@ -187,7 +192,8 @@ func (a *App) viewRoot(c *ui.Context) {
 			a.statusBar(c)
 		}
 	})
-
+	c.OnWindowShortcut(ui.Cmd, ui.KeyP, a.openQuickAccess)
+	a.quickAccessView(c)
 }
 func (a *App) chooseKey(name string) {
 	if row, ok := a.keyRows[name]; ok && row < a.outline.Rows() {
@@ -446,6 +452,7 @@ func (a *App) statusBar(c *ui.Context) {
 				a.refreshPage()
 			}
 		}
+		a.quickButton(c, false)
 		if iconButton(c, "settings", "Preferences", "settings", false) {
 			a.openSettings()
 		}
@@ -468,6 +475,7 @@ func (a *App) welcomeView(c *ui.Context) {
 				if add.Clicked() {
 					a.newForm(model.Connection{})
 				}
+				a.quickButton(c, true)
 				preferences := ui.ButtonBase(c).Key("settings").Label("Preferences").Size(36, 36).Border(1, c.Theme().Border).Radius(6).Background(c.Theme().Background)
 				preferences.Children(func() { ui.Icon(c, icons["settings"]).Size(16, 16) })
 				if preferences.Clicked() {
