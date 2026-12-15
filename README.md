@@ -127,6 +127,12 @@ Only use the SQL tools when `capabilities.sqlQuery` or `capabilities.sqlWrite`, 
 
 Expand the database and select a collection. Double-click a document for formatted JSON. In MCP, `inspect_entity` returns collection properties under `document`. The `read_entity` result contains a `document` array with `id` and `fields` for each record. Both providers are read-only.
 
+### Amazon S3 and Cloudflare R2
+
+Choose a bucket and an optional literal key prefix. For a folder boundary, include the trailing slash (for example, `reports/`). Use an AWS region for S3 or a Cloudflare account ID for R2. Supply a read-only access key pair and an optional session token. The connection needs list and object read permissions only in the configured scope.
+
+Expand a folder to list its immediate children. Search matches case-sensitive substrings recursively within the selected prefix. Follow catalog cursors even on empty pages. Inspect object size, content type, ETag and last modification time. Previews read up to 256 KiB per request with byte offsets. MCP returns `object.encoding` and `object.content`. Decode base64 chunks before joining bytes. Requests can incur charges.
+
 ### Amazon DynamoDB
 
 Enter the AWS region, access key ID, secret access key and optional session token. Set a table name to restrict the connection to one table, or grant `dynamodb:ListTables` to browse a region. Table access requires `dynamodb:DescribeTable` and `dynamodb:Scan`. Scans consume read capacity and have no guaranteed order.
