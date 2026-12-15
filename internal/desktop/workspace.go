@@ -57,12 +57,16 @@ func (a *App) activateEntity(entity model.Entity) {
 	}
 	a.activeTab, a.entity = id, &chosen.Entity
 	a.outline.List.Choose(-1)
-	for index := 0; index < a.outline.Rows(); index++ {
-		node := a.nodes[a.outline.Item(index)]
-		if node.Entity != nil && node.Entity.Namespace == entity.Namespace && node.Entity.Name == entity.Name {
-			a.treeRow = index
-			a.outline.List.Choose(index)
-			break
+	if a.keyRows != nil {
+		a.chooseKey(entity.Name)
+	} else {
+		for index := 0; index < a.outline.Rows(); index++ {
+			node := a.nodes[a.outline.Item(index)]
+			if node.Entity != nil && node.Entity.Namespace == entity.Namespace && node.Entity.Name == entity.Name {
+				a.treeRow = index
+				a.outline.List.Choose(index)
+				break
+			}
 		}
 	}
 	a.page, a.info, a.pageSize = chosen.Page, chosen.Info, chosen.PageSize
@@ -114,6 +118,10 @@ func (a *App) disconnect() {
 	a.connectionGeneration++
 	a.connectingID = ""
 	a.connectionID, a.connectionName, a.activeTab = "", "", ""
+	a.keyRows = nil
+	a.children = nil
+	a.nodes = nil
+	a.outline = &ui.OutlineState[string]{}
 	a.tabs = nil
 	a.entity = nil
 	a.syncViewMenu()
@@ -181,6 +189,12 @@ func (a *App) viewRoot(c *ui.Context) {
 	})
 
 }
+func (a *App) chooseKey(name string) {
+	if row, ok := a.keyRows[name]; ok && row < a.outline.Rows() {
+		a.outline.List.Choose(row)
+	}
+}
+
 func (a *App) sidebarView(c *ui.Context) {
 	colors := a.palette(c)
 	background := mix(ui.Hex(colors["sidebar"]), c.Theme().Background, .08)
@@ -188,6 +202,7 @@ func (a *App) sidebarView(c *ui.Context) {
 	treeTheme.Accent, treeTheme.InactiveAccent = ui.Hex(colors["muted"]), ui.Hex(colors["muted"])
 	treeTheme.AccentText = treeTheme.Text
 	ui.Themed(c, &treeTheme).Fill().Padding(8).Background(background).Children(func() {
+		keys := a.profile.Driver() == "redis"
 		a.outline.List.Selected = &a.treeRow
 		a.outline.Prefix = func(row ui.OutlineRow) {
 			ui.Box(c).Width(12 + float32(row.Depth)*20)
@@ -197,18 +212,19 @@ func (a *App) sidebarView(c *ui.Context) {
 					icon = "folder-open"
 				}
 				row.Arrow().Size(16, 16).Children(func() { ui.Icon(c, icons[icon]).Size(16, 16) })
-			} else {
-				ui.Icon(c, icons["table"]).Size(16, 16)
+				ui.Box(c).Width(4)
 			}
-			ui.Box(c).Width(4)
 		}
 		a.outline.List.Label = func(i int) string {
 			if i >= 0 && i < a.outline.Rows() {
-				return a.nodes[a.outline.Item(i)].Label
+				return a.catalogLabel(a.outline.Item(i))
 			}
 			return ""
 		}
 		children := func(id string) []string {
+			if keys && strings.HasPrefix(id, keyPrefix) {
+				return nil
+			}
 			n := a.nodes[id]
 			if !n.Branch {
 				return nil
@@ -226,9 +242,15 @@ func (a *App) sidebarView(c *ui.Context) {
 		}
 		c.Key("catalog-tree")
 		tree := ui.Outline(c, a.outline, a.roots, children, func(id string) {
-			n := a.nodes[id]
 			ui.Row(c).Height(20).Gap(4).AlignItems(ui.Center).Children(func() {
-				label := ui.Text(c, n.Label).SingleLine().TextColor(c.Theme().TextMuted)
+				if !a.nodes[id].Branch {
+					if _, more := a.more[id]; keys && more {
+						ui.Box(c).Width(16)
+					} else {
+						ui.Icon(c, icons["table"]).Size(16, 16)
+					}
+				}
+				label := ui.Text(c, a.catalogLabel(id)).SingleLine().TextColor(c.Theme().TextMuted)
 				if a.treeRow >= 0 && a.treeRow < a.outline.Rows() && a.outline.Item(a.treeRow) == id {
 					label.TextColor(c.Theme().Text)
 				}
@@ -237,8 +259,14 @@ func (a *App) sidebarView(c *ui.Context) {
 		if tree.Changed() && a.treeRow >= 0 && a.treeRow < a.outline.Rows() {
 			id := a.outline.Item(a.treeRow)
 			n := a.nodes[id]
+			if keys && strings.HasPrefix(id, keyPrefix) {
+				n.Entity = &model.Entity{Namespace: a.nodes[a.roots[0]].Label, Name: a.catalogLabel(id), Kind: "key"}
+			}
 			if _, more := a.more[id]; more {
-				a.treeRow = -1
+				a.outline.List.Choose(-1)
+				if keys && a.entity != nil {
+					a.chooseKey(a.entity.Name)
+				}
 				a.loadChildren(id)
 			} else if n.Entity != nil {
 				if a.entity != nil && *n.Entity == *a.entity {
@@ -352,7 +380,6 @@ func (a *App) tabStrip(c *ui.Context) {
 func (a *App) statusBar(c *ui.Context) {
 	background := mix(ui.Hex(a.palette(c)["sidebar"]), c.Theme().Background, .14)
 	ui.Row(c).Height(28).FillWidth().Padding(0, 8).Gap(6).AlignItems(ui.Center).Background(background).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.7)).Children(func() {
-		a.keyPager(c)
 		if a.busy || a.pending > 0 || a.updateActivity.pending > 0 {
 			ui.Spinner(c).Label("Working").Size(14, 14)
 		}

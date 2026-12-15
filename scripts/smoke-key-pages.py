@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check a fresh, expanded Redis or Valkey tree with at least three stable pages."""
+"""Check a fresh, expanded Redis or Valkey tree with three stable scan batches."""
 
 import argparse
 import json
@@ -20,33 +20,40 @@ def main():
     def press(key):
         run("press", "key=" + key, "--settle")
 
-    def page(number, tab=None):
+    def snapshot():
+        nodes = json.loads(run("snapshot", "--json"))["nodes"]
+        assert not any(n.get("key") in ("keys-first", "keys-previous", "keys-next") for n in nodes)
+        tree = next(n for n in nodes if n.get("key") == "catalog-tree")
+        return nodes, tree["setSize"]
+
+    def items(nodes):
+        return [n for n in nodes if n.get("role") == "treeItem" and "offscreen" not in n.get("states", [])]
+
+    nodes, count = snapshot()
+    first = next(n for n in items(nodes) if n["key"].startswith("key/"))
+    press(first["key"])
+    for _ in range(2):
+        run("wheel", "key=catalog-tree", "0", "10000", "--settle")
+        before = items(snapshot()[0])
+        more = before[-1]
+        assert more["label"] == "Show more" and more["posInSet"] == count
+        press(more["key"])
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline:
-            nodes = json.loads(run("snapshot", "--json"))["nodes"]
-            if any(n.get("label") == f"Key page {number}" for n in nodes):
-                tree = next(n for n in nodes if n.get("key") == "catalog-tree")
-                assert tree["setSize"] <= 201, "Old keys accumulated in the sidebar"
-                if tab:
-                    assert any(n.get("key", "").startswith("tab-") and n.get("label") == tab
-                               for n in nodes), "Paging closed the open key"
-                return next(n for n in nodes if n.get("key", "").startswith("key/"))
+            nodes, total = snapshot()
+            if total > count:
+                break
             time.sleep(0.05)
-        raise AssertionError(f"Key page {number} did not appear")
-
-    first = page(1)
-    press(first["key"])
-    tab = first["label"]
-    press("keys-next")
-    second = page(2, tab)
-    assert second["key"] != first["key"]
-    press("keys-next")
-    page(3, tab)
-    press("keys-previous")
-    assert page(2, tab)["key"] == second["key"]
-    press("keys-first")
-    assert page(1, tab)["key"] == first["key"]
-    print("PASS: bounded key tree, next, previous, first and open tab retention")
+        assert count < total <= count + 200, "Expected one appended batch"
+        assert items(nodes)[0]["key"] == before[0]["key"], "Scroll position changed"
+        assert any(n.get("key", "").startswith("tab-") and n.get("label") == first["label"]
+                   for n in nodes), "Loading more closed the open key"
+        count = total
+    run("wheel", "key=catalog-tree", "0", "10000", "--settle")
+    assert items(snapshot()[0])[-1]["label"] != "Show more", "End of scan still shows an action"
+    run("wheel", "key=catalog-tree", "0", "-20000", "--settle")
+    assert first["key"] in [n["key"] for n in items(snapshot()[0])], "Earlier keys disappeared"
+    print("PASS: incremental key loading, scroll and tab retention, end of scan")
 
 
 if __name__ == "__main__":
