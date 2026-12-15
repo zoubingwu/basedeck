@@ -71,6 +71,7 @@ func (a *App) childWindow(options mygo.WindowOptions, content func(*ui.Context))
 			w.Update(w.Close)
 		}
 	})
+	options.AutoHideMenuBar = runtime.GOOS == "windows"
 	w = mygo.NewWindow(options)
 	return w
 }
