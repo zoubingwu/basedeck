@@ -68,6 +68,8 @@ MYGO_AUTOMATION=/tmp/basedeck.sock build/basedeck --config-dir .tmp/development
 go tool mygo-automation open --socket /tmp/basedeck.sock
 ```
 
+When `MYGO_AUTOMATION` is set, an E2E desktop build opens an empty workspace or reads synthetic profiles from the supplied configuration directory. It keeps the encryption key in memory and writes changes to a private temporary directory removed on normal exit. Use fake credentials only. The normal desktop configuration and profiles with encrypted credentials are rejected. Production builds and MCP stdio keep their normal storage behavior.
+
 For the connection-card layout check, copy `fixture/native/connection-layout.json` to an isolated config directory as `config.json`, launch the E2E build with that directory, and attach automation. The fixture contains seven synthetic profiles; no database access is needed. With the window at 1374px wide (four columns), run `python3 scripts/smoke-connection-layout.py --session default --columns 4 --count 7`. The same check covers 800px/two columns, 1024px/three columns and 1600px/five columns. It asserts equal button widths, shared column positions and aligned footer rows, including the incomplete final row.
 
 With an isolated E2E build connected to a static Redis or Valkey fixture containing three scan batches of keys (for example, 225 short keys), expand the database and run `python3 scripts/smoke-key-pages.py --session default` to check incremental loading and tab retention.
