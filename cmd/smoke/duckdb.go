@@ -18,7 +18,7 @@ import (
 
 func checkOptionalClients(ctx context.Context, store *storage.Store, session *mcp.ClientSession) {
 	types := connectors.ConnectionTypes(ctx, "")
-	count := 22
+	count := 24
 	for _, kind := range []string{"duckdb", "oracle"} {
 		db := model.Database(kind)
 		clientErr := connectors.ClientError(ctx, kind)

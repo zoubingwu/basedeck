@@ -25,12 +25,14 @@ var Databases = []DatabaseType{
 	{"mysql", "MySQL", "mysql", 3306, false},
 	{"oracle", "Oracle", "oracle", 1521, false},
 	{"postgres", "PostgreSQL", "postgres", 5432, false},
+	{"redis", "Redis", "redis", 6379, false},
 	{"singlestore", "SingleStore", "mysql", 3306, true},
 	{"snowflake", "Snowflake", "snowflake", 443, true},
 	{"sqlite", "SQLite", "sqlite", 0, false},
 	{"starrocks", "StarRocks", "mysql", 9030, false},
 	{"tidb", "TiDB", "mysql", 4000, true},
 	{"trino", "Trino", "trino", 8080, false},
+	{"valkey", "Valkey", "redis", 6379, false},
 	{"vertica", "Vertica", "vertica", 5433, false},
 	{"yugabytedb", "YugabyteDB", "postgres", 5433, false},
 }
@@ -46,7 +48,7 @@ func Database(kind string) DatabaseType {
 
 func (db DatabaseType) SupportsSSH() bool {
 	switch db.Driver {
-	case "mysql", "postgres", "sqlserver", "oracle":
+	case "redis", "mysql", "postgres", "sqlserver", "oracle":
 		return true
 	}
 	return false
