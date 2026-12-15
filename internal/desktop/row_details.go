@@ -12,12 +12,19 @@ import (
 	"github.com/zoubingwu/basedeck/internal/model"
 )
 
-const detailsWidth = 352
+const (
+	detailsWidth = 352
+	detailsMin   = 260
+	detailsMax   = 640
+	gridMin      = 240
+)
+
+var drawerEase = ui.CubicBezier(.32, .72, 0, 1)
 
 type rowDetails struct {
 	width       float32
 	hidden      bool
-	visible     bool
+	mounted     bool
 	row         int
 	generation  uint64
 	copied      int
@@ -37,28 +44,52 @@ func (a *App) hasDetailRow() bool {
 		a.selection.Len() == 1 && a.selection.Has(a.selected)
 }
 
+func (d *rowDetails) progress(host ui.Element, generation uint64, show bool) float32 {
+	if d.generation != generation {
+		host.Jump("open", 0)
+		d.fields = nil
+		d.generation = generation
+	}
+	target, duration := float32(0), 180*time.Millisecond
+	if show {
+		target, duration = 1, 240*time.Millisecond
+	}
+	return host.AnimateTo("open", target, ui.Animation{Duration: duration, Ease: drawerEase})
+}
+
 func (a *App) tableWithDetails(c *ui.Context) {
 	d := &a.details
 	show := !d.hidden && a.hasDetailRow()
-	changed := show != d.visible
-	d.visible = show
-	if !show {
-		d.fields = nil
-		a.dataView(c)
-	} else {
+	if show && a.quick == nil && c.Shortcut(0, ui.KeyEscape) {
+		d.hidden, show = true, false
+	}
+
+	host := ui.Box(c.Key("row-details-host")).Fill().Clip()
+	open := d.progress(host, a.generation, show)
+	mounted := show || open > 0
+	host.Children(func() {
+		if !mounted {
+			d.fields = nil
+			a.dataView(c)
+			return
+		}
 		if d.width == 0 {
 			d.width = detailsWidth
 		}
-		c.Key("row-details-split")
-		ui.Split(c, &d.width, func() { a.dataView(c) }, func() { a.detailsView(c) }).
-			SplitSecond().SplitReset(detailsWidth).SplitLimits(ui.SplitLimits{FirstMin: 240, SecondMin: 260, SecondMax: 640}).Fill()
-		if a.quick == nil && c.Shortcut(0, ui.KeyEscape) {
-			d.hidden = true
-		}
-	}
-	if changed && a.quick == nil && a.selection.Len() != 0 {
+		// Slide the divider and full-width inspector together. Keep the user's
+		// preferred width even when the window constrains the split.
+		maxWidth := min(detailsMax, max(detailsMin, host.Bounds().W-gridMin-1))
+		offset := (1 - open) * (min(d.width, maxWidth) + 1)
+		ui.Split(c.Key("row-details-split"), &d.width, func() { a.dataView(c) }, func() {
+			a.detailsView(c)
+		}).SplitSecond().SplitReset(detailsWidth).
+			SplitLimits(ui.SplitLimits{FirstMin: gridMin, SecondMin: detailsMin, SecondMax: maxWidth}).
+			Absolute().Top(0).Bottom(0).Left(0).Right(-offset)
+	})
+	if mounted != d.mounted && a.quick == nil && a.selection.Len() != 0 {
 		a.rowState.Focus(c)
 	}
+	d.mounted = mounted
 }
 
 func (a *App) moveDetailRow(c *ui.Context, delta int) {
@@ -74,17 +105,18 @@ func (a *App) moveDetailRow(c *ui.Context, delta int) {
 }
 
 func (a *App) detailsView(c *ui.Context) {
-	if !a.hasDetailRow() {
-		return
-	}
 	d := &a.details
-	row := a.selected
-	if d.fields == nil || d.row != row || d.generation != a.generation {
-		d.row, d.generation = row, a.generation
+	active := !d.hidden && a.hasDetailRow()
+	if active && (d.fields == nil || d.row != a.selected) {
+		d.row = a.selected
 		d.copiedUntil = time.Time{}
 		d.fields = make([]detailField, len(a.page.Columns))
 	}
-	ui.Column(c).Fill().Background(c.Theme().Background).Children(func() {
+	if d.fields == nil {
+		return
+	}
+	row := d.row
+	ui.Column(c).Fill().Disabled(!active).DimDisabled(false).Background(c.Theme().Background).Children(func() {
 		ui.Row(c).Height(36).FillWidth().AlignItems(ui.Center).Padding(0, 6, 0, 14).BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border).Children(func() {
 			ui.Text(c, "Row details").FontWeight(600).FontSize(13)
 			ui.Spacer(c)
