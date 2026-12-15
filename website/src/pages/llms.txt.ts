@@ -35,8 +35,8 @@ ${links.join("\n")}
 ## MCP reference
 
 - [Supported clients and configuration paths](${siteOrigin}${guides.mcp.href}#clients)
-- [MCP tools](${siteOrigin}${guides.mcp.href}#tools): list_connections, get_connection_info, browse_catalog, get_entity_schema, read_entity, query, execute.
-- [SQL writes](${siteOrigin}${guides.mcp.href}#writes): Use execute for one INSERT, UPDATE or DELETE when supportsExecute is true. Each statement requires human approval in the client.
+- [MCP tools](${siteOrigin}${guides.mcp.href}#tools): list_connections, get_connection_info, browse_catalog, inspect_entity, read_entity, query_sql, execute_sql. Check browseMode and capabilities first. Get source-specific guidance from get_connection_info. Inspection and preview payloads use the field named by browseMode. Redis and Valkey support read-only key browsing with exactName or search, metadata inspection and value previews. Only use query_sql with capabilities.sqlQuery.
+- [SQL writes](${siteOrigin}${guides.mcp.href}#writes): Use execute_sql for one INSERT, UPDATE or DELETE when capabilities.sqlWrite is true. Each statement requires human approval in the client.
 - [SQL limits and safeguards](${siteOrigin}${guides.mcp.href}#limits)
 
 ## Optional

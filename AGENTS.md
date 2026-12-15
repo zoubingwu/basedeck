@@ -22,7 +22,7 @@
 - Run I/O off the UI thread and apply state changes through `Window.Update`.
 - Call `Context.Key` before constructing stateful MyGo widgets.
 - Keep MCP connection identity independent of UI selection. Recheck access for every call.
-- MCP tools: `list_connections`, `get_connection_info`, `browse_catalog`, `get_entity_schema`, `read_entity`, `query`, `execute`. Require fresh MCP form approval for the exact connection and SQL on every `execute` call.
+- MCP tools: `list_connections`, `get_connection_info`, `browse_catalog`, `inspect_entity`, `read_entity`, `query_sql`, `execute_sql`. Require fresh MCP form approval for the exact connection and SQL on every `execute_sql` call.
 - Never expose decrypted connection options through MCP or logs.
 - Use on-demand metadata and bounded previews, without automatic exact row counts or full-catalog indexing.
 
