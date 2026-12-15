@@ -35,12 +35,6 @@ func supportsApproval(req *mcp.CallToolRequest) bool {
 	return caps.Elicitation.Form != nil || caps.Elicitation.URL == nil
 }
 
-func (s *server) describeConnection(p model.Connection, forms bool) connectionInfo {
-	caps := s.data.Capabilities(p)
-	caps.SQLWrite = forms && caps.SQLWrite
-	return connectionInfo{ID: p.ID, Name: p.Label(), Kind: p.Kind, Capabilities: caps, SupportsExecute: caps.SQLWrite}
-}
-
 type approval struct {
 	digest  [32]byte
 	expires time.Time
@@ -99,7 +93,7 @@ func (s *server) execute(ctx context.Context, req *mcp.CallToolRequest, in execu
 		return nil, result, err
 	}
 	if !supportsApproval(req) {
-		return nil, result, errors.New("execute requires an MCP client with form elicitation")
+		return nil, result, errors.New("execute_sql requires an MCP client with form elicitation")
 	}
 	p.LastUsed = ""
 	binding, err := json.Marshal([]any{p, in.SQL})

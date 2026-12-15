@@ -43,23 +43,25 @@ func checkExecute(ctx context.Context, exe string, store *storage.Store, noForms
 		raw, err := json.Marshal(info.StructuredContent)
 		must(err)
 		var access struct {
-			SupportsExecute bool
-			Capabilities    struct{ Browse, Inspect, Read, SQLQuery, SQLWrite bool }
+			BrowseMode   string
+			Guidance     string
+			Capabilities struct{ Browse, Inspect, Read, ExactLookup, SQLQuery, SQLWrite bool }
 		}
 		must(json.Unmarshal(raw, &access))
 		caps := access.Capabilities
+		check(access.BrowseMode == "relational" && !caps.ExactLookup, "incorrect relational capabilities")
 		check(caps.Browse && caps.Inspect && caps.Read && caps.SQLQuery, "missing MCP read capabilities")
-		check(caps.SQLWrite == access.SupportsExecute && access.SupportsExecute == (client == session), "incorrect MCP write capabilities")
+		check(access.Guidance != "" && caps.SQLWrite == (client == session), "incorrect MCP write capabilities")
 	}
 	const insert = "INSERT INTO inventory (id, title) VALUES (4, 'O''Brien; 中文'), (5, 'second');"
 	args := map[string]string{"connectionId": "old-id", "sql": insert}
-	params := &mcp.CallToolParams{Name: "execute", Arguments: args}
+	params := &mcp.CallToolParams{Name: "execute_sql", Arguments: args}
 	for _, invalid := range []string{
 		"SELECT 1", "DROP TABLE inventory", "BEGIN", "DELETE FROM inventory; SELECT 1",
 		"UPDATE inventory SET title = ?", "DELETE FROM inventory RETURNING id", "DELETE FROM inventory -- comment",
 	} {
 		args["sql"] = invalid
-		check(call(session, params).IsError, "invalid execute statement reached approval: "+invalid)
+		check(call(session, params).IsError, "invalid execute_sql statement reached approval: "+invalid)
 	}
 	args["sql"] = insert
 	settings := store.Settings()
@@ -136,5 +138,5 @@ func checkExecute(ctx context.Context, exe string, store *storage.Store, noForms
 	checkRows(call(legacy, params), 2)
 	must(db.QueryRowContext(ctx, "SELECT count(*) FROM inventory").Scan(&n))
 	check(n == 3, "approved delete did not persist")
-	fmt.Println("PASS: MCP execute, multi-row DML, approval binding, decline/cancel, replay, revocation and legacy form elicitation")
+	fmt.Println("PASS: MCP execute_sql, multi-row DML, approval binding, decline/cancel, replay, revocation and legacy form elicitation")
 }

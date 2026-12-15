@@ -94,7 +94,6 @@ type ForeignKey struct {
 	RefColumns []string `json:"refColumns"`
 }
 
-// Embed relational metadata to preserve the flat get_entity_schema response.
 type EntityInfo struct {
 	*Schema
 	Warning    string            `json:"warning,omitempty"`

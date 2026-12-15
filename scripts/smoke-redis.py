@@ -61,7 +61,11 @@ def check(process, kind):
         rows = []
         for _ in range(200):
             page = call(name, **args)
-            rows.extend(page.get("items", page.get("rows")))
+            if name == "read_entity":
+                assert page["browseMode"] == "keyValue" and page["keyValue"]["fields"]
+                rows.extend(page["keyValue"]["entries"])
+            else:
+                rows.extend(page["items"])
             if not page["hasMore"]:
                 return rows
             if page.get("nextCursor"):
@@ -70,19 +74,37 @@ def check(process, kind):
                 args["offset"] = page["nextOffset"]
         raise AssertionError("Pagination did not terminate")
 
-    caps = call("get_connection_info")["capabilities"]
+    tools = {tool["name"]: tool for tool in rpc("tools/list", {})["tools"]}
+    for name in ("query_sql", "read_entity"):
+        limit = tools[name]["inputSchema"]["properties"]["limit"]
+        assert (limit["minimum"], limit["default"], limit["maximum"]) == (1, 100, 500)
+    for name in ("browse_catalog", "read_entity"):
+        props = tools[name]["inputSchema"]["properties"]
+        assert props["offset"]["description"] and props["cursor"]["description"]
+    connection = call("get_connection_info")
+    assert "exactName" in connection["guidance"] and "supportsExecute" not in connection
+    assert connection["browseMode"] == "keyValue"
+    caps = connection["capabilities"]
+    assert all(caps[k] for k in ("browse", "inspect", "read", "exactLookup"))
     assert not caps["sqlQuery"] and not caps["sqlWrite"]
-    call("query", reject=True, sql="SELECT 1")
-    call("execute", reject=True, sql="DELETE FROM orders")
+    call("query_sql", reject=True, sql="SELECT 1")
+    call("execute_sql", reject=True, sql="DELETE FROM orders")
     parent = call("browse_catalog")["items"][0]["id"]
     nodes = collect("browse_catalog", parent=parent)
     keys = {node["label"]: node["entity"] for node in nodes}
     assert len(keys) == 258
+    exact = call("browse_catalog", parent=parent, exactName="customer")
+    assert not exact["hasMore"] and exact["items"] == [n for n in nodes if n["label"] == "customer"][:1]
+    assert call("browse_catalog", parent=parent, exactName="custom")["items"] == []
+    for args in ({"search": "cust"}, {"cursor": "1.0"}, {"offset": 1}):
+        call("browse_catalog", reject=True, parent=parent, exactName="customer", **args)
+    call("browse_catalog", reject=True, parent="outside", exactName="customer")
+    call("browse_catalog", reject=True, exactName="customer")
     assert len(collect("browse_catalog", parent=parent, search="store:")) == 1
     for key in ("orders", "categories", "events", "popular"):
         assert len(collect("read_entity", entity=keys[key], limit=2)) == 3
-    info = call("get_entity_schema", entity=keys["customer"])
-    assert info["properties"] == {"Type": "hash", "Length": "225", "TTL": "No expiry"}
+    info = call("inspect_entity", entity=keys["customer"])
+    assert info["keyValue"] == {"Type": "hash", "Length": "225", "TTL": "No expiry"}
     rows = collect("read_entity", entity=keys["customer"], limit=17)
     assert {int(field) for field, _ in rows} == set(range(0, 450, 2))
     assert collect("read_entity", entity=keys["binary"]) == [["base64:/wA="]]

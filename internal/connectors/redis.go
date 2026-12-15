@@ -25,6 +25,8 @@ func newRedisBackend(p model.Connection) redisBackend {
 	return redisBackend{p, db}
 }
 
+func (redisBackend) BrowseMode() string { return "keyValue" }
+
 func (c redisBackend) namespace() string { return "db" + c.db }
 
 func (c redisBackend) OpenCatalog(ctx context.Context) (CatalogPage, error) {
@@ -138,11 +140,7 @@ func (c redisBackend) Browse(ctx context.Context, r CatalogRequest) (CatalogPage
 		if !strings.Contains(raw, r.Search) {
 			continue
 		}
-		name := redisText(raw)
-		if name == "" || strings.ContainsAny(raw, "\r\n") {
-			name = "base64:" + base64.StdEncoding.EncodeToString([]byte(raw))
-		}
-		node := model.Node{ID: "key/" + nodeID(raw), Label: name, Entity: &model.Entity{Kind: "key", Name: name, Namespace: namespace}}
+		node := redisKeyNode(namespace, raw)
 		encoded, _ := json.Marshal(node)
 		size += len(encoded) + 1
 		if size > MaxBytes {
@@ -158,6 +156,46 @@ func (c redisBackend) Browse(ctx context.Context, r CatalogRequest) (CatalogPage
 	return page, nil
 }
 
+func redisKeyNode(namespace, raw string) model.Node {
+	name := redisText(raw)
+	if name == "" || strings.ContainsAny(raw, "\r\n") {
+		name = "base64:" + base64.StdEncoding.EncodeToString([]byte(raw))
+	}
+	return model.Node{ID: "key/" + nodeID(raw), Label: name, Entity: &model.Entity{Kind: "key", Name: name, Namespace: namespace}}
+}
+
+// Lookup resolves a displayed key name without scanning the keyspace.
+func (c redisBackend) Lookup(ctx context.Context, parent, name string) (CatalogPage, error) {
+	page := CatalogPage{Items: []model.Node{}}
+	if parent != nodeID(c.namespace()) {
+		return page, errors.New("database is outside this connection")
+	}
+	key, err := c.key(model.Entity{Namespace: c.namespace(), Name: name})
+	if err != nil {
+		return page, err
+	}
+	node := redisKeyNode(c.namespace(), key)
+	encoded, _ := json.Marshal(node)
+	if len(encoded)+1 > MaxBytes {
+		return page, errRedisSize
+	}
+	found, err := c.exists(ctx, key)
+	if found {
+		page.Items = append(page.Items, node)
+	}
+	return page, err
+}
+
+func (c redisBackend) exists(ctx context.Context, key string) (bool, error) {
+	session, err := c.connect(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer session.close()
+	reply, err := session.do("TYPE", key)
+	return err == nil && reply.text != "none", err
+}
+
 // LookupRedisKey checks a displayed key name without walking the keyspace.
 func (s *Service) LookupRedisKey(ctx context.Context, p model.Connection, name string) (model.Entity, bool, error) {
 	if p.Driver() != "redis" {
@@ -169,13 +207,8 @@ func (s *Service) LookupRedisKey(ctx context.Context, p model.Connection, name s
 	if err != nil {
 		return e, false, nil
 	}
-	session, err := c.connect(ctx)
-	if err != nil {
-		return e, false, err
-	}
-	defer session.close()
-	reply, err := session.do("TYPE", key)
-	return e, err == nil && reply.text != "none", err
+	found, err := c.exists(ctx, key)
+	return e, found, err
 }
 
 func (s *redisSession) keyType(key string) (string, error) {
