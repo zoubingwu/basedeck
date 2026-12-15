@@ -487,7 +487,7 @@ func (a *App) settingsView(c *ui.Context) {
 		ui.Row(c).FillWidth().Grow(1).Children(func() {
 			ui.Column(c).Width(168).FillHeight().Padding(16).Gap(4).Background(mix(c.Theme().Background, c.Theme().SurfaceHover, .2)).BorderWidth(0, 1, 0, 0).BorderColor(c.Theme().Border).Children(func() {
 				ui.Text(c, "Preferences").FontSize(18).FontWeight(600).Margin(8, 8, 14, 8)
-				for _, name := range []string{"Appearance", "Privacy", "MCP"} {
+				for _, name := range []string{"Appearance", "Privacy", "MCP", "About"} {
 					button := ui.ButtonBase(c.Key("preferences-"+strings.ToLower(name))).Label(name).Height(36).FillWidth().Padding(8, 12).Radius(4).Justify(ui.Start)
 					button.Transition(feedbackColors)
 					if a.settingsTab == name || button.Pressed() {
@@ -506,6 +506,10 @@ func (a *App) settingsView(c *ui.Context) {
 				Duration: 140 * time.Millisecond, Ease: feedbackEase, Enter: &ui.Motion{Y: 4}, Colors: true,
 			}).Children(func() {
 				ui.Column(c).FillWidth().Gap(16).Children(func() {
+					if a.settingsTab == "About" {
+						a.aboutSettings(c)
+						return
+					}
 					ui.Text(c, a.settingsTab).FontSize(18).FontWeight(500)
 					switch a.settingsTab {
 					case "Appearance":

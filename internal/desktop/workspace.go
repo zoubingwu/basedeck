@@ -140,6 +140,7 @@ func (a *App) openSettings() {
 		focusWindow(a.preferences.win)
 		return
 	}
+	a.buildCopiedUntil = time.Time{}
 	a.configCopiedUntil, a.promptCopiedUntil = time.Time{}, time.Time{}
 	if a.preferences.pending == 0 {
 		a.settings = a.store.Settings()

@@ -45,6 +45,13 @@ func (a *App) installMenu(version string) {
 	help := &mygo.MenuItem{Label: "Help", Submenu: []*mygo.MenuItem{feedback}}
 	if runtime.GOOS == "darwin" {
 		help.Role = mygo.RoleHelp
+	} else {
+		about := &mygo.MenuItem{Label: "About BaseDeck", Click: func(*mygo.MenuItem, *mygo.Window) {
+			a.settingsTab = "About"
+			a.openSettings()
+			a.preferences.win.Invalidate()
+		}}
+		help.Submenu = append(help.Submenu, mygo.Separator(), about)
 	}
 	mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
 		appMenu, {Role: mygo.RoleEditMenu},
