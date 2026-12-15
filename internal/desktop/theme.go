@@ -81,6 +81,9 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 */
 var icons = map[string]*ui.SVG{
+	"panel-right": svgIcon(`<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/>`),
+	"up":          svgIcon(`<path d="m6 15 6-6 6 6"/>`),
+	"down":        svgIcon(`<path d="m6 9 6 6 6-6"/>`),
 	"search":      svgIcon(`<circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/>`),
 	"warning":     svgIcon(`<path d="M10.3 3.9 2.1 18a2 2 0 0 0 1.7 3h16.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4m0 4h.01"/>`),
 	"check":       svgIcon(`<path d="M20 6 9 17l-5-5" />`),
