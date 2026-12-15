@@ -9,15 +9,25 @@ import (
 	"github.com/zoubingwu/basedeck/internal/model"
 )
 
-// A new query owns its cursor and at most one page of results.
+// Each query owns its cursor and accumulated matches.
 // Browsing the tree never advances the search cursor or vice versa.
 type catalogSearch struct {
 	parents  []string
-	entities []model.Entity
+	matches  []quickItem
+	seen     map[model.Entity]bool
+	group    string
 	root     int
 	position model.Position
 	started  bool
 	cancel   context.CancelFunc
+}
+
+func (a *App) addMatch(s *catalogSearch, e model.Entity) {
+	if s.seen[e] {
+		return
+	}
+	s.seen[e] = true
+	s.matches = append(s.matches, quickItem{s.group, e.Name, e.Namespace, "table", func() { a.activateEntity(e) }})
 }
 
 func (s *catalogSearch) stop() {
@@ -31,7 +41,10 @@ func (a *App) localSearch(query string) *catalogSearch {
 	if query == "" || a.connectionID == "" {
 		return nil
 	}
-	s := &catalogSearch{}
+	s := &catalogSearch{seen: make(map[model.Entity]bool), group: "Objects"}
+	if a.profile.Driver() == "redis" {
+		s.group = "Keys"
+	}
 	for _, id := range a.roots {
 		if a.nodes[id].Branch {
 			s.parents = append(s.parents, id)
@@ -39,24 +52,24 @@ func (a *App) localSearch(query string) *catalogSearch {
 	}
 	redis := a.profile.Driver() == "redis"
 	if _, ok := a.keyRows[query]; ok && len(s.parents) > 0 {
-		s.entities = append(s.entities, model.Entity{Namespace: a.nodes[s.parents[0]].Label, Name: query, Kind: "key"})
+		a.addMatch(s, model.Entity{Namespace: a.nodes[s.parents[0]].Label, Name: query, Kind: "key"})
 	}
 	// Keep keystroke work bounded even after many Show more requests.
 	budget := 2000
 	needle := strings.ToLower(query)
 	for _, id := range s.parents {
 		for _, child := range a.children[id] {
-			if budget == 0 || len(s.entities) >= 10 {
+			if budget == 0 || len(s.matches) >= 10 {
 				return s
 			}
 			budget--
 			if redis {
 				name, ok := strings.CutPrefix(child, keyPrefix)
 				if ok && name != query && strings.Contains(name, query) {
-					s.entities = append(s.entities, model.Entity{Namespace: a.nodes[id].Label, Name: name, Kind: "key"})
+					a.addMatch(s, model.Entity{Namespace: a.nodes[id].Label, Name: name, Kind: "key"})
 				}
 			} else if e := a.nodes[child].Entity; e != nil && strings.Contains(strings.ToLower(e.Name), needle) {
-				s.entities = append(s.entities, *e)
+				a.addMatch(s, *e)
 			}
 		}
 	}
@@ -84,7 +97,7 @@ func (a *App) searchCatalog(q *quickAccess, s *catalogSearch) {
 			var page connectors.CatalogPage
 			page, err = a.data.Browse(ctx, profile, connectors.CatalogRequest{Parent: s.parents[root], Search: query, Position: pos})
 			for _, n := range page.Items {
-				if n.Entity != nil {
+				if n.Entity != nil && !s.seen[*n.Entity] {
 					entities = append(entities, *n.Entity)
 				}
 			}
@@ -109,8 +122,13 @@ func (a *App) searchCatalog(q *quickAccess, s *catalogSearch) {
 				return
 			}
 			s.started, s.root, s.position = true, root, pos
-			s.entities = entities
-			q.selected, q.scroll.Y = 0, 0
+			// Keep the former continuation row selected as it becomes the first new match.
+			if len(entities) > 0 {
+				q.selected = len(s.matches)
+			}
+			for _, e := range entities {
+				a.addMatch(s, e)
+			}
 		})
 	}()
 }

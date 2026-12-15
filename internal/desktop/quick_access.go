@@ -64,32 +64,28 @@ func (a *App) quickItems(q *quickAccess) []quickItem {
 				items = append(items, quickItem{"Connections", p.Label(), kind, "database", func() { a.connect(p) }})
 			}
 		}
-	} else {
-		group, entities := "Recent", a.recent
-		if q.search != nil {
-			group, entities = "Objects", q.search.entities
-			if a.profile.Driver() == "redis" {
-				group = "Keys"
+	} else if s := q.search; s != nil {
+		// Reuse the backing array for the small command tail after the cached matches.
+		items = s.matches
+		if s.root < len(s.parents) {
+			search = &quickItem{group: s.group, title: "Search in " + a.connectionName, icon: "search"}
+			if s.cancel != nil {
+				search.title = "Searching…"
+				search.icon = "loader"
+			} else if s.started {
+				search.title = "Show more"
 			}
-		}
-		for _, e := range entities {
-			icon := "table"
-			if group == "Recent" {
-				icon = "clock"
-			}
-			items = append(items, quickItem{group, e.Name, e.Namespace, icon, func() { a.activateEntity(e) }})
-		}
-		if s := q.search; s != nil && s.root < len(s.parents) {
-			search = &quickItem{group: group, title: "Search in " + a.connectionName, icon: "search"}
-			if s.started {
-				search.title = "Search more"
-			}
-			if len(entities) > 0 {
+			if len(items) > 0 || s.started || s.cancel != nil {
 				items = append(items, *search)
 				search = nil
 			}
 		}
+	} else {
+		for _, e := range a.recent {
+			items = append(items, quickItem{"Recent", e.Name, e.Namespace, "clock", func() { a.activateEntity(e) }})
+		}
 	}
+
 	command := func(title, icon, shortcut string, run func()) {
 		if matches(title) {
 			items = append(items, quickItem{"Commands", title, shortcut, icon, run})
@@ -149,10 +145,6 @@ func (a *App) quickAccessView(c *ui.Context) {
 			q.selected, q.scroll.Y = 0, 0
 			q.search = a.localSearch(q.query)
 		}
-		if q.search != nil && q.search.cancel != nil {
-			ui.Text(c, "Searching…").Padding(6, 10).TextColor(t.TextMuted)
-			return
-		}
 		items := a.quickItems(q)
 		if len(items) == 0 {
 			ui.Text(c, "No results").Padding(10, 10).TextColor(t.TextMuted)
@@ -166,7 +158,9 @@ func (a *App) quickAccessView(c *ui.Context) {
 	}
 	if choice != nil {
 		if choice.run == nil {
-			a.searchCatalog(q, q.search)
+			if q.search.cancel == nil {
+				a.searchCatalog(q, q.search)
+			}
 			return
 		}
 		a.closeQuickAccess()
@@ -186,18 +180,25 @@ func (q *quickAccess) list(c *ui.Context, field ui.Element, items []quickItem) *
 	default:
 		moved = false
 	}
-	startsGroup := func(i int) bool { return i == 0 || items[i-1].group != items[i].group }
-	var height, top float32
-	for i := range items {
-		if startsGroup(i) {
-			height += header
-		}
-		if i == q.selected {
-			top = height
-		}
-		height += rowHeight
+	// Commands are the only possible second group. Find their start from
+	// the short end so rendering stays independent of the number of matches.
+	split := len(items)
+	for split > 0 && items[split-1].group == "Commands" {
+		split--
 	}
-	height = min(height, 368)
+	startsGroup := func(i int) bool { return i == 0 || i == split }
+	offset := func(i int) float32 {
+		y := float32(i) * rowHeight
+		if i > 0 {
+			y += header
+		}
+		if split > 0 && i > split {
+			y += header
+		}
+		return y
+	}
+	height := min(offset(len(items)), 368)
+	top := offset(q.selected+1) - rowHeight
 	if moved {
 		view := height
 		if h := q.scroll.Bounds(c).H; h > 0 {
@@ -216,19 +217,12 @@ func (q *quickAccess) list(c *ui.Context, field ui.Element, items []quickItem) *
 		// Only build visible options, with space for the group headings.
 		first := max(0, int(q.scroll.Y/rowHeight)-3)
 		last := min(len(items), first+int(height/rowHeight)+6)
-		var skipped float32
-		for i, item := range items {
-			if i < first || i >= last {
-				skipped += rowHeight
-				if startsGroup(i) {
-					skipped += header
-				}
-				continue
-			}
-			if skipped > 0 {
-				ui.Box(c).Height(skipped).Shrink(0)
-				skipped = 0
-			}
+		first = min(first, last)
+		if first > 0 {
+			ui.Box(c).Height(offset(first)).Shrink(0)
+		}
+		for i := first; i < last; i++ {
+			item := items[i]
 			if startsGroup(i) {
 				ui.Row(c).Height(header).Shrink(0).Padding(0, 10).AlignItems(ui.Center).Children(func() { ui.Text(c, item.group).FontSize(12).FontWeight(500).TextColor(t.TextMuted) })
 			}
@@ -251,8 +245,8 @@ func (q *quickAccess) list(c *ui.Context, field ui.Element, items []quickItem) *
 				choice = &items[i]
 			}
 		}
-		if skipped > 0 {
-			ui.Box(c).Height(skipped).Shrink(0)
+		if last < len(items) {
+			ui.Box(c).Height(offset(len(items)) - offset(last)).Shrink(0)
 		}
 	})
 	return choice
