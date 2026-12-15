@@ -65,6 +65,8 @@ func (s *Service) connector(p model.Connection) Connector {
 	switch p.Driver() {
 	case "dynamodb":
 		return dynamoBackend{s, p}
+	case "s3":
+		return objectBackend{s, p}
 	case "mongodb":
 		return mongoBackend{p}
 	case "firestore":

@@ -253,7 +253,11 @@ func (a *App) sidebarView(c *ui.Context) {
 					if _, more := a.more[id]; keys && more {
 						ui.Box(c).Width(16)
 					} else {
-						ui.Icon(c, icons["table"]).Size(16, 16)
+						icon := "table"
+						if a.profile.Driver() == "s3" {
+							icon = "file"
+						}
+						ui.Icon(c, icons[icon]).Size(16, 16)
 					}
 				}
 				label := ui.Text(c, a.catalogLabel(id)).SingleLine().TextColor(c.Theme().TextMuted)
@@ -305,6 +309,9 @@ func (a *App) contentView(c *ui.Context) {
 			ui.Column(c).Fill().Center().Gap(4).Children(func() {
 				ui.Text(c, "Nothing selected").FontSize(14).FontWeight(500)
 				hint := "Open a table from the workspace."
+				if a.profile.Driver() == "s3" {
+					hint = "Open an object from the workspace."
+				}
 				if a.profile.Kind == "mongodb" || a.profile.Kind == "firestore" {
 					hint = "Open a collection from the workspace."
 				}
@@ -317,6 +324,17 @@ func (a *App) contentView(c *ui.Context) {
 		}
 		if a.view == 1 {
 			a.structureView(c)
+			return
+		}
+		if a.profile.Driver() == "s3" {
+			if len(a.page.Rows) > 0 {
+				c.Key(fmt.Sprintf("object-%s-%d", a.activeTab, a.page.Offset))
+				ui.Scroll(c).Fill().Padding(16).Children(func() {
+					ui.Text(c, a.page.Rows[0][1].(string)).FillWidth().Selectable()
+				})
+			} else if !a.busy {
+				ui.Column(c).Fill().Center().Children(func() { ui.Text(c, "Empty object").TextColor(c.Theme().TextMuted) })
+			}
 			return
 		}
 		a.dataView(c)
@@ -403,6 +421,9 @@ func (a *App) statusBar(c *ui.Context) {
 			}
 			ui.Text(c, props["Type"]+"  ·  "+length+"  ·  "+expiry).FontSize(11).TextColor(c.Theme().TextMuted)
 		}
+		if a.profile.Driver() == "s3" && a.entity != nil && len(a.page.Rows) > 0 {
+			ui.Text(c, fmt.Sprintf("%s  ·  %s", a.page.Rows[0][0], a.info.Properties["Content type"])).FontSize(11).TextColor(c.Theme().TextMuted)
+		}
 		ui.Spacer(c)
 		if a.entity != nil {
 			warning, title := previewStatus(a.page), "Preview limit"
@@ -413,7 +434,7 @@ func (a *App) statusBar(c *ui.Context) {
 				a.showDetails(a.win, title, warning)
 			}
 			label := fmt.Sprintf("%d rows", len(a.page.Rows))
-			if a.info.Properties["Type"] == "string" {
+			if a.profile.Driver() == "s3" || a.info.Properties["Type"] == "string" {
 				label = fmt.Sprintf("%d bytes", max(0, a.page.NextOffset-a.page.Offset))
 			} else if a.page.Offset > 0 && len(a.page.Rows) > 0 {
 				label = fmt.Sprintf("%d - %d", a.page.Offset+1, a.page.Offset+len(a.page.Rows))
@@ -442,7 +463,7 @@ func (a *App) statusBar(c *ui.Context) {
 				a.navigatePage(previous)
 			}
 			if iconButton(c, "next", "Go to next page", "next-page", a.busy || !a.page.HasMore) {
-				if a.page.NextCursor != "" || a.profile.Driver() == "redis" {
+				if a.page.NextCursor != "" || a.profile.Driver() == "redis" || a.profile.Driver() == "s3" {
 					a.history = append(a.history, a.page.Position())
 				}
 				a.navigatePage(model.Position{Offset: a.page.NextOffset, Cursor: a.page.NextCursor})
@@ -539,6 +560,10 @@ func (a *App) connectionCard(c *ui.Context, p model.Connection) {
 			if group := p.String("workgroup"); group != "" {
 				meta += " / " + group
 			}
+		}
+		if p.Driver() == "s3" {
+			metaIcon = "cloud"
+			meta = p.String("bucket")
 		}
 		if p.Kind == "mongodb" {
 			meta = p.String("dbName")

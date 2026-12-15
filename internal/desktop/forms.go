@@ -38,7 +38,7 @@ func (e *connectionEditor) loadForm(p model.Connection) {
 	e.form = p
 	e.fields = map[string]*string{"name": new(p.Name)}
 	e.flags = map[string]*bool{}
-	keys := []string{"host", "port", "user", "dbName", "filePath", "projectId", "defaultDataset", "accountId", "databaseId", "sshHost", "sshPort", "sshUser", "sshPrivateKeyPath", "schema", "warehouse", "role", "serverCertDN", "region", "workgroup", "outputLocation"}
+	keys := []string{"bucket", "prefix", "host", "port", "user", "dbName", "filePath", "projectId", "defaultDataset", "accountId", "databaseId", "sshHost", "sshPort", "sshUser", "sshPrivateKeyPath", "schema", "warehouse", "role", "serverCertDN", "region", "workgroup", "outputLocation"}
 	for _, key := range append(keys, model.SecretFields...) {
 		e.fields[key] = new(p.String(key))
 	}
@@ -73,7 +73,7 @@ func (e *connectionEditor) selectType(kind string) {
 			p.Options["dbName"] = "0"
 		case "firestore":
 			p.Options["databaseId"] = "(default)"
-		case "dynamodb":
+		case "s3", "dynamodb":
 			p.Options["region"] = "us-east-1"
 		case "athena":
 			p.Options["region"] = "us-east-1"
@@ -146,6 +146,16 @@ func (e *connectionEditor) view(c *ui.Context, title string) {
 				case "d1":
 					e.input(c, "apiToken", "API Token", true)
 					e.formRow(c, func() { e.input(c, "accountId", "Account ID", false) }, func() { e.input(c, "databaseId", "Database ID", false) })
+				case "s3", "r2":
+					e.formRow(c, func() {
+						if e.form.Kind == "s3" {
+							e.input(c, "region", "AWS Region", false)
+						} else {
+							e.input(c, "accountId", "Cloudflare Account ID", false)
+						}
+					}, func() { e.input(c, "bucket", "Bucket", false) })
+					e.accessKeys(c)
+					e.formRow(c, func() { e.input(c, "prefix", "Key Prefix (optional)", false) }, func() { e.input(c, "sessionToken", "Session Token", true) })
 				case "dynamodb":
 					e.formRow(c, func() { e.input(c, "region", "AWS Region", false) }, func() { e.input(c, "dbName", "Table (optional)", false) })
 					e.accessKeys(c)

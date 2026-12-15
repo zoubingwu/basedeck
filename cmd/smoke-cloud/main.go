@@ -281,6 +281,8 @@ func main() {
 	defer cancel()
 	checkFirestore(ctx, service, string(account))
 	checkDynamo(ctx, service)
+	checkObjects(ctx, "s3")
+	checkObjects(ctx, "r2")
 	for _, p := range []model.Connection{{Kind: "d1", Options: map[string]any{"apiToken": "fixture-only"}}, {Kind: "bigquery", Options: map[string]any{"projectId": "project", "serviceAccountJson": string(account)}}} {
 		checkCloudAccess(ctx, p)
 		roots, err := service.OpenCatalog(ctx, p)

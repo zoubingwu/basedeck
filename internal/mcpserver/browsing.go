@@ -13,6 +13,8 @@ type connectionDetails struct {
 
 func guidance(mode, driver string) string {
 	switch mode {
+	case "object":
+		return "Browse the configured bucket and prefix. Expand folders by their branch id. Search matches case-sensitive key substrings recursively and may return empty pages. Inspect for size, type and ETag. Read fixed 256 KiB ranges using byte offsets regardless of limit. Each chunk specifies utf-8 or base64 encoding. Requests can incur charges."
 	case "document":
 		if driver == "firestore" {
 			return "Browse top-level collections in the configured database. Use cursors. Documents preserve Firestore typed fields and their document IDs. Reads can incur charges."
@@ -43,6 +45,7 @@ type inspection struct {
 	BrowseMode string            `json:"browseMode"`
 	Entity     model.Entity      `json:"entity"`
 	Warning    string            `json:"warning,omitempty"`
+	Object     map[string]string `json:"object,omitempty"`
 	Document   map[string]string `json:"document,omitempty"`
 	Relational *model.Schema     `json:"relational,omitempty"`
 	KeyValue   map[string]string `json:"keyValue,omitempty" jsonschema:"Key properties such as type, size and expiry."`
@@ -55,6 +58,8 @@ func inspectResult(mode string, info model.EntityInfo) (inspection, error) {
 		out.Relational = info.Schema
 	case "document":
 		out.Document = info.Properties
+	case "object":
+		out.Object = info.Properties
 	case "keyValue":
 		out.KeyValue = info.Properties
 	default:
@@ -78,16 +83,22 @@ type document struct {
 	Fields any    `json:"fields"`
 }
 
+type objectChunk struct {
+	Encoding string `json:"encoding"`
+	Content  string `json:"content"`
+}
+
 type preview struct {
-	Document   []document `json:"document,omitzero"`
-	BrowseMode string     `json:"browseMode"`
-	Relational *rowData   `json:"relational,omitempty"`
-	KeyValue   *keyData   `json:"keyValue,omitempty"`
-	HasMore    bool       `json:"hasMore"`
-	NextCursor string     `json:"nextCursor,omitempty"`
-	Offset     int        `json:"offset"`
-	NextOffset int        `json:"nextOffset"`
-	Truncated  bool       `json:"truncated,omitempty"`
+	Object     *objectChunk `json:"object,omitempty"`
+	Document   []document   `json:"document,omitzero"`
+	BrowseMode string       `json:"browseMode"`
+	Relational *rowData     `json:"relational,omitempty"`
+	KeyValue   *keyData     `json:"keyValue,omitempty"`
+	HasMore    bool         `json:"hasMore"`
+	NextCursor string       `json:"nextCursor,omitempty"`
+	Offset     int          `json:"offset"`
+	NextOffset int          `json:"nextOffset"`
+	Truncated  bool         `json:"truncated,omitempty"`
 }
 
 func previewResult(mode string, page model.Page) (preview, error) {
@@ -98,6 +109,12 @@ func previewResult(mode string, page model.Page) (preview, error) {
 	switch mode {
 	case "relational":
 		out.Relational = &rowData{page.Columns, page.Rows}
+	case "object":
+		out.Object = &objectChunk{Encoding: "utf-8"}
+		if len(page.Rows) > 0 {
+			out.Object.Encoding = page.Rows[0][0].(string)
+			out.Object.Content = page.Rows[0][1].(string)
+		}
 	case "document":
 		out.Document = make([]document, 0, len(page.Rows))
 		for _, row := range page.Rows {
