@@ -35,6 +35,12 @@ func readBuildDetails(version string) []buildDetail {
 	return details
 }
 
+func (a *App) openAbout() {
+	a.settingsTab = "About"
+	a.openSettings()
+	a.preferences.win.Invalidate()
+}
+
 func (a *App) aboutSettings(c *ui.Context) {
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
 		ui.Text(c, "About BaseDeck").FontSize(18).FontWeight(500).Grow(1)
@@ -57,4 +63,6 @@ func (a *App) aboutSettings(c *ui.Context) {
 			ui.Text(c, detail.value).Grow(1)
 		})
 	}
+	ui.Divider(c)
+	a.updateControls(c)
 }

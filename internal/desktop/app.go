@@ -72,7 +72,7 @@ type App struct {
 	configCopiedUntil  time.Time
 	promptCopiedUntil  time.Time
 	mcpClients         []mcpclient.Client
-	updateActivity     windowState
+	updates            updateState
 	messageDialogs     map[*mygo.Window]*messageDialog
 	detail             string
 	tabs               []*workspaceTab
@@ -118,7 +118,6 @@ func Run(store *storage.Store, version string) error {
 		}
 		options.AutoHideMenuBar = runtime.GOOS == "windows"
 		a.win = mygo.NewWindow(options)
-		a.updateActivity.win = a.win
 		a.buildDetails = readBuildDetails(version)
 		a.installMenu(version)
 		if a.settings.MCPToken != nil && mygo.App.IsPackaged() {
