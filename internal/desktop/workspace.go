@@ -123,6 +123,7 @@ func (a *App) disconnect() {
 	a.connectionGeneration++
 	a.connectingID = ""
 	a.connectionID, a.connectionName, a.activeTab = "", "", ""
+	a.details = rowDetails{}
 	a.keyRows = nil
 	a.children = nil
 	a.nodes = nil
@@ -188,7 +189,10 @@ func (a *App) viewRoot(c *ui.Context) {
 		if a.connectionID == "" {
 			a.welcomeView(c)
 		} else {
-			ui.Split(c, &a.sidebar, func() { a.sidebarView(c) }, func() { a.contentView(c) }).Grow(1).FillWidth()
+			split := ui.Split(c, &a.sidebar, func() { a.sidebarView(c) }, func() { a.contentView(c) }).Grow(1).FillWidth()
+			if a.hasDetailRow() && !a.details.hidden {
+				split.SplitLimits(ui.SplitLimits{SecondMin: 510})
+			}
 			a.statusBar(c)
 		}
 	})
@@ -337,7 +341,7 @@ func (a *App) contentView(c *ui.Context) {
 			}
 			return
 		}
-		a.dataView(c)
+		a.tableWithDetails(c)
 	})
 }
 func (a *App) tabStrip(c *ui.Context) {
@@ -402,6 +406,13 @@ func (a *App) tabStrip(c *ui.Context) {
 				}
 			})
 		})
+		if a.hasDetailRow() && a.details.hidden {
+			ui.Row(c).FillHeight().AlignItems(ui.Center).Padding(0, 6).Children(func() {
+				if iconButton(c, "panel-right", "Show row details", "show-row-details", false) {
+					a.details.hidden = false
+				}
+			})
+		}
 	})
 }
 func (a *App) statusBar(c *ui.Context) {

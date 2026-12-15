@@ -51,6 +51,7 @@ type App struct {
 	page                 model.Page
 	view                 int
 	viewItems            [2]*mygo.MenuItem
+	details              rowDetails
 	rowState             ui.ListState
 	fieldState           ui.ListState
 	selected             int
@@ -474,7 +475,7 @@ func (a *App) dataView(c *ui.Context) {
 	a.rowState.Selection = &a.selection
 	a.rowState.RowHeight = 36
 	a.rowState.CellSelect = true
-	a.rowState.CellsStyle = ui.CellsStyle{Stripe: ui.Hex(a.palette(c)["muted"]).Alpha(.18), Cell: c.Theme().Selection, CellText: c.Theme().Text}
+	a.rowState.CellsStyle = ui.CellsStyle{Row: mix(c.Theme().Selection, c.Theme().Background, .45), Stripe: ui.Hex(a.palette(c)["muted"]).Alpha(.18), Cell: c.Theme().Selection, CellText: c.Theme().Text}
 	a.rowState.HeaderCell = func(cell ui.Element, index int) {
 		name := a.page.Columns[index]
 		cell.Label(name).Padding(0, 8).Background(mix(c.Theme().Background, ui.Hex(a.palette(c)["muted"]), .06))
