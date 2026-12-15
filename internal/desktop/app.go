@@ -78,6 +78,8 @@ type App struct {
 	tabs               []*workspaceTab
 	activeTab          string
 	settingsTab        string
+	buildDetails       []buildDetail
+	buildCopiedUntil   time.Time
 	usageEnabled       bool
 }
 
@@ -117,6 +119,7 @@ func Run(store *storage.Store, version string) error {
 		options.AutoHideMenuBar = runtime.GOOS == "windows"
 		a.win = mygo.NewWindow(options)
 		a.updateActivity.win = a.win
+		a.buildDetails = readBuildDetails(version)
 		a.installMenu(version)
 		if a.settings.MCPToken != nil && mygo.App.IsPackaged() {
 			a.work("Couldn’t update MCP client configurations", a.migrateMCPClients, nil)
