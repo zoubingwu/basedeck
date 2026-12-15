@@ -113,6 +113,7 @@ func Run(store *storage.Store, version string) error {
 			options.TitleBarStyle = mygo.TitleBarHidden
 			options.TrafficLightPosition = &mygo.Point{X: 10, Y: 7}
 		}
+		options.AutoHideMenuBar = runtime.GOOS == "windows"
 		a.win = mygo.NewWindow(options)
 		a.updateActivity.win = a.win
 		a.installMenu(version)
