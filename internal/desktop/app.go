@@ -507,7 +507,7 @@ func (a *App) dataView(c *ui.Context) {
 			if len(display) > 160 {
 				value = string(display[:160]) + "…"
 			}
-			if ui.Text(c, value).Margin(0, -3.25).SingleLine().DoubleClicked() {
+			if ui.Text(c, value).Margin(0, -3.25).SingleLine().RowDoubleClicked() && col < len(a.page.Rows[row]) {
 				a.inspectValue(model.Value(a.page.Rows[row][col]))
 			}
 		}).Grow(1).FillWidth()
