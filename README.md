@@ -75,7 +75,7 @@ For the connection-card layout check, copy `fixture/native/connection-layout.jso
 
 With an isolated E2E build connected to a static Redis or Valkey fixture containing three scan batches of keys (for example, 225 short keys), expand the database and run `python3 scripts/smoke-key-pages.py --session default` to check incremental loading and tab retention.
 
-From the welcome screen of an isolated E2E build, run `python3 scripts/smoke-connection-form.py --session default` to check distinct editor identities and retained values across the 24 built-in types, TLS/SSH controls and Preferences tabs. Add `--duckdb` and/or `--oracle` to assert that the corresponding client is detected and check its fields. It uses synthetic values without saving connections or starting MCP.
+From the welcome screen of an isolated E2E build, run `python3 scripts/smoke-connection-form.py --session default` to check distinct editor identities and retained values across the 29 built-in types, TLS/SSH controls and Preferences tabs. Add `--duckdb` and/or `--oracle` to assert that the corresponding client is detected and check its fields. It uses synthetic values without saving connections or starting MCP.
 
 ## MCP
 

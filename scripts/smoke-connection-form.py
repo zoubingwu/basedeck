@@ -57,7 +57,7 @@ def main():
     labels = [n["label"] for n in nodes if n.get("role") == "listItem"]
     assert ("DuckDB" in labels) == args.duckdb, labels
     assert ("Oracle" in labels) == args.oracle, labels
-    assert len(labels) == 24 + args.duckdb + args.oracle, labels
+    assert len(labels) == 29 + args.duckdb + args.oracle, labels
     press("listItem", "BigQuery")
     project = node("textField", "Project ID")
     assert project["id"] != host["id"], "Unrelated fields reuse the same editor"
