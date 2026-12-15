@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.38.0
+
+- Browse MongoDB and Cloud Firestore collections, inspect documents as formatted JSON, and explore Amazon DynamoDB tables and items. All three connections support read-only access in the desktop app and through MCP.
+- Browse Amazon S3 and Cloudflare R2 buckets, search by object name, inspect metadata and preview content without downloading the entire object.
+- Select a row to open a resizable details drawer. Navigate with the arrow keys, copy individual values or press **Esc** to hide the drawer. The drawer respects the system’s Reduce Motion setting.
+- **Breaking MCP changes.** Reload your client and update saved prompts and tool permissions. Replace `get_entity_schema` with `inspect_entity`, `query` with `query_sql`, and `execute` with `execute_sql`.
+- MCP connections now report `browseMode` and `capabilities`. For `inspect_entity` and `read_entity`, read the data from `result[result.browseMode]`. Pagination stays at the top level.
+
 ## 0.37.0
 
 - Browse standalone Redis and Valkey databases in BaseDeck and through MCP. Inspect key types, sizes and expiration times, and preview values with read-only access.
