@@ -12,7 +12,7 @@ import (
 	"github.com/zoubingwu/basedeck/internal/storage"
 )
 
-var version = "0.38.0"
+var version = "0.39.0"
 
 var openDesktopStore = func(dir string) (*storage.Store, func(), error) {
 	store, err := storage.Open(dir)

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.39.0
+
+- Open **Preferences → About** to see and copy the BaseDeck version, platform and Git revision. On Windows and Linux, you can also choose **Help → About BaseDeck**.
+- BaseDeck checks for updates at startup, every eight hours and when you open About. Supported installations download and install signed updates automatically. Follow the download percentage in About, then choose **Relaunch**, click the restart message in the workspace or reopen BaseDeck later.
+- **Privacy change.** BaseDeck now sends usage statistics even if you previously opted out. The Privacy tab and installation ID reset are gone. At most once every 24 hours, the app sends a random installation ID, app version, operating system and CPU architecture. See [what BaseDeck collects](https://basedeck.app/privacy/).
+
 ## 0.38.0
 
 - Browse MongoDB and Cloud Firestore collections, inspect documents as formatted JSON, and explore Amazon DynamoDB tables and items. All three connections support read-only access in the desktop app and through MCP.
