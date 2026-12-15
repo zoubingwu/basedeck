@@ -13,6 +13,11 @@ type connectionDetails struct {
 
 func guidance(mode, driver string) string {
 	switch mode {
+	case "document":
+		if driver == "firestore" {
+			return "Browse top-level collections in the configured database. Use cursors. Documents preserve Firestore typed fields and their document IDs. Reads can incur charges."
+		}
+		return "Browse collections in the configured MongoDB database. Inspect for index names. Read documents in _id order with offsets. Values use MongoDB Extended JSON."
 	case "keyValue":
 		return "Redis and Valkey are read-only. Use the database branch id as parent. Use exactName for a known key or case-sensitive search for a substring. Scans can repeat keys or return empty pages. Inspect for type, length and TTL. Entries follow the labels in fields. Strings use fixed 256 KiB ranges with byte offsets regardless of limit. Lists and sorted sets use offsets. Hashes, sets and streams use cursors. Binary values and names use base64: encoding, including literal names with that prefix."
 	case "relational":
@@ -35,6 +40,7 @@ type inspection struct {
 	BrowseMode string            `json:"browseMode"`
 	Entity     model.Entity      `json:"entity"`
 	Warning    string            `json:"warning,omitempty"`
+	Document   map[string]string `json:"document,omitempty"`
 	Relational *model.Schema     `json:"relational,omitempty"`
 	KeyValue   map[string]string `json:"keyValue,omitempty" jsonschema:"Key properties such as type, size and expiry."`
 }
@@ -44,6 +50,8 @@ func inspectResult(mode string, info model.EntityInfo) (inspection, error) {
 	switch mode {
 	case "relational":
 		out.Relational = info.Schema
+	case "document":
+		out.Document = info.Properties
 	case "keyValue":
 		out.KeyValue = info.Properties
 	default:
@@ -62,15 +70,21 @@ type keyData struct {
 	Entries [][]any  `json:"entries"`
 }
 
+type document struct {
+	ID     string `json:"id"`
+	Fields any    `json:"fields"`
+}
+
 type preview struct {
-	BrowseMode string   `json:"browseMode"`
-	Relational *rowData `json:"relational,omitempty"`
-	KeyValue   *keyData `json:"keyValue,omitempty"`
-	HasMore    bool     `json:"hasMore"`
-	NextCursor string   `json:"nextCursor,omitempty"`
-	Offset     int      `json:"offset"`
-	NextOffset int      `json:"nextOffset"`
-	Truncated  bool     `json:"truncated,omitempty"`
+	Document   []document `json:"document,omitzero"`
+	BrowseMode string     `json:"browseMode"`
+	Relational *rowData   `json:"relational,omitempty"`
+	KeyValue   *keyData   `json:"keyValue,omitempty"`
+	HasMore    bool       `json:"hasMore"`
+	NextCursor string     `json:"nextCursor,omitempty"`
+	Offset     int        `json:"offset"`
+	NextOffset int        `json:"nextOffset"`
+	Truncated  bool       `json:"truncated,omitempty"`
 }
 
 func previewResult(mode string, page model.Page) (preview, error) {
@@ -81,6 +95,11 @@ func previewResult(mode string, page model.Page) (preview, error) {
 	switch mode {
 	case "relational":
 		out.Relational = &rowData{page.Columns, page.Rows}
+	case "document":
+		out.Document = make([]document, 0, len(page.Rows))
+		for _, row := range page.Rows {
+			out.Document = append(out.Document, document{ID: model.Value(row[0]), Fields: row[1]})
+		}
 	case "keyValue":
 		out.KeyValue = &keyData{page.Columns, page.Rows}
 	default:

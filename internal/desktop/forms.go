@@ -71,6 +71,8 @@ func (e *connectionEditor) selectType(kind string) {
 		switch kind {
 		case "redis", "valkey":
 			p.Options["dbName"] = "0"
+		case "firestore":
+			p.Options["databaseId"] = "(default)"
 		case "athena":
 			p.Options["region"] = "us-east-1"
 			p.Options["workgroup"] = "primary"
@@ -122,8 +124,17 @@ func (e *connectionEditor) view(c *ui.Context, title string) {
 							}
 						})
 					})
-				case "bigquery":
-					e.formRow(c, func() { e.input(c, "projectId", "Project ID", false) }, func() { e.input(c, "defaultDataset", "Default Dataset", false) })
+				case "mongodb":
+					e.input(c, "mongoUri", "Connection URI", true)
+					e.input(c, "dbName", "Database", false)
+				case "bigquery", "firestore":
+					e.formRow(c, func() { e.input(c, "projectId", "Project ID", false) }, func() {
+						if e.form.Kind == "firestore" {
+							e.input(c, "databaseId", "Database ID", false)
+						} else {
+							e.input(c, "defaultDataset", "Default Dataset", false)
+						}
+					})
 					ui.Text(c, "Service Account JSON")
 					c.Key("connection-field-serviceAccountJson")
 					ui.TextArea(c, e.fields["serviceAccountJson"]).Label("Service account JSON").FillWidth().Height(130)

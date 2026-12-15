@@ -63,6 +63,10 @@ var errUnsupported = errors.New("unsupported database type")
 
 func (s *Service) connector(p model.Connection) Connector {
 	switch p.Driver() {
+	case "mongodb":
+		return mongoBackend{p}
+	case "firestore":
+		return firestoreBackend{s, p}
 	case "redis":
 		return newRedisBackend(p)
 	case "athena", "bigquery", "clickhouse", "d1", "duckdb", "influxdb", "libsql", "mysql",

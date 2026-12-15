@@ -161,4 +161,4 @@ func Value(v any) string {
 	return string(b)
 }
 
-var SecretFields = []string{"password", "sshPassword", "sshPassphrase", "serviceAccountJson", "apiToken", "accessKeyId", "secretAccessKey", "sessionToken"}
+var SecretFields = []string{"mongoUri", "password", "sshPassword", "sshPassphrase", "serviceAccountJson", "apiToken", "accessKeyId", "secretAccessKey", "sessionToken"}

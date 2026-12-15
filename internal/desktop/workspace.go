@@ -305,6 +305,9 @@ func (a *App) contentView(c *ui.Context) {
 			ui.Column(c).Fill().Center().Gap(4).Children(func() {
 				ui.Text(c, "Nothing selected").FontSize(14).FontWeight(500)
 				hint := "Open a table from the workspace."
+				if a.profile.Kind == "mongodb" || a.profile.Kind == "firestore" {
+					hint = "Open a collection from the workspace."
+				}
 				if a.profile.Driver() == "redis" {
 					hint = "Open a key from the workspace."
 				}
@@ -389,7 +392,7 @@ func (a *App) statusBar(c *ui.Context) {
 		if a.busy || a.pending > 0 || a.updateActivity.pending > 0 {
 			ui.Spinner(c).Label("Working").Size(14, 14)
 		}
-		if props := a.info.Properties; len(props) > 0 && a.entity != nil {
+		if props := a.info.Properties; a.profile.Driver() == "redis" && len(props) > 0 && a.entity != nil {
 			length := props["Length"] + " entries"
 			if n := props["Bytes"]; n != "" {
 				length = n + " bytes"
@@ -537,7 +540,10 @@ func (a *App) connectionCard(c *ui.Context, p model.Connection) {
 				meta += " / " + group
 			}
 		}
-		if p.Kind == "bigquery" {
+		if p.Kind == "mongodb" {
+			meta = p.String("dbName")
+		}
+		if p.Kind == "bigquery" || p.Kind == "firestore" {
 			metaIcon = "cloud"
 			meta = p.String("projectId")
 		}

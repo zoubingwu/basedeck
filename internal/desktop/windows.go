@@ -1,6 +1,8 @@
 package desktop
 
 import (
+	"bytes"
+	"encoding/json"
 	"runtime"
 
 	"github.com/egoist/mygo"
@@ -106,6 +108,12 @@ func (e *connectionEditor) importView(c *ui.Context) {
 }
 
 func (a *App) inspectValue(value string) {
+	if a.entity != nil && a.entity.Kind == "collection" && len(value) > 0 && value[0] == '{' {
+		var pretty bytes.Buffer
+		if json.Indent(&pretty, []byte(value), "", "  ") == nil {
+			value = pretty.String()
+		}
+	}
 	a.detail = value
 	if w := a.detailWindow; w != nil {
 		w.Invalidate()

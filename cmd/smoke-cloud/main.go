@@ -39,6 +39,21 @@ func (f fixtureTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	switch {
 	case r.URL.Host == "oauth2.googleapis.com":
 		out = `{"access_token":"fixture-token","token_type":"Bearer","expires_in":3600}`
+	case r.URL.Host == "firestore.googleapis.com":
+		if r.Header.Get("Authorization") != "Bearer fixture-token" {
+			return nil, fmt.Errorf("missing Firestore token")
+		}
+		switch path {
+		case "/v1/projects/project/databases/(default)/documents:listCollectionIds":
+			out = `{"collectionIds":["orders","products"]}`
+		case "/v1/projects/project/databases/(default)/documents/orders":
+			out = `{"documents":[{"name":"projects/project/databases/(default)/documents/orders/ord-1","fields":{"total":{"integerValue":"9007199254740993"}}}],"nextPageToken":"more+"}`
+			if r.URL.Query().Get("pageToken") == "more+" {
+				out = `{"documents":[]}`
+			}
+		default:
+			return nil, fmt.Errorf("unexpected Firestore path")
+		}
 	case path == "/client/v4/accounts":
 		out = `{"success":true,"result":[{"id":"account","name":"Fixture"}],"result_info":{"total_pages":1}}`
 	case path == "/client/v4/accounts/account/d1/database":
@@ -245,6 +260,7 @@ func main() {
 	defer service.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	checkFirestore(ctx, service, string(account))
 	for _, p := range []model.Connection{{Kind: "d1", Options: map[string]any{"apiToken": "fixture-only"}}, {Kind: "bigquery", Options: map[string]any{"projectId": "project", "serviceAccountJson": string(account)}}} {
 		checkCloudAccess(ctx, p)
 		roots, err := service.OpenCatalog(ctx, p)
@@ -355,4 +371,27 @@ func checkCloudAccess(ctx context.Context, p model.Connection) {
 	verify(fixtureTransport{emptyRoot: true, emptyDataset: true}, "", 1)
 	verify(fixtureTransport{mixedDatasets: true, datasetStatus: 403}, "403", 0)
 	verify(fixtureTransport{emptyRoot: true, datasetStatus: 404}, "404", 0)
+}
+
+func checkFirestore(ctx context.Context, service *connectors.Service, account string) {
+	p := model.Connection{Kind: "firestore", Options: map[string]any{"projectId": "project", "serviceAccountJson": account}}
+	roots, err := service.OpenCatalog(ctx, p)
+	must(err)
+	cols, err := service.Browse(ctx, p, connectors.CatalogRequest{Parent: roots.Items[0].ID, Search: "ORD"})
+	must(err)
+	check(len(cols.Items) == 1, "Firestore search")
+	e := *cols.Items[0].Entity
+	info, err := service.Inspect(ctx, p, e)
+	must(err)
+	check(info.Properties["Collection"] == "orders", "Firestore inspection")
+	page, err := service.Read(ctx, p, connectors.ReadRequest{Entity: e, Limit: 1})
+	must(err)
+	check(page.HasMore && page.Rows[0][0] == "ord-1" && strings.Contains(model.Value(page.Rows[0][1]), "9007199254740993"), "Firestore typed fields")
+	next, err := service.Read(ctx, p, connectors.ReadRequest{Entity: e, Limit: 1, Position: model.Position{Cursor: page.NextCursor}})
+	must(err)
+	check(!next.HasMore && len(next.Rows) == 0, "Firestore cursor")
+	e.Namespace = "other"
+	_, err = service.Read(ctx, p, connectors.ReadRequest{Entity: e, Limit: 1})
+	check(err != nil, "Firestore database scope")
+	fmt.Println("PASS: Firestore collection search, typed fields, pagination and database scope")
 }
