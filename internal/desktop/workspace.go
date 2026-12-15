@@ -154,6 +154,9 @@ func (a *App) openSettings() {
 	a.mcpRegistration = nil
 	w := a.childWindow(mygo.WindowOptions{Parent: a.win, Title: "Preferences", Width: 720, Height: 570, MinWidth: 560, MinHeight: 380}, a.settingsView)
 	a.preferences.win = w
+	if a.settingsTab == "About" {
+		a.checkUpdates()
+	}
 	w.OnClosed(func() { a.preferences.win = nil })
 	go func() {
 		clients := mcpclient.Discover()

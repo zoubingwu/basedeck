@@ -496,8 +496,11 @@ func (a *App) settingsView(c *ui.Context) {
 						button.Background(c.Theme().SurfaceHover.Alpha(.55))
 					}
 					button.Children(func() { ui.Text(c, name) })
-					if button.Clicked() {
+					if button.Clicked() && a.settingsTab != name {
 						a.settingsTab = name
+						if name == "About" {
+							a.checkUpdates()
+						}
 					}
 				}
 			})
