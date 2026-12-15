@@ -36,7 +36,7 @@ type App struct {
 	connectionName       string
 	sidebar              float32
 	history              []model.Position
-	keys                 keyPage
+	keyRows              map[string]int
 	more                 map[string]connectors.CatalogRequest
 	roots                []string
 	nodes                map[string]model.Node
@@ -247,7 +247,7 @@ func (a *App) connect(p model.Connection) {
 	a.page = model.Page{}
 	a.info = model.EntityInfo{}
 	a.history = nil
-	a.keys = keyPage{}
+	a.keyRows = nil
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	a.cancel = cancel
 	go func() {
@@ -283,6 +283,9 @@ func (a *App) connect(p model.Connection) {
 		})
 	}()
 }
+
+const keyPrefix = "key/"
+
 func (a *App) appendCatalog(r connectors.CatalogRequest, page connectors.CatalogPage) {
 	ids := a.children[r.Parent]
 	if r.Parent == "" {
@@ -293,7 +296,22 @@ func (a *App) appendCatalog(r connectors.CatalogRequest, page connectors.Catalog
 		ids = ids[:len(ids)-1]
 		delete(a.more, moreID)
 	}
+	keys := r.Parent != "" && a.profile.Driver() == "redis"
+	if keys && a.keyRows == nil {
+		a.keyRows = make(map[string]int)
+	}
 	for _, n := range page.Items {
+		if keys {
+			// Key names already round-trip binary data. Keep one copy and an index
+			// for duplicate scans and tab selection, without retaining whole nodes.
+			if _, exists := a.keyRows[n.Label]; exists {
+				continue
+			}
+			id := keyPrefix + n.Label
+			ids = append(ids, id)
+			a.keyRows[id[len(keyPrefix):]] = len(ids)
+			continue
+		}
 		if _, exists := a.nodes[n.ID]; exists && (r.Cursor != "" || page.NextCursor != "") {
 			continue
 		}
@@ -303,7 +321,11 @@ func (a *App) appendCatalog(r connectors.CatalogRequest, page connectors.Catalog
 	if page.HasMore {
 		r.Position = model.Position{Offset: page.NextOffset, Cursor: page.NextCursor}
 		a.more[moreID] = r
-		a.nodes[moreID] = model.Node{ID: moreID, Label: "Load more…"}
+		label := "Load more…"
+		if keys {
+			label = "Show more"
+		}
+		a.nodes[moreID] = model.Node{ID: moreID, Label: label}
 		ids = append(ids, moreID)
 	}
 	if r.Parent == "" {
@@ -313,19 +335,19 @@ func (a *App) appendCatalog(r connectors.CatalogRequest, page connectors.Catalog
 	}
 }
 
-func (a *App) loadChildren(id string) {
-	if a.profile.Driver() == "redis" {
-		a.loadKeys(keyPage{parent: id, number: 1})
-		return
+func (a *App) catalogLabel(id string) string {
+	if a.keyRows != nil && strings.HasPrefix(id, keyPrefix) {
+		return id[len(keyPrefix):]
 	}
+	return a.nodes[id].Label
+}
+
+func (a *App) loadChildren(id string) {
 	r, more := a.more[id]
 	if !more {
 		r.Parent = id
 	}
-	a.loadCatalog(id, r, func(page connectors.CatalogPage) { a.appendCatalog(r, page) })
-}
 
-func (a *App) loadCatalog(id string, r connectors.CatalogRequest, apply func(connectors.CatalogPage)) {
 	if a.loading[id] {
 		return
 	}
@@ -349,7 +371,7 @@ func (a *App) loadCatalog(id string, r connectors.CatalogRequest, apply func(con
 				a.showError(a.win, "Couldn’t browse "+a.nodes[id].Label, err)
 				return
 			}
-			apply(nodes)
+			a.appendCatalog(r, nodes)
 			a.outline.Generation++
 		})
 	}()
