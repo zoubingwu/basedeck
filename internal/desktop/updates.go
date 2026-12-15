@@ -4,13 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
 type updateState struct {
-	available *mygo.Update
 	status    string
 	busy      bool
 	installed bool
@@ -25,10 +25,6 @@ func (a *App) updateControls(c *ui.Context) {
 		case u.installed:
 			if ui.Button(c.Key("about-relaunch"), "Relaunch").Height(34).Clicked() {
 				mygo.App.Relaunch()
-			}
-		case u.available != nil:
-			if ui.Button(c.Key("about-install"), "Install Update").Height(34).Clicked() {
-				a.installUpdate()
 			}
 		case u.failed:
 			if ui.Button(c.Key("about-retry"), "Retry").Height(34).Clicked() {
@@ -46,22 +42,32 @@ func (a *App) setUpdateState(state updateState) {
 	}
 }
 
-func (a *App) updateFailed(title string, err error) {
-	a.setUpdateState(updateState{status: title, failed: true})
-	parent := a.preferences.win
-	if parent == nil {
-		parent = a.win
-	}
-	a.showError(parent, title, err)
+func (a *App) startUpdateChecks() {
+	ctx, cancel := context.WithCancel(context.Background())
+	a.updateContext = ctx
+	mygo.App.OnQuit(cancel)
+	a.checkUpdates()
+	go func() {
+		ticker := time.NewTicker(8 * time.Hour)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				a.win.Update(a.checkUpdates)
+			}
+		}
+	}()
 }
 
 func (a *App) checkUpdates() {
-	if a.updates.busy || a.updates.installed {
+	if a.updates.busy || a.updates.installed || a.updateContext.Err() != nil {
 		return
 	}
 	a.setUpdateState(updateState{busy: true, status: "Checking for updates…"})
 	go func() {
-		update, err := mygo.Updater.Check(context.Background())
+		update, err := mygo.Updater.Check(a.updateContext)
 		a.win.Update(func() {
 			switch {
 			case errors.Is(err, mygo.ErrUpdatesDisabled):
@@ -71,18 +77,17 @@ func (a *App) checkUpdates() {
 			case update == nil:
 				a.setUpdateState(updateState{status: "BaseDeck is up to date"})
 			default:
-				a.setUpdateState(updateState{available: update, status: "BaseDeck " + update.Version + " is available"})
+				a.installUpdate(update)
 			}
 		})
 	}()
 }
 
-func (a *App) installUpdate() {
-	update := a.updates.available
+func (a *App) installUpdate(update *mygo.Update) {
 	a.setUpdateState(updateState{busy: true, status: "Downloading update…"})
 	go func() {
 		last := int64(-1)
-		err := update.Install(context.Background(), func(downloaded, total int64) {
+		err := update.Install(a.updateContext, func(downloaded, total int64) {
 			if total <= 0 {
 				return
 			}
@@ -101,7 +106,7 @@ func (a *App) installUpdate() {
 		})
 		a.win.Update(func() {
 			if err != nil {
-				a.updateFailed("Couldn’t install the update", err)
+				a.setUpdateState(updateState{status: "Couldn’t install the update", failed: true})
 				return
 			}
 			a.setUpdateState(updateState{
