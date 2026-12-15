@@ -3,8 +3,10 @@ module github.com/zoubingwu/basedeck
 go 1.27.3
 
 require (
-	github.com/aws/aws-sdk-go-v2 v1.49.1
+	github.com/aws/aws-sdk-go-v2 v1.50.0
+	github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue v1.21.30
 	github.com/aws/aws-sdk-go-v2/service/athena v1.71.0
+	github.com/aws/aws-sdk-go-v2/service/dynamodb v1.76.0
 	github.com/ebitengine/purego v0.11.1
 	github.com/egoist/mygo v0.11.1
 	github.com/go-sql-driver/mysql v1.11.0
@@ -31,9 +33,12 @@ require (
 	filippo.io/edwards25519 v1.2.0 // indirect
 	github.com/ProtonMail/go-crypto v1.4.1 // indirect
 	github.com/VictoriaMetrics/easyproto v0.1.4 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.16 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.16 // indirect
-	github.com/aws/smithy-go v1.29.0 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.17 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.17 // indirect
+	github.com/aws/aws-sdk-go-v2/service/dynamodbstreams v1.50.0 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.29 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/endpoint-discovery v1.13.17 // indirect
+	github.com/aws/smithy-go v1.30.1 // indirect
 	github.com/cloudflare/circl v1.6.2 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/elastic/go-sysinfo v1.8.1 // indirect

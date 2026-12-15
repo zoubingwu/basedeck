@@ -73,6 +73,8 @@ func (e *connectionEditor) selectType(kind string) {
 			p.Options["dbName"] = "0"
 		case "firestore":
 			p.Options["databaseId"] = "(default)"
+		case "dynamodb":
+			p.Options["region"] = "us-east-1"
 		case "athena":
 			p.Options["region"] = "us-east-1"
 			p.Options["workgroup"] = "primary"
@@ -144,9 +146,13 @@ func (e *connectionEditor) view(c *ui.Context, title string) {
 				case "d1":
 					e.input(c, "apiToken", "API Token", true)
 					e.formRow(c, func() { e.input(c, "accountId", "Account ID", false) }, func() { e.input(c, "databaseId", "Database ID", false) })
+				case "dynamodb":
+					e.formRow(c, func() { e.input(c, "region", "AWS Region", false) }, func() { e.input(c, "dbName", "Table (optional)", false) })
+					e.accessKeys(c)
+					e.input(c, "sessionToken", "Session Token", true)
 				case "athena":
 					e.formRow(c, func() { e.input(c, "region", "AWS Region", false) }, func() { e.input(c, "workgroup", "Workgroup", false) })
-					e.formRow(c, func() { e.input(c, "accessKeyId", "Access Key ID", true) }, func() { e.input(c, "secretAccessKey", "Secret Access Key", true) })
+					e.accessKeys(c)
 					e.formRow(c, func() { e.input(c, "sessionToken", "Session Token", true) }, func() { e.input(c, "dbName", "Database", false) })
 					e.input(c, "outputLocation", "S3 Output Location", false)
 				case "snowflake":
@@ -175,6 +181,10 @@ func (e *connectionEditor) view(c *ui.Context, title string) {
 		})
 	})
 }
+func (e *connectionEditor) accessKeys(c *ui.Context) {
+	e.formRow(c, func() { e.input(c, "accessKeyId", "Access Key ID", true) }, func() { e.input(c, "secretAccessKey", "Secret Access Key", true) })
+}
+
 func (e *connectionEditor) serverFields(c *ui.Context) {
 	e.formRow(c, func() { e.input(c, "host", "Host", false) }, func() { e.input(c, "port", "Port", false) })
 	switch e.form.Kind {

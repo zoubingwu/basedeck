@@ -11,6 +11,7 @@ type DatabaseType struct {
 var Databases = []DatabaseType{
 	{"athena", "Amazon Athena", "athena", 0, true},
 	{"redshift", "Amazon Redshift", "postgres", 5439, true},
+	{"dynamodb", "Amazon DynamoDB", "dynamodb", 0, true},
 	{"doris", "Apache Doris", "mysql", 9030, false},
 	{"bigquery", "BigQuery", "bigquery", 0, true},
 	{"clickhouse", "ClickHouse", "clickhouse", 8123, false},
