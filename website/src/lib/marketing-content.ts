@@ -22,7 +22,7 @@ export const guides = {
     href: "/guides/sql-queries/",
     title: "Run SQL queries over MCP",
     description:
-      "Use BaseDeck’s query tool to join tables and summarize data. See an example query, database-specific syntax, and how to handle truncated results.",
+      "Use BaseDeck’s query_sql tool to join tables and summarize data. See an example query, database-specific syntax, and how to handle truncated results.",
   },
   sql: {
     href: "/guides/sql-connections/",

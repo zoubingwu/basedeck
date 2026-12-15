@@ -54,37 +54,37 @@ const mcpTools = [
   {
     name: "list_connections",
     summary:
-      "Lists all saved database connections with their ID, display name, database kind, and support for execute. Credentials are never returned.",
+      "Lists saved connections with their ID, name, kind, browseMode and capabilities. Credentials are never returned.",
   },
   {
     name: "get_connection_info",
     summary:
-      "Shows the name, database kind, and whether the selected connection supports execute.",
+      "Returns current capabilities and guidance on search, paging, value encoding and SQL for this connection.",
   },
   {
     name: "browse_catalog",
     summary:
-      "Lists namespaces (databases, schemas, or datasets) and tables or views on demand, paginated in pages of 200 items.",
+      "Lists branches and their children. Pass a branch ID as parent. For Redis and Valkey, use exactName for a known key or search for a substring.",
   },
   {
-    name: "get_entity_schema",
+    name: "inspect_entity",
     summary:
-      "Inspects columns, data types, defaults, and available keys for a single table or view.",
+      "Inspects table or view columns and relationships, or the type, length and TTL of a Redis or Valkey key.",
   },
   {
     name: "read_entity",
     summary:
-      "Reads a bounded page of table rows (default 100, up to 500 rows and 2 MiB) using nextOffset while hasMore is true.",
+      "Previews table rows or key values. Pass the entity from browse_catalog unchanged. Redis and Valkey strings are read in 256 KiB chunks.",
   },
   {
-    name: "query",
+    name: "query_sql",
     summary:
-      "Runs one analytical SELECT (JOIN, GROUP BY, subqueries, non-recursive CTEs, window functions) verbatim with native error diagnostics.",
+      "Runs one analytical SELECT on connections with capabilities.sqlQuery. Returns columns, rows and truncation status.",
   },
   {
-    name: "execute",
+    name: "execute_sql",
     summary:
-      "Runs one INSERT, UPDATE or DELETE after you approve the SQL in your client. Returns rowsAffected.",
+      "Requires capabilities.sqlWrite. Runs one INSERT, UPDATE or DELETE after you approve the SQL in your client. Returns rowsAffected.",
   },
 ] as const;
 
@@ -213,6 +213,9 @@ const steps = [
       <p>
         Use <code>list_connections</code> to find a connection ID. The other
         tools use that ID independently of the active desktop connection.
+        The browseMode is <code>relational</code> for SQL sources and
+        <code>keyValue</code> for Redis and Valkey. Both support browsing,
+        inspection and previews. Redis and Valkey are read-only.
         For a worked example, see <a href={guides.queries.href}>how to run a SQL query</a>.
       </p>
     </div>
@@ -225,17 +228,26 @@ const steps = [
         </article>
       ))}
     </div>
+    <p>
+      Read metadata and preview data under the field named by <code>browseMode</code>.
+      SQL previews use <code>relational.columns</code> and <code>relational.rows</code>.
+      Redis and Valkey previews use <code>keyValue.fields</code> and <code>keyValue.entries</code>.
+      For catalog and preview pages, follow <code>hasMore</code> even on empty pages.
+      Pass <code>nextCursor</code> as <code>cursor</code> when present,
+      otherwise pass <code>nextOffset</code> as <code>offset</code>.
+      Key scans may return duplicates.
+    </p>
   </section>
 
   <section class="section guide-note" id="writes">
     <h2>Approve SQL writes</h2>
     <p>
-      Check <code>supportsExecute</code> in <code>list_connections</code>.
-      SQLite, PostgreSQL, MySQL and TiDB support <code>execute</code> when
+      Check <code>capabilities.sqlWrite</code> in <code>list_connections</code>.
+      SQLite, PostgreSQL, MySQL and TiDB support <code>execute_sql</code> when
       your client supports MCP form elicitation. Database permissions still apply.
     </p>
     <p>
-      Pass <code>connectionId</code> and <code>sql</code> to <code>execute</code>.
+      Pass <code>connectionId</code> and <code>sql</code> to <code>execute_sql</code>.
       Review the target connection and full statement in your client.
       A single statement may change many rows. Each approval works once and
       expires after two minutes.
@@ -251,12 +263,12 @@ const steps = [
       <article class="guide-note">
         <h2>How BaseDeck checks queries</h2>
         <p>
-          <code>query</code> validates a single analytical
+          <code>query_sql</code> validates a single analytical
           <code>SELECT</code> statement before execution and rejects writes,
           multiple statements, SQL comments, and locking clauses.
         </p>
         <p>
-          <code>execute</code> accepts one INSERT, UPDATE or DELETE.
+          <code>execute_sql</code> accepts one INSERT, UPDATE or DELETE.
           Scripts, comments, placeholders, schema changes and RETURNING clauses
           are unsupported. Both tools pass validated SQL to the database unchanged.
         </p>
@@ -265,7 +277,7 @@ const steps = [
       <article class="guide-note">
         <h2>Query and result limits</h2>
         <p>
-          <code>read_entity</code> and <code>query</code> default to
+          <code>read_entity</code> and <code>query_sql</code> default to
           100 rows and cap responses at <strong>500 rows</strong> and
           <strong>2 MiB</strong> of structured JSON. SQL statements run
           with a <strong>30-second</strong> execution deadline and up to

@@ -92,12 +92,30 @@ In Preferences → MCP, turn on **Enable MCP server** and select **Add server** 
 
 On upgrade, BaseDeck converts matching user registrations in detected clients from loopback HTTP to stdio. Customized entries are preserved. For a manually configured client, replace the old URL and authorization header with the configuration from Preferences. Reload the client to use the updated entry.
 
-Use `list_connections` and `get_connection_info` to identify a connection, then `browse_catalog`, `get_entity_schema` and `read_entity` to explore it. The SQL tools take an explicit connection ID, independent of the desktop selection. Reload your client to refresh its tool list after upgrading.
+Start with `list_connections`. Call `get_connection_info` for connector-specific `guidance` on search, pagination, value encoding and SQL. Each connection has a `kind` (such as SQLite or Redis), a `browseMode` and `capabilities`. Use the explicit connection ID independently of the desktop selection. Reload your client after upgrading. Update saved prompts and tool permissions from `get_entity_schema`, `query` and `execute` to `inspect_entity`, `query_sql` and `execute_sql` respectively. The old names are no longer registered.
+
+| Browse mode | `browse_catalog` | `inspect_entity` | `read_entity` |
+| --- | --- | --- | --- |
+| `relational` | Namespaces, tables and views | Fields, indexes and relationships where available | Rows |
+| `keyValue` | Database and keys | Key properties including type, length and TTL | Value chunks or entries |
+
+For `inspect_entity` and `read_entity`, read the payload at `result[result.browseMode]`. SQL metadata moved to `relational.fields`, `relational.indexes` and `relational.foreignKeys`. Redis key properties moved to `keyValue`. Preview pagination stays at the top level. For example, a SQL row and a Redis hash entry look like this.
+
+```json
+[
+  {"browseMode":"relational","relational":{"columns":["id"],"rows":[[1]]},"offset":0,"nextOffset":1,"hasMore":false},
+  {"browseMode":"keyValue","keyValue":{"fields":["Field","Value"],"entries":[["name","Ada"]]},"offset":0,"nextOffset":0,"hasMore":false}
+]
+```
+
+Start at the root, then pass a branch ID as `parent`. Pass the entire leaf `entity` to `inspect_entity` for metadata or directly to `read_entity` for values. Neither call requires the other. Check `capabilities.browse`, `inspect` and `read` for these operations. With `capabilities.exactLookup`, pass `exactName` under a parent for a single match or an empty page. Omit search and pagination for exact lookups.
+
+Only use the SQL tools when `capabilities.sqlQuery` or `capabilities.sqlWrite`, respectively, is true. Replace the removed `supportsExecute` flag with `capabilities.sqlWrite`, which requires approval forms. Database permissions still apply.
 
 | Tool | Statement | Result |
 | --- | --- | --- |
-| `query(connectionId, sql, namespace?, limit?)` | One analytical SELECT | Columns, rows and truncation status |
-| `execute(connectionId, sql)` | One INSERT, UPDATE or DELETE with human approval | `rowsAffected` reported by the database |
+| `query_sql(connectionId, sql, namespace?, limit?)` | One analytical SELECT | Columns, rows and truncation status |
+| `execute_sql(connectionId, sql)` | One INSERT, UPDATE or DELETE with human approval | `rowsAffected` reported by the database |
 
 ### Redis and Valkey
 
@@ -107,13 +125,13 @@ Expand the database to scan keys. Choose **Show more** at the bottom of the tree
 
 Open a key for a bounded preview, or choose **View structure** to inspect its type, length and TTL at the last refresh. Strings use 256 KiB byte ranges. Lists and sorted sets use offsets. Hashes, sets and streams use cursors. Stream entries retain field order and duplicate names. Binary keys and values use a `base64:` prefix. Literal keys with that prefix are encoded too.
 
-For MCP, pass the database node ID as `parent` and optionally supply a case-sensitive literal `search`. Scans can yield duplicates or empty pages. Follow `hasMore` and pass the returned entity unchanged to `get_entity_schema` or `read_entity`. Both SQL capabilities are disabled. BaseDeck exposes no raw Redis commands or mutations. Use an account scoped to the data you intend to browse.
+For MCP, pass the database node ID as `parent` and use `exactName` for a known key (for example, `"exactName": "customer:42"`) to avoid scanning. Use `search` for a case-sensitive literal substring. Scans can yield duplicates or empty pages. Follow `hasMore` and pass the returned entity unchanged to `inspect_entity` or `read_entity`. Both SQL capabilities are disabled. BaseDeck exposes no raw Redis commands or mutations. Use an account scoped to the data you intend to browse.
 
 ### Approving SQL writes
 
-Check `supportsExecute` in `list_connections` or `get_connection_info`. SQLite, PostgreSQL, MySQL and TiDB support `execute` with clients that implement [MCP form elicitation](https://modelcontextprotocol.io/specification/latest/client/elicitation). Database permissions still apply. Other SQL connections support browsing and `query` only. Use a read-only account for those connections, especially on services without read-only transactions.
+Check `capabilities.sqlWrite` in `list_connections` or `get_connection_info`. SQLite, PostgreSQL, MySQL and TiDB support `execute_sql` with clients that implement [MCP form elicitation](https://modelcontextprotocol.io/specification/latest/client/elicitation). Database permissions still apply. Other SQL connections support browsing and `query_sql` only. Use a read-only account for those connections, especially on services without read-only transactions.
 
-For example, to update several orders, pass these arguments to `execute`.
+For example, to update several orders, pass these arguments to `execute_sql`.
 
 ```json
 {
@@ -128,7 +146,7 @@ Each approval expires after two minutes and applies once to the exact SQL and sa
 
 ### Running queries
 
-Use `query(connectionId, sql, namespace?, limit?)` for joins, aggregates, subqueries, non-recursive CTEs and window functions. The MCP server can access every saved connection. Use the database kind returned by `list_connections` and the schema from `get_entity_schema` to write one analytical SELECT. For example:
+Use `query_sql(connectionId, sql, namespace?, limit?)` for joins, aggregates, subqueries, non-recursive CTEs and window functions. The MCP server can access every saved connection. Use the database kind returned by `list_connections` and the schema from `inspect_entity` to write one analytical SELECT. For example:
 
 ```sql
 SELECT c.id, c.name, SUM(o.amount) AS paid_total
@@ -147,8 +165,6 @@ Database execution errors return `isError: true`. For supported native diagnosti
 Results contain `columns`, `rows` and `truncated`. The default is 100 rows. A call can return up to 500 rows and 2 MiB of structured JSON. The tool bounds the returned rows independently of the SQL. D1, libSQL and InfluxDB 3 return the entire HTTP response. Include a SQL `LIMIT` on large reads to stay within the 8 MiB response limit. For a truncated result, narrow the projection or page with a deterministic `ORDER BY` and `LIMIT … OFFSET …` where supported. Use `read_entity` for dialect-specific paging on SQL Server, Oracle, Athena and Trino.
 
 Each MCP process runs at most five SQL statements at once, with a 30-second execution deadline. TiDB analytical snapshots may lag writes by up to five seconds. D1 and libSQL check the compiled SQLite plan before execution. BigQuery sets a 1 GB billed-byte ceiling and a 30-second job timeout. Cancellation of an accepted cloud job depends on the provider. Athena and Snowflake queries can incur costs even when few rows are returned. Configure limits in your workgroup or warehouse.
-
-Both connection tools return `capabilities` with `browse`, `inspect`, `read`, `sqlQuery` and `sqlWrite`. The last flag mirrors `supportsExecute` and requires client support for approval forms. Database permissions still apply.
 
 For `browse_catalog` and `read_entity`, follow `hasMore` even on an empty page. Send `nextCursor` back as `cursor` when present, otherwise send `nextOffset` as `offset`. Keep the connection, entity or parent, and search unchanged. Current SQL connectors use offsets and reject cursors.
 

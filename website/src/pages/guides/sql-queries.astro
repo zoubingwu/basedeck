@@ -13,7 +13,7 @@ LIMIT 10`;
 
 <GuideLayout guide={guides.queries} id="queries">
   <Fragment slot="intro">
-    BaseDeck’s <code>query</code> tool runs one analytical SELECT on a saved
+    BaseDeck’s <code>query_sql</code> tool runs one analytical SELECT on a saved
     database connection. Use it from an <a href={guides.mcp.href}>MCP client</a>
     to join tables, group rows, or calculate totals. For a preview of one table,
     use <code>read_entity</code>.
@@ -24,7 +24,7 @@ LIMIT 10`;
     <ol class="instructions">
       <li>Call <code>list_connections</code> and choose the database by name and kind. Pass its ID as <code>connectionId</code> to each subsequent tool. The selected desktop tab has no effect.</li>
       <li>Call <code>browse_catalog</code> with that ID. Pass a namespace node’s ID as <code>parent</code> to list its tables and views.</li>
-      <li>Pass the returned <code>entity</code> to <code>get_entity_schema</code> for each table. Check the join keys, column names, and types before writing SQL.</li>
+      <li>Pass the returned <code>entity</code> to <code>inspect_entity</code> for each table. Check the join keys, column names, and types before writing SQL.</li>
     </ol>
   </section>
 
@@ -37,7 +37,7 @@ LIMIT 10`;
     </p>
     <p>
       For tables named <code>customers</code> and <code>orders</code>, the
-      client could pass this statement as <code>sql</code> to <code>query</code>.
+      client could pass this statement as <code>sql</code> to <code>query_sql</code>.
     </p>
     <pre><code class="language-sql">{example}</code></pre>
     <p>
