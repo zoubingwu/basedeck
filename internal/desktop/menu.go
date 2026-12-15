@@ -15,9 +15,8 @@ func (a *App) installMenu(version string) {
 		}
 	}}
 	settings := &mygo.MenuItem{Label: "Settings…", Accelerator: "CmdOrCtrl+,", Click: func(*mygo.MenuItem, *mygo.Window) { a.openSettings() }}
-	updates := &mygo.MenuItem{Label: "Check for Updates…", Click: func(*mygo.MenuItem, *mygo.Window) {
-		a.openAbout()
-	}}
+	openAbout := func(*mygo.MenuItem, *mygo.Window) { a.win.Update(a.openAbout) }
+	updates := &mygo.MenuItem{Label: "Check for Updates…", Click: openAbout}
 	appMenu := &mygo.MenuItem{Label: "BaseDeck", Submenu: []*mygo.MenuItem{settings, updates}}
 	if runtime.GOOS == "darwin" {
 		appMenu = &mygo.MenuItem{Role: mygo.RoleAppMenu, Submenu: []*mygo.MenuItem{
@@ -48,9 +47,7 @@ func (a *App) installMenu(version string) {
 	if runtime.GOOS == "darwin" {
 		help.Role = mygo.RoleHelp
 	} else {
-		about := &mygo.MenuItem{Label: "About BaseDeck", Click: func(*mygo.MenuItem, *mygo.Window) {
-			a.openAbout()
-		}}
+		about := &mygo.MenuItem{Label: "About BaseDeck", Click: openAbout}
 		help.Submenu = append(help.Submenu, mygo.Separator(), about)
 	}
 	mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
