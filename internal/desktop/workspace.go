@@ -22,6 +22,7 @@ type workspaceTab struct {
 	Page           model.Page
 	Info           model.EntityInfo
 	View, PageSize int
+	History        []model.Position
 	Ready          bool
 }
 
@@ -31,6 +32,7 @@ func (a *App) rememberTab() {
 			continue
 		}
 		tab.Page, tab.Info, tab.View, tab.PageSize = a.page, a.info, a.view, a.pageSize
+		tab.History = a.history
 		tab.Ready = len(a.page.Columns) > 0 && a.info.HasMetadata()
 		return
 	}
@@ -63,6 +65,7 @@ func (a *App) activateEntity(entity model.Entity) {
 		}
 	}
 	a.page, a.info, a.pageSize = chosen.Page, chosen.Info, chosen.PageSize
+	a.history = chosen.History
 	a.setTableView(chosen.View)
 	a.busy, a.selected = false, -1
 	a.selection.Clear()
@@ -237,6 +240,9 @@ func (a *App) sidebarView(c *ui.Context) {
 				a.treeRow = -1
 				a.loadChildren(id)
 			} else if n.Entity != nil {
+				if a.entity != nil && *n.Entity == *a.entity {
+					a.history = nil
+				}
 				a.loadEntity(*n.Entity, model.Position{})
 			} else if n.Branch {
 				if a.outline.Open.Has(id) {
@@ -263,7 +269,11 @@ func (a *App) contentView(c *ui.Context) {
 		if a.entity == nil {
 			ui.Column(c).Fill().Center().Gap(4).Children(func() {
 				ui.Text(c, "Nothing selected").FontSize(14).FontWeight(500)
-				ui.Text(c, "Open a table from the workspace.").FontSize(12).TextColor(c.Theme().TextMuted)
+				hint := "Open a table from the workspace."
+				if a.profile.Driver() == "redis" {
+					hint = "Open a key from the workspace."
+				}
+				ui.Text(c, hint).FontSize(12).TextColor(c.Theme().TextMuted)
 			})
 			return
 		}
@@ -344,6 +354,17 @@ func (a *App) statusBar(c *ui.Context) {
 		if a.busy || a.pending > 0 || a.updateActivity.pending > 0 {
 			ui.Spinner(c).Label("Working").Size(14, 14)
 		}
+		if props := a.info.Properties; len(props) > 0 && a.entity != nil {
+			length := props["Length"] + " entries"
+			if n := props["Bytes"]; n != "" {
+				length = n + " bytes"
+			}
+			expiry := props["TTL"]
+			if expiry != "No expiry" {
+				expiry = "TTL " + expiry
+			}
+			ui.Text(c, props["Type"]+"  ·  "+length+"  ·  "+expiry).FontSize(11).TextColor(c.Theme().TextMuted)
+		}
 		ui.Spacer(c)
 		if a.entity != nil {
 			warning, title := previewStatus(a.page), "Preview limit"
@@ -354,7 +375,9 @@ func (a *App) statusBar(c *ui.Context) {
 				a.showDetails(a.win, title, warning)
 			}
 			label := fmt.Sprintf("%d rows", len(a.page.Rows))
-			if a.page.Offset > 0 && len(a.page.Rows) > 0 {
+			if a.info.Properties["Type"] == "string" {
+				label = fmt.Sprintf("%d bytes", max(0, a.page.NextOffset-a.page.Offset))
+			} else if a.page.Offset > 0 && len(a.page.Rows) > 0 {
 				label = fmt.Sprintf("%d - %d", a.page.Offset+1, a.page.Offset+len(a.page.Rows))
 			}
 			ui.Text(c, label).FontSize(11).TextColor(c.Theme().TextMuted).ContextMenu(func(m *ui.Menu) {
@@ -369,12 +392,21 @@ func (a *App) statusBar(c *ui.Context) {
 				}
 			})
 			if iconButton(c, "first", "Go to first page", "first-page", a.busy || a.page.Position().First()) {
+				a.history = nil
 				a.navigatePage(model.Position{})
 			}
-			if iconButton(c, "previous", "Go to previous page", "previous-page", a.busy || a.page.Offset == 0) {
-				a.navigatePage(model.Position{Offset: max(0, a.page.Offset-a.pageSize)})
+			if iconButton(c, "previous", "Go to previous page", "previous-page", a.busy || (a.page.Offset == 0 && len(a.history) == 0)) {
+				previous := model.Position{Offset: max(0, a.page.Offset-a.pageSize)}
+				if n := len(a.history); n > 0 {
+					previous = a.history[n-1]
+					a.history = a.history[:n-1]
+				}
+				a.navigatePage(previous)
 			}
 			if iconButton(c, "next", "Go to next page", "next-page", a.busy || !a.page.HasMore) {
+				if a.page.NextCursor != "" || a.profile.Driver() == "redis" {
+					a.history = append(a.history, a.page.Position())
+				}
 				a.navigatePage(model.Position{Offset: a.page.NextOffset, Cursor: a.page.NextCursor})
 			}
 			iconButton(c, "last", "Go to last page", "last-page", true)

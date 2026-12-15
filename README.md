@@ -4,7 +4,8 @@ A free native desktop browser for database structure and bounded data previews, 
 
 - MyGo native UI written in Go; no WebView or bundled JavaScript runtime.
 - Preserves the existing workspace, connection cards and Preferences layout, with restrained light/dark palettes and automatic system appearance.
-- [22 built-in SQL connection types](https://basedeck.app/guides/sql-connections/), including PostgreSQL, MySQL, SQL Server, ClickHouse, BigQuery, Snowflake and Amazon Athena. Local clients add DuckDB and Oracle for a total of 24. Compatible servers share drivers and have their own connection settings.
+- [22 built-in SQL connection types](https://basedeck.app/guides/sql-connections/), including PostgreSQL, MySQL, SQL Server, ClickHouse, BigQuery, Snowflake and Amazon Athena. Local clients add DuckDB and Oracle for a total of 24 SQL types. Compatible servers share drivers and have their own connection settings.
+- Read-only Redis and Valkey browsing for standalone servers.
 - Lazy catalog navigation, column inspection and keys where available, paginated previews, cell copying and CSV export.
 - Run SQL queries and approve each write in your MCP client.
 - No built-in AI chat, agent launcher, SQL editor or arbitrary SQL execution.
@@ -49,6 +50,8 @@ The smoke check verifies available types and access to saved profiles when clien
 
 Run `go run ./cmd/smoke-cloud` to exercise the BigQuery, D1, Snowflake and Athena APIs through a fixture transport. It uses no cloud accounts. The warehouse checks cover authentication, pagination, nulls and result limits. BigQuery fixtures cover stored tables, external tables, views and materialized views, including bounded query pagination, nested values and JSON/CSV serialization with named fields.
 
+Run `python3 scripts/smoke-redis.py build/basedeck` with Docker to verify Redis 7 and Valkey 8 via MCP. The script creates disposable loopback-only containers and checks read-only access, database isolation and pagination.
+
 For a disposable SQL database with at least three fixture rows, check the catalog, schema, two preview pages and the optional bounded SELECT with a local profile.
 
 ```sh
@@ -67,7 +70,7 @@ go tool mygo-automation open --socket /tmp/basedeck.sock
 
 For the connection-card layout check, copy `fixture/native/connection-layout.json` to an isolated config directory as `config.json`, launch the E2E build with that directory, and attach automation. The fixture contains seven synthetic profiles; no database access is needed. With the window at 1374px wide (four columns), run `python3 scripts/smoke-connection-layout.py --session default --columns 4 --count 7`. The same check covers 800px/two columns, 1024px/three columns and 1600px/five columns. It asserts equal button widths, shared column positions and aligned footer rows, including the incomplete final row.
 
-From the welcome screen of an isolated E2E build, run `python3 scripts/smoke-connection-form.py --session default` to check distinct editor identities and retained values across the 22 built-in types, TLS/SSH controls and Preferences tabs. Add `--duckdb` and/or `--oracle` to assert that the corresponding client is detected and check its fields. It uses synthetic values without saving connections or starting MCP.
+From the welcome screen of an isolated E2E build, run `python3 scripts/smoke-connection-form.py --session default` to check distinct editor identities and retained values across the 24 built-in types, TLS/SSH controls and Preferences tabs. Add `--duckdb` and/or `--oracle` to assert that the corresponding client is detected and check its fields. It uses synthetic values without saving connections or starting MCP.
 
 ## MCP
 
@@ -94,9 +97,17 @@ Use `list_connections` and `get_connection_info` to identify a connection, then 
 | `query(connectionId, sql, namespace?, limit?)` | One analytical SELECT | Columns, rows and truncation status |
 | `execute(connectionId, sql)` | One INSERT, UPDATE or DELETE with human approval | `rowsAffected` reported by the database |
 
+### Redis and Valkey
+
+Choose Redis or Valkey, set the host and port (default 6379), then select a database index (default 0). Each connection stays in that database. Authentication, TLS and SSH tunnels are optional. Import a `redis://` or `rediss://` URL for plain or TLS connections. Cluster and Sentinel discovery are unsupported.
+
+Expand the database to scan keys. Open a key for a bounded preview, or choose **View structure** to inspect its type, length and TTL at the last refresh. Strings use 256 KiB byte ranges. Lists and sorted sets use offsets. Hashes, sets and streams use cursors. Stream entries retain field order and duplicate names. Binary keys and values use a `base64:` prefix. Literal keys with that prefix are encoded too.
+
+For MCP, pass the database node ID as `parent` and optionally supply a case-sensitive literal `search`. Scans can yield duplicates or empty pages. Follow `hasMore` and pass the returned entity unchanged to `get_entity_schema` or `read_entity`. Both SQL capabilities are disabled. BaseDeck exposes no raw Redis commands or mutations. Use an account scoped to the data you intend to browse.
+
 ### Approving SQL writes
 
-Check `supportsExecute` in `list_connections` or `get_connection_info`. SQLite, PostgreSQL, MySQL and TiDB support `execute` with clients that implement [MCP form elicitation](https://modelcontextprotocol.io/specification/latest/client/elicitation). Database permissions still apply. All other connection types support browsing and `query` only. Use a read-only account for those connections, especially on services without read-only transactions.
+Check `supportsExecute` in `list_connections` or `get_connection_info`. SQLite, PostgreSQL, MySQL and TiDB support `execute` with clients that implement [MCP form elicitation](https://modelcontextprotocol.io/specification/latest/client/elicitation). Database permissions still apply. Other SQL connections support browsing and `query` only. Use a read-only account for those connections, especially on services without read-only transactions.
 
 For example, to update several orders, pass these arguments to `execute`.
 

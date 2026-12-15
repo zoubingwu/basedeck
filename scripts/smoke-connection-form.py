@@ -57,7 +57,7 @@ def main():
     labels = [n["label"] for n in nodes if n.get("role") == "listItem"]
     assert ("DuckDB" in labels) == args.duckdb, labels
     assert ("Oracle" in labels) == args.oracle, labels
-    assert len(labels) == 22 + args.duckdb + args.oracle, labels
+    assert len(labels) == 24 + args.duckdb + args.oracle, labels
     press("listItem", "BigQuery")
     project = node("textField", "Project ID")
     assert project["id"] != host["id"], "Unrelated fields reuse the same editor"
@@ -89,6 +89,7 @@ def main():
         ("Amazon Redshift", 5439), ("Apache Doris", 9030), ("ClickHouse", 8123),
         ("CockroachDB", 26257), ("Greenplum", 5432), ("InfluxDB 3", 8181),
         ("MariaDB", 3306), ("Microsoft SQL Server", 1433), ("Oracle", 1521),
+        ("Redis", 6379), ("Valkey", 6379),
         ("SingleStore", 3306), ("StarRocks", 9030), ("Trino", 8080),
         ("Vertica", 5433), ("YugabyteDB", 5433),
     ]:
@@ -96,6 +97,8 @@ def main():
             continue
         kind(database)
         assert node("textField", "Port")["value"] == str(port), database
+        if database in ("Redis", "Valkey"):
+            assert node("textField", "Database index")["value"] == "0"
         if database == "ClickHouse":
             press("checkBox", "TLS")
             assert node("textField", "Port")["value"] == "8443"

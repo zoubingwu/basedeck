@@ -69,6 +69,8 @@ func (e *connectionEditor) selectType(kind string) {
 			}
 		}
 		switch kind {
+		case "redis", "valkey":
+			p.Options["dbName"] = "0"
 		case "athena":
 			p.Options["region"] = "us-east-1"
 			p.Options["workgroup"] = "primary"
@@ -176,6 +178,8 @@ func (e *connectionEditor) serverFields(c *ui.Context) {
 	}
 	label := "Database"
 	switch e.form.Kind {
+	case "redis", "valkey":
+		label = "Database index"
 	case "oracle":
 		label = "Service Name"
 	case "trino":
@@ -377,6 +381,10 @@ func (e *connectionEditor) importConnectionURL() {
 	}
 	kind := u.Scheme
 	switch kind {
+	case "rediss":
+		kind = "redis"
+	case "valkeys":
+		kind = "valkey"
 	case "postgresql":
 		kind = "postgres"
 	case "mssql":
@@ -395,7 +403,7 @@ func (e *connectionEditor) importConnectionURL() {
 		e.showError(e.importWindow, "Couldn’t import the connection", errors.New("Use a supported database URL scheme"))
 		return
 	}
-	if (kind == "mysql" || kind == "postgres") && e.form.Driver() == kind {
+	if (kind == "mysql" || kind == "postgres" || kind == "redis") && e.form.Driver() == kind {
 		kind = e.form.Kind
 	}
 	if !slices.ContainsFunc(e.types, func(db model.DatabaseType) bool { return db.Kind == kind }) {
@@ -410,7 +418,7 @@ func (e *connectionEditor) importConnectionURL() {
 	if u.Scheme == "http" || query.Get("sslmode") == "disable" || query.Get("tls") == "false" || query.Get("encrypt") == "disable" {
 		tls = false
 	}
-	*e.flags["useTLS"] = tls
+	*e.flags["useTLS"] = tls || u.Scheme == "rediss" || u.Scheme == "valkeys"
 	port := u.Port()
 	if port == "" {
 		port = strconv.Itoa(db.Port)
