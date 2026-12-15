@@ -43,7 +43,7 @@ type App struct {
 	outline              *ui.OutlineState[string]
 	treeRow              int
 	entity               *model.Entity
-	schema               model.Schema
+	info                 model.EntityInfo
 	page                 model.Page
 	view                 int
 	viewItems            [2]*mygo.MenuItem
@@ -243,7 +243,7 @@ func (a *App) connect(p model.Connection) {
 	a.tabs = nil
 	a.activeTab = ""
 	a.page = model.Page{}
-	a.schema = model.Schema{}
+	a.info = model.EntityInfo{}
 	a.search = ""
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	a.cancel = cancel
@@ -253,7 +253,7 @@ func (a *App) connect(p model.Connection) {
 		if err == nil {
 			profile, err = a.store.Connection(p.ID)
 		}
-		var nodes []model.Node
+		var nodes connectors.CatalogPage
 		if err == nil {
 			nodes, err = a.data.OpenCatalog(ctx, profile)
 		}
@@ -280,27 +280,22 @@ func (a *App) connect(p model.Connection) {
 		})
 	}()
 }
-func (a *App) appendCatalog(r connectors.CatalogRequest, nodes []model.Node) {
+func (a *App) appendCatalog(r connectors.CatalogRequest, page connectors.CatalogPage) {
 	ids := a.children[r.Parent]
 	if r.Parent == "" {
 		ids = a.roots
 	}
 	moreID := r.Parent + "/+"
-	if r.Offset > 0 {
+	if !r.First() {
 		ids = ids[:len(ids)-1]
 		delete(a.more, moreID)
 	}
-	limit := connectors.CatalogSize
-	// Cloud login probes can include an explicitly pinned dataset outside the listing.
-	if r.Parent == "" && (a.profile.Kind == "bigquery" || a.profile.Kind == "d1") {
-		limit = len(nodes)
-	}
-	for _, n := range nodes[:min(len(nodes), limit)] {
+	for _, n := range page.Items {
 		ids = append(ids, n.ID)
 		a.nodes[n.ID] = n
 	}
-	if len(nodes) > limit {
-		r.Offset += connectors.CatalogSize
+	if page.HasMore {
+		r.Position = model.Position{Offset: page.NextOffset, Cursor: page.NextCursor}
 		a.more[moreID] = r
 		a.nodes[moreID] = model.Node{ID: moreID, Label: "Load more…"}
 		ids = append(ids, moreID)
@@ -343,17 +338,17 @@ func (a *App) loadChildren(id string) {
 		})
 	}()
 }
-func (a *App) loadEntity(e model.Entity, offset int) {
-	a.loadPage(e, offset, false)
+func (a *App) loadEntity(e model.Entity, position model.Position) {
+	a.loadPage(e, position, false)
 }
 
-func (a *App) navigatePage(offset int) {
+func (a *App) navigatePage(position model.Position) {
 	e := *a.entity
-	reuse := a.schema.Entity == e && len(a.schema.Fields) > 0 && a.schema.Warning == ""
-	a.loadPage(e, offset, reuse)
+	reuse := a.info.Entity == e && a.info.HasMetadata() && a.info.Warning == ""
+	a.loadPage(e, position, reuse)
 }
 
-func (a *App) loadPage(e model.Entity, offset int, reuse bool) {
+func (a *App) loadPage(e model.Entity, position model.Position, reuse bool) {
 	a.rememberTab()
 	id := e.Namespace + "\x00" + e.Name
 	if a.activeTab != id {
@@ -370,9 +365,9 @@ func (a *App) loadPage(e model.Entity, offset int, reuse bool) {
 	a.selected = -1
 	a.selection.Clear()
 	if !reuse {
-		a.schema = model.Schema{}
+		a.info = model.EntityInfo{}
 	}
-	a.page = model.Page{Offset: offset}
+	a.page = model.Page{Offset: position.Offset, Cursor: position.Cursor}
 	p := a.profile
 	limit := a.pageSize
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -386,7 +381,7 @@ func (a *App) loadPage(e model.Entity, offset int, reuse bool) {
 	}
 	if !reuse {
 		go func() {
-			schema, err := a.data.Schema(ctx, p, e)
+			info, err := a.data.Inspect(ctx, p, e)
 			a.win.Update(func() {
 				if generation != a.generation {
 					return
@@ -394,14 +389,14 @@ func (a *App) loadPage(e model.Entity, offset int, reuse bool) {
 				if err != nil {
 					report(err)
 				} else {
-					a.schema = schema
+					a.info = info
 				}
 				a.rememberTab()
 			})
 		}()
 	}
 	go func() {
-		page, err := a.data.Read(ctx, p, e, limit, offset)
+		page, err := a.data.Read(ctx, p, connectors.ReadRequest{Entity: e, Limit: limit, Position: position})
 		a.win.Update(func() {
 			if generation != a.generation {
 				return
@@ -481,8 +476,8 @@ func (a *App) dataView(c *ui.Context) {
 
 func (a *App) columnWidth(index int, name string) float32 {
 	base := 220
-	if index < len(a.schema.Fields) {
-		kind := strings.ToLower(a.schema.Fields[index].Type)
+	if a.info.Schema != nil && index < len(a.info.Fields) {
+		kind := strings.ToLower(a.info.Fields[index].Type)
 		switch {
 		case strings.Contains(kind, "int"), strings.Contains(kind, "decimal"), strings.Contains(kind, "numeric"), strings.Contains(kind, "float"), strings.Contains(kind, "double"), strings.Contains(kind, "real"):
 			base = 140
@@ -524,11 +519,14 @@ func (a *App) copySelection() {
 	}
 }
 func (a *App) structureView(c *ui.Context) {
+	if a.info.Schema == nil {
+		return
+	}
 	cols := []ui.TableColumn{{Title: "Field", Width: 200}, {Title: "Type", Width: 180}, {Title: "Nullable", Width: 85}, {Title: "Key", Width: 80}, {Title: "Default", Width: 180}, {Title: "Description", Width: 280}}
 	a.fieldState.RowHeight = 30
 	c.Key("structure-grid")
-	ui.Table(c, &a.fieldState, cols, len(a.schema.Fields), func(row, col int) {
-		f := a.schema.Fields[row]
+	ui.Table(c, &a.fieldState, cols, len(a.info.Fields), func(row, col int) {
+		f := a.info.Fields[row]
 		value := ""
 		switch col {
 		case 0:
@@ -554,10 +552,10 @@ func (a *App) structureView(c *ui.Context) {
 		}
 		ui.Text(c, value).SingleLine()
 	}).Grow(1).FillWidth()
-	if len(a.schema.Indexes) > 0 {
-		ui.Scroll(c).Height(min(140, float32(len(a.schema.Indexes))*26+28)).Gap(6).Children(func() {
+	if len(a.info.Indexes) > 0 {
+		ui.Scroll(c).Height(min(140, float32(len(a.info.Indexes))*26+28)).Gap(6).Children(func() {
 			ui.Text(c, "Indexes").Bold()
-			for _, index := range a.schema.Indexes {
+			for _, index := range a.info.Indexes {
 				suffix := ""
 				if index.Unique {
 					suffix = " · unique"
@@ -566,10 +564,10 @@ func (a *App) structureView(c *ui.Context) {
 			}
 		})
 	}
-	if len(a.schema.ForeignKeys) > 0 {
-		ui.Scroll(c).Height(min(120, float32(len(a.schema.ForeignKeys))*26+28)).Gap(6).Children(func() {
+	if len(a.info.ForeignKeys) > 0 {
+		ui.Scroll(c).Height(min(120, float32(len(a.info.ForeignKeys))*26+28)).Gap(6).Children(func() {
 			ui.Text(c, "Relationships").Bold()
-			for _, key := range a.schema.ForeignKeys {
+			for _, key := range a.info.ForeignKeys {
 				ui.Text(c, strings.Join(key.Columns, ", ")+" → "+key.Table+" ("+strings.Join(key.RefColumns, ", ")+")").Selectable()
 			}
 		})

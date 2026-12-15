@@ -20,7 +20,7 @@ type workspaceTab struct {
 	ID             string
 	Entity         model.Entity
 	Page           model.Page
-	Schema         model.Schema
+	Info           model.EntityInfo
 	View, PageSize int
 	Ready          bool
 }
@@ -30,8 +30,8 @@ func (a *App) rememberTab() {
 		if tab.ID != a.activeTab {
 			continue
 		}
-		tab.Page, tab.Schema, tab.View, tab.PageSize = a.page, a.schema, a.view, a.pageSize
-		tab.Ready = len(a.page.Columns) > 0 && len(a.schema.Fields) > 0
+		tab.Page, tab.Info, tab.View, tab.PageSize = a.page, a.info, a.view, a.pageSize
+		tab.Ready = len(a.page.Columns) > 0 && a.info.HasMetadata()
 		return
 	}
 }
@@ -62,13 +62,13 @@ func (a *App) activateEntity(entity model.Entity) {
 			break
 		}
 	}
-	a.page, a.schema, a.pageSize = chosen.Page, chosen.Schema, chosen.PageSize
+	a.page, a.info, a.pageSize = chosen.Page, chosen.Info, chosen.PageSize
 	a.setTableView(chosen.View)
 	a.busy, a.selected = false, -1
 	a.selection.Clear()
 	a.rowState.ScrollTo(0, ui.Start)
 	if !chosen.Ready {
-		a.loadEntity(entity, chosen.Page.Offset)
+		a.loadEntity(entity, chosen.Page.Position())
 	}
 }
 func (a *App) closeTab(id string) {
@@ -88,7 +88,7 @@ func (a *App) closeTab(id string) {
 	a.entity = nil
 	a.syncViewMenu()
 	a.page = model.Page{}
-	a.schema = model.Schema{}
+	a.info = model.EntityInfo{}
 	a.busy = false
 	if len(a.tabs) > 0 {
 		a.activateEntity(a.tabs[min(index, len(a.tabs)-1)].Entity)
@@ -96,7 +96,7 @@ func (a *App) closeTab(id string) {
 }
 func (a *App) refreshPage() {
 	a.data.ClearSchemas(a.connectionID)
-	a.loadEntity(*a.entity, a.page.Offset)
+	a.loadEntity(*a.entity, a.page.Position())
 }
 
 func (a *App) disconnect() {
@@ -237,7 +237,7 @@ func (a *App) sidebarView(c *ui.Context) {
 				a.treeRow = -1
 				a.loadChildren(id)
 			} else if n.Entity != nil {
-				a.loadEntity(*n.Entity, 0)
+				a.loadEntity(*n.Entity, model.Position{})
 			} else if n.Branch {
 				if a.outline.Open.Has(id) {
 					a.outline.Open.Remove(id)
@@ -348,7 +348,7 @@ func (a *App) statusBar(c *ui.Context) {
 		if a.entity != nil {
 			warning, title := previewStatus(a.page), "Preview limit"
 			if a.view == 1 {
-				warning, title = a.schema.Warning, "Schema warning"
+				warning, title = a.info.Warning, "Schema warning"
 			}
 			if warning != "" && iconButton(c, "warning", title, "table-warning", false) {
 				a.showDetails(a.win, title, warning)
@@ -368,14 +368,14 @@ func (a *App) statusBar(c *ui.Context) {
 					a.exportPage(a.entity.Name, a.page)
 				}
 			})
-			if iconButton(c, "first", "Go to first page", "first-page", a.busy || a.page.Offset == 0) {
-				a.navigatePage(0)
+			if iconButton(c, "first", "Go to first page", "first-page", a.busy || a.page.Position().First()) {
+				a.navigatePage(model.Position{})
 			}
 			if iconButton(c, "previous", "Go to previous page", "previous-page", a.busy || a.page.Offset == 0) {
-				a.navigatePage(max(0, a.page.Offset-a.pageSize))
+				a.navigatePage(model.Position{Offset: max(0, a.page.Offset-a.pageSize)})
 			}
 			if iconButton(c, "next", "Go to next page", "next-page", a.busy || !a.page.HasMore) {
-				a.navigatePage(a.page.NextOffset)
+				a.navigatePage(model.Position{Offset: a.page.NextOffset, Cursor: a.page.NextCursor})
 			}
 			iconButton(c, "last", "Go to last page", "last-page", true)
 			if !a.busy {

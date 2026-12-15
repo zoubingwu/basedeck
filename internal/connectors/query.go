@@ -26,7 +26,8 @@ type QueryResult struct {
 	Truncated bool     `json:"truncated"`
 }
 
-func (s *Service) Query(ctx context.Context, p model.Connection, input, namespace string, limit int) (QueryResult, error) {
+func (c sqlBackend) Query(ctx context.Context, input, namespace string, limit int) (QueryResult, error) {
+	s, p := c.service, c.profile
 	if limit < 1 || limit > MaxRows {
 		return QueryResult{}, fmt.Errorf("limit must be between 1 and %d", MaxRows)
 	}

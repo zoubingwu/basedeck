@@ -320,9 +320,9 @@ func (s *Service) bqTable(ctx context.Context, p model.Connection, e model.Entit
 	err := s.request(ctx, p, "GET", bqBase(p)+"/datasets/"+esc(e.Namespace)+"/tables/"+esc(e.Name), nil, &table)
 	return table, err
 }
-func (s *Service) bigQuerySchema(ctx context.Context, p model.Connection, e model.Entity) (model.Schema, error) {
+func (s *Service) bigQuerySchema(ctx context.Context, p model.Connection, e model.Entity) (model.EntityInfo, error) {
 	t, err := s.bqTable(ctx, p, e)
-	result := model.Schema{Entity: e, Fields: []model.Field{}}
+	result := model.EntityInfo{Entity: e, Schema: &model.Schema{Fields: []model.Field{}}}
 	if err != nil {
 		return result, err
 	}

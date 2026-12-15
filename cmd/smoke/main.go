@@ -88,29 +88,31 @@ func main() {
 	defer data.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	nodes, err := data.Catalog(ctx, p, "")
+	nodesPage, err := data.Browse(ctx, p, connectors.CatalogRequest{})
 	must(err)
+	nodes := nodesPage.Items
 	check(len(nodes) == 1, "SQLite root missing")
-	tables, err := data.Catalog(ctx, p, nodes[0].ID)
+	tablesPage, err := data.Browse(ctx, p, connectors.CatalogRequest{Parent: nodes[0].ID})
 	must(err)
+	tables := tablesPage.Items
 	check(len(tables) == 2, "table/view catalog mismatch")
 	entity := model.Entity{Namespace: "main", Name: "inventory", Kind: "table"}
-	schema, err := data.Schema(ctx, p, entity)
+	schema, err := data.Inspect(ctx, p, entity)
 	must(err)
 	check(len(schema.Fields) == 4 && schema.Fields[0].PrimaryKey, "schema fields/primary key missing")
-	page, err := data.Read(ctx, p, entity, 2, 0)
+	page, err := data.Read(ctx, p, connectors.ReadRequest{Entity: entity, Limit: 2})
 	must(err)
 	check(len(page.Rows) == 2 && page.HasMore && page.NextOffset == 2, "preview pagination failed")
 	check(page.Rows[0][1] == "中文船舶" && page.Rows[0][3] == nil, "Unicode/NULL changed")
-	page, err = data.Read(ctx, p, entity, 2, 2)
+	page, err = data.Read(ctx, p, connectors.ReadRequest{Entity: entity, Limit: 2, Position: model.Position{Offset: 2}})
 	must(err)
 	check(len(page.Rows) == 1 && !page.HasMore && page.NextOffset == 3, "last-page pagination failed")
-	_, err = data.Read(ctx, p, entity, 501, 0)
+	_, err = data.Read(ctx, p, connectors.ReadRequest{Entity: entity, Limit: 501})
 	check(err != nil, "row limit not enforced")
-	escaped, err := data.Schema(ctx, p, model.Entity{Namespace: "main", Name: `inventory"; DROP TABLE inventory; --`})
+	escaped, err := data.Inspect(ctx, p, model.Entity{Namespace: "main", Name: `inventory"; DROP TABLE inventory; --`})
 	must(err)
 	check(len(escaped.Fields) == 0, "identifier escaping failed")
-	after, err := data.Schema(ctx, p, entity)
+	after, err := data.Inspect(ctx, p, entity)
 	must(err)
 	check(len(after.Fields) == 4, "identifier changed the database")
 	checkOversizedPreview(ctx, dbPath, data, p)
@@ -139,6 +141,7 @@ func main() {
 	}
 	slices.Sort(names)
 	check(slices.Equal(names, []string{"browse_catalog", "execute", "get_connection_info", "get_entity_schema", "list_connections", "query", "read_entity"}), "unexpected MCP tool surface")
+	checkCatalogPages(ctx, session, dbPath, nodes[0].ID, entity)
 	analytical := func(query string, limit int) *mcp.CallToolResult {
 		out, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "query", Arguments: map[string]any{"connectionId": "old-id", "sql": query, "limit": limit}})
 		must(err)
@@ -252,7 +255,7 @@ func checkCSVExport(ctx context.Context, path string, data *connectors.Service, 
 		_, err = db.Exec("INSERT INTO csv_values VALUES(?,?,NULL)", i+1, value)
 		must(err)
 	}
-	page, err := data.Read(ctx, p, model.Entity{Namespace: "main", Name: "csv_values"}, 10, 0)
+	page, err := data.Read(ctx, p, connectors.ReadRequest{Entity: model.Entity{Namespace: "main", Name: "csv_values"}, Limit: 10})
 	must(err)
 	var out strings.Builder
 	must(page.WriteCSV(&out))
@@ -276,11 +279,11 @@ func checkOversizedPreview(ctx context.Context, path string, data *connectors.Se
 	_, err = db.Exec("INSERT INTO oversized VALUES(3,?)", strings.Repeat("界\"\\\n", connectors.MaxBytes/6))
 	must(err)
 	entity := model.Entity{Namespace: "main", Name: "oversized", Kind: "table"}
-	page, err := data.Read(ctx, p, entity, 2, 0)
+	page, err := data.Read(ctx, p, connectors.ReadRequest{Entity: entity, Limit: 2})
 	must(err)
 	check(len(page.Rows) == 1 && page.HasMore && page.Truncated && page.NextOffset == 1, "byte-limited page lost its first row")
 	for offset := page.NextOffset; offset < 4; {
-		page, err = data.Read(ctx, p, entity, 2, offset)
+		page, err = data.Read(ctx, p, connectors.ReadRequest{Entity: entity, Limit: 2, Position: model.Position{Offset: offset}})
 		must(err)
 		check(page.NextOffset > offset, "oversized row traps pagination on an empty page")
 		encoded, err := json.Marshal(page.Rows)
@@ -324,4 +327,51 @@ func checkProviderSecrets(ctx context.Context, dir string, store *storage.Store,
 	check(len(saved.EncryptedOptions) == 0 && saved.String("apiToken") == "", "token crossed connection types")
 	must(store.DeleteConnection(p.ID))
 	fmt.Println("PASS: encrypted warehouse credentials, MCP redaction and token isolation across provider changes")
+}
+
+func checkCatalogPages(ctx context.Context, session *mcp.ClientSession, path, parent string, entity model.Entity) {
+	db, err := sql.Open("sqlite", path)
+	must(err)
+	defer db.Close()
+	tx, err := db.BeginTx(ctx, nil)
+	must(err)
+	defer tx.Rollback()
+	for i := 0; i <= connectors.CatalogSize; i++ {
+		_, err = tx.ExecContext(ctx, fmt.Sprintf("CREATE VIEW catalog_%03d AS SELECT id FROM inventory", i))
+		must(err)
+	}
+	must(tx.Commit())
+	call := func(name string, args map[string]any) *mcp.CallToolResult {
+		args["connectionId"] = "old-id"
+		out, err := session.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: args})
+		must(err)
+		return out
+	}
+	schema := call("get_entity_schema", map[string]any{"entity": entity})
+	raw, err := json.Marshal(schema.StructuredContent)
+	must(err)
+	var legacy struct{ Fields []model.Field }
+	must(json.Unmarshal(raw, &legacy))
+	check(!schema.IsError && len(legacy.Fields) == 4, "missing MCP schema fields")
+	for _, offset := range []int{0, connectors.CatalogSize} {
+		out := call("browse_catalog", map[string]any{"parent": parent, "search": "catalog_", "offset": offset})
+		check(!out.IsError, "catalog page failed")
+		var page connectors.CatalogPage
+		raw, err := json.Marshal(out.StructuredContent)
+		must(err)
+		must(json.Unmarshal(raw, &page))
+		end := min(offset+connectors.CatalogSize, connectors.CatalogSize+1)
+		check(page.HasMore == (offset == 0) && page.NextOffset == end && page.NextCursor == "", "incorrect MCP catalog continuation")
+		check(len(page.Items) == end-offset && page.Items[0].Label == fmt.Sprintf("catalog_%03d", offset), "incorrect MCP catalog window")
+	}
+	for _, name := range []string{"browse_catalog", "read_entity"} {
+		args := map[string]any{"cursor": "opaque"}
+		if name == "read_entity" {
+			args["entity"] = entity
+		}
+		check(call(name, args).IsError, "SQL accepted a cursor")
+		args["offset"] = 1
+		check(call(name, args).IsError, "mixed pagination accepted")
+	}
+	fmt.Println("PASS: MCP schema compatibility, catalog search across two pages and SQL cursor rejection")
 }

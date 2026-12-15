@@ -52,11 +52,12 @@ func run(file, namespace, name, query string) error {
 	if err != nil {
 		return err
 	}
-	for _, root := range roots {
+	for _, root := range roots.Items {
 		if root.Label != namespace {
 			continue
 		}
-		nodes, err := service.Catalog(ctx, p, root.ID)
+		nodesPage, err := service.Browse(ctx, p, connectors.CatalogRequest{Parent: root.ID})
+		nodes := nodesPage.Items
 		if err != nil {
 			return err
 		}
@@ -70,7 +71,7 @@ func run(file, namespace, name, query string) error {
 }
 
 func verifyTable(ctx context.Context, service *connectors.Service, p model.Connection, entity model.Entity, query string) error {
-	schema, err := service.Schema(ctx, p, entity)
+	schema, err := service.Inspect(ctx, p, entity)
 	if err != nil {
 		return err
 	}
@@ -80,7 +81,7 @@ func verifyTable(ctx context.Context, service *connectors.Service, p model.Conne
 	if schema.Warning != "" {
 		return fmt.Errorf("%s", schema.Warning)
 	}
-	page, err := service.Read(ctx, p, entity, 2, 0)
+	page, err := service.Read(ctx, p, connectors.ReadRequest{Entity: entity, Limit: 2})
 	if err != nil {
 		return err
 	}
@@ -90,7 +91,7 @@ func verifyTable(ctx context.Context, service *connectors.Service, p model.Conne
 	if page.NextOffset != 2 || page.Truncated {
 		return fmt.Errorf("unexpected first page boundary")
 	}
-	next, err := service.Read(ctx, p, entity, 2, page.NextOffset)
+	next, err := service.Read(ctx, p, connectors.ReadRequest{Entity: entity, Limit: 2, Position: model.Position{Offset: page.NextOffset}})
 	if err != nil {
 		return err
 	}

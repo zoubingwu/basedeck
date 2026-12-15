@@ -14,7 +14,19 @@ import (
 
 // OpenCatalog checks a new login without borrowing a previous session or
 // disturbing concurrent reads. Test Connection and the workspace both use it.
-func (s *Service) OpenCatalog(ctx context.Context, p model.Connection) ([]model.Node, error) {
+func (c sqlBackend) OpenCatalog(ctx context.Context) (CatalogPage, error) {
+	roots, err := c.service.openSQLCatalog(ctx, c.profile)
+	if err != nil {
+		return CatalogPage{}, err
+	}
+	// Cloud login probes can include a pinned dataset outside the listing.
+	if c.profile.Kind == "bigquery" || c.profile.Kind == "d1" {
+		return CatalogPage{Items: roots}, nil
+	}
+	return offsetPage(roots, 0), nil
+}
+
+func (s *Service) openSQLCatalog(ctx context.Context, p model.Connection) ([]model.Node, error) {
 	if model.Database(p.Kind).SupportsSSH() {
 		h, err := s.database(ctx, p)
 		if err != nil {

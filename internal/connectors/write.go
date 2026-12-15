@@ -39,7 +39,8 @@ func ValidateWrite(kind, input string) error {
 	return validateSyntax(kind, stmt)
 }
 
-func (s *Service) Execute(ctx context.Context, p model.Connection, input string) (int64, error) {
+func (c writableSQL) Execute(ctx context.Context, input string) (int64, error) {
+	s, p := c.service, c.profile
 	if err := ValidateWrite(p.Kind, input); err != nil {
 		return 0, err
 	}

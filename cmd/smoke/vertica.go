@@ -89,7 +89,7 @@ func acceptVerticaStartup(listener *net.TCPListener) net.Conn {
 func checkConcurrentSQLite(ctx context.Context, s *connectors.Service, dbPath string) {
 	ready := make(chan error, 1)
 	go func() {
-		_, err := s.Catalog(ctx, model.Connection{Kind: "sqlite", Options: map[string]any{"filePath": dbPath}}, "")
+		_, err := s.Browse(ctx, model.Connection{Kind: "sqlite", Options: map[string]any{"filePath": dbPath}}, connectors.CatalogRequest{})
 		ready <- err
 	}()
 	select {

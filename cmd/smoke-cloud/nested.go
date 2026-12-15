@@ -66,7 +66,7 @@ func checkNestedBigQuery(ctx context.Context, p model.Connection) {
 	want, err := json.Marshal(expected)
 	must(err)
 	for _, name := range []string{"inventory", "inventory_view", "inventory_external", "inventory_materialized"} {
-		page, err := service.Read(ctx, p, model.Entity{Namespace: "dataset", Name: name}, 2, 0)
+		page, err := service.Read(ctx, p, connectors.ReadRequest{Entity: model.Entity{Namespace: "dataset", Name: name}, Limit: 2})
 		must(err)
 		got, err := json.Marshal(page.Rows)
 		must(err)

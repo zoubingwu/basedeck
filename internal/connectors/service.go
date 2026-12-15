@@ -34,8 +34,8 @@ type handle struct {
 	tunnel    *sshTunnel
 }
 type Service struct {
-	catalogs   metadataCache[[]model.Node]
-	schemas    metadataCache[model.Schema]
+	catalogs   metadataCache[CatalogPage]
+	schemas    metadataCache[model.EntityInfo]
 	querySlots chan struct{}
 	mu         sync.Mutex
 	pools      map[[32]byte]*handle
@@ -305,37 +305,32 @@ func rootNodes(kind string, page model.Page, err error) ([]model.Node, error) {
 
 const CatalogSize = 200
 
-type CatalogRequest struct {
-	Search string
-	Parent string
-	Offset int
+func offsetPage(nodes []model.Node, offset int) CatalogPage {
+	end := min(len(nodes), CatalogSize)
+	return CatalogPage{Items: nodes[:end], HasMore: end < len(nodes), NextOffset: offset + end}
 }
 
-func (s *Service) Catalog(ctx context.Context, p model.Connection, parent string) ([]model.Node, error) {
-	return s.Browse(ctx, p, CatalogRequest{Parent: parent})
-}
-
-// Browse returns one extra node when another page exists.
-func (s *Service) Browse(ctx context.Context, p model.Connection, r CatalogRequest) ([]model.Node, error) {
-	if r.Offset < 0 || r.Offset > int(^uint(0)>>1)-CatalogSize-1 {
-		return nil, errors.New("invalid catalog offset")
+func (c sqlBackend) Browse(ctx context.Context, r CatalogRequest) (CatalogPage, error) {
+	if r.Cursor != "" {
+		return CatalogPage{}, errors.New("SQL catalogs require offset pagination")
+	}
+	if r.Offset > int(^uint(0)>>1)-CatalogSize-1 {
+		return CatalogPage{}, errors.New("invalid catalog offset")
 	}
 	if r.Search != "" && (r.Parent == "" || !validName(r.Search)) {
-		return nil, errors.New("table search requires a parent and a valid search string")
+		return CatalogPage{}, errors.New("table search requires a parent and a valid search string")
 	}
-	return s.catalogs.get(ctx, p, r, func(ctx context.Context) ([]model.Node, error) {
-		return s.browse(ctx, p, r)
+	s, p := c.service, c.profile
+	return s.catalogs.get(ctx, p, r, func(ctx context.Context) (CatalogPage, error) {
+		nodes, err := s.catalogWindow(ctx, p, r)
+		if err != nil {
+			return CatalogPage{}, err
+		}
+		if p.Kind == "bigquery" || (r.Parent == "" && (p.Kind == "d1" || p.Kind == "sqlite" || p.Kind == "libsql")) {
+			nodes = nodes[min(len(nodes), r.Offset):]
+		}
+		return offsetPage(nodes, r.Offset), nil
 	})
-}
-func (s *Service) browse(ctx context.Context, p model.Connection, r CatalogRequest) ([]model.Node, error) {
-	nodes, err := s.catalogWindow(ctx, p, r)
-	if err != nil {
-		return nil, err
-	}
-	if p.Kind == "bigquery" || (p.Kind == "d1" && r.Parent == "") || ((p.Kind == "sqlite" || p.Kind == "libsql") && r.Parent == "") {
-		nodes = nodes[min(len(nodes), r.Offset):]
-	}
-	return nodes[:min(len(nodes), CatalogSize+1)], nil
 }
 
 func (s *Service) catalogWindow(ctx context.Context, p model.Connection, r CatalogRequest) ([]model.Node, error) {
@@ -381,17 +376,18 @@ func (s *Service) catalogWindow(ctx context.Context, p model.Connection, r Catal
 	return items, nil
 }
 
-func (s *Service) Schema(ctx context.Context, p model.Connection, e model.Entity) (model.Schema, error) {
-	return s.schemas.get(ctx, p, e, func(ctx context.Context) (model.Schema, error) { return s.schema(ctx, p, e) })
+func (c sqlBackend) Inspect(ctx context.Context, e model.Entity) (model.EntityInfo, error) {
+	s, p := c.service, c.profile
+	return s.schemas.get(ctx, p, e, func(ctx context.Context) (model.EntityInfo, error) { return s.schema(ctx, p, e) })
 }
-func (s *Service) schema(ctx context.Context, p model.Connection, e model.Entity) (model.Schema, error) {
+func (s *Service) schema(ctx context.Context, p model.Connection, e model.Entity) (model.EntityInfo, error) {
 	if !validName(e.Name) || !validName(e.Namespace) {
-		return model.Schema{}, errors.New("namespace and entity name are required")
+		return model.EntityInfo{}, errors.New("namespace and entity name are required")
 	}
 	if p.Kind == "bigquery" {
 		return s.bigQuerySchema(ctx, p, e)
 	}
-	result := model.Schema{Entity: e, Fields: []model.Field{}}
+	result := model.EntityInfo{Entity: e, Schema: &model.Schema{Fields: []model.Field{}}}
 	if err := checkNamespace(p.Kind, e.Namespace); err != nil {
 		return result, err
 	}
@@ -436,8 +432,13 @@ func (s *Service) schema(ctx context.Context, p model.Connection, e model.Entity
 	return s.finishSchema(ctx, p, result)
 }
 
-func (s *Service) Read(ctx context.Context, p model.Connection, e model.Entity, limit, offset int) (model.Page, error) {
-	if limit < 1 || limit > MaxRows || offset < 0 || offset > 1_000_000 {
+func (c sqlBackend) Read(ctx context.Context, r ReadRequest) (model.Page, error) {
+	if r.Cursor != "" {
+		return model.Page{}, errors.New("SQL reads require offset pagination")
+	}
+	s, p := c.service, c.profile
+	e, limit, offset := r.Entity, r.Limit, r.Offset
+	if offset > 1_000_000 {
 		return model.Page{}, errors.New("limit must be 1–500 and offset 0–1000000")
 	}
 	if !validName(e.Name) || !validName(e.Namespace) {

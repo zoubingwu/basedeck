@@ -133,7 +133,7 @@ func (c *metadataCache[T]) get(ctx context.Context, p model.Connection, request 
 func (c *metadataCache[T]) run(ctx context.Context, key metadataKey, f *metadataFlight[T], load func(context.Context) (T, error)) {
 	defer f.cancel()
 	f.result, f.err = load(ctx)
-	schema, isSchema := any(f.result).(model.Schema)
+	schema, isSchema := any(f.result).(model.EntityInfo)
 	if f.err == nil && ctx.Err() == nil {
 		f.data, _ = json.Marshal(f.result)
 	}

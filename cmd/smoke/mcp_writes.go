@@ -42,9 +42,14 @@ func checkExecute(ctx context.Context, exe string, store *storage.Store, noForms
 		info := call(client, &mcp.CallToolParams{Name: "get_connection_info", Arguments: map[string]any{"connectionId": "old-id"}})
 		raw, err := json.Marshal(info.StructuredContent)
 		must(err)
-		var access struct{ SupportsExecute bool }
+		var access struct {
+			SupportsExecute bool
+			Capabilities    struct{ Browse, Inspect, Read, SQLQuery, SQLWrite bool }
+		}
 		must(json.Unmarshal(raw, &access))
-		check(access.SupportsExecute == (client == session), "incorrect MCP write capabilities")
+		caps := access.Capabilities
+		check(caps.Browse && caps.Inspect && caps.Read && caps.SQLQuery, "missing MCP read capabilities")
+		check(caps.SQLWrite == access.SupportsExecute && access.SupportsExecute == (client == session), "incorrect MCP write capabilities")
 	}
 	const insert = "INSERT INTO inventory (id, title) VALUES (4, 'O''Brien; 中文'), (5, 'second');"
 	args := map[string]string{"connectionId": "old-id", "sql": insert}

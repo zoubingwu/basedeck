@@ -93,20 +93,56 @@ type ForeignKey struct {
 	Table      string   `json:"table"`
 	RefColumns []string `json:"refColumns"`
 }
+
+// Embed relational metadata to preserve the flat get_entity_schema response.
+type EntityInfo struct {
+	*Schema
+	Warning    string            `json:"warning,omitempty"`
+	Properties map[string]string `json:"properties,omitempty"`
+	Entity     Entity            `json:"entity"`
+}
+
+func (i EntityInfo) HasMetadata() bool {
+	return len(i.Properties) > 0 || (i.Schema != nil && len(i.Fields) > 0)
+}
+
 type Schema struct {
-	Entity      Entity       `json:"entity"`
 	Fields      []Field      `json:"fields"`
 	Indexes     []Index      `json:"indexes,omitempty"`
 	ForeignKeys []ForeignKey `json:"foreignKeys,omitempty"`
-	Warning     string       `json:"warning,omitempty"`
 }
+
+// Position identifies a page. The zero value starts a new traversal.
+type Position struct {
+	Offset int    `json:"offset,omitempty"`
+	Cursor string `json:"cursor,omitempty"`
+}
+
+func (p Position) First() bool { return p == Position{} }
+
+func (p Position) Validate() error {
+	if p.Offset < 0 {
+		return fmt.Errorf("offset must not be negative")
+	}
+	if p.Cursor != "" && p.Offset != 0 {
+		return fmt.Errorf("use either cursor or offset")
+	}
+	return nil
+}
+
 type Page struct {
+	Cursor     string   `json:"-"`
+	NextCursor string   `json:"nextCursor,omitempty"`
 	Columns    []string `json:"columns"`
 	Rows       [][]any  `json:"rows"`
 	HasMore    bool     `json:"hasMore"`
 	Offset     int      `json:"offset"`
 	NextOffset int      `json:"nextOffset"`
 	Truncated  bool     `json:"truncated,omitempty"`
+}
+
+func (p Page) Position() Position {
+	return Position{Offset: p.Offset, Cursor: p.Cursor}
 }
 
 func Value(v any) string {
