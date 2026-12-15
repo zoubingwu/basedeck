@@ -9,6 +9,11 @@ import (
 )
 
 func (a *App) installMenu(version string) {
+	quick := &mygo.MenuItem{Label: "Quick Access…", Accelerator: "CmdOrCtrl+P", Click: func(*mygo.MenuItem, *mygo.Window) {
+		if mygo.FocusedWindow() == a.win {
+			a.win.Update(a.openQuickAccess)
+		}
+	}}
 	settings := &mygo.MenuItem{Label: "Settings…", Accelerator: "CmdOrCtrl+,", Click: func(*mygo.MenuItem, *mygo.Window) { a.openSettings() }}
 	updates := &mygo.MenuItem{Label: "Check for Updates…", Click: func(*mygo.MenuItem, *mygo.Window) { a.win.Update(a.checkUpdates) }}
 	appMenu := &mygo.MenuItem{Label: "BaseDeck", Submenu: []*mygo.MenuItem{settings, updates}}
@@ -43,7 +48,7 @@ func (a *App) installMenu(version string) {
 	}
 	mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
 		appMenu, {Role: mygo.RoleEditMenu},
-		{Label: "View", Submenu: []*mygo.MenuItem{a.viewItems[0], a.viewItems[1], mygo.Separator(), {Role: mygo.RoleToggleFullScreen}}},
+		{Label: "View", Submenu: []*mygo.MenuItem{quick, mygo.Separator(), a.viewItems[0], a.viewItems[1], mygo.Separator(), {Role: mygo.RoleToggleFullScreen}}},
 		{Role: mygo.RoleWindowMenu}, help,
 	}))
 	a.win.OnFocus(a.syncViewMenu)
