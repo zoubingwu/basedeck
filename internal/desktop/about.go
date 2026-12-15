@@ -20,35 +20,17 @@ func readBuildDetails(version string) []buildDetail {
 	details := []buildDetail{
 		{label: "Version", value: cmp.Or(mygo.App.Version(), version)},
 		{label: "Platform", value: cmp.Or(system, runtime.GOOS) + " (" + runtime.GOARCH + ")"},
-		{label: "Go", value: strings.TrimPrefix(runtime.Version(), "go")},
 	}
 	info, ok := debug.ReadBuildInfo()
 	if !ok {
 		return details
 	}
-	for _, dep := range info.Deps {
-		if dep.Path == "github.com/egoist/mygo" {
-			if dep.Replace != nil {
-				dep = dep.Replace
-			}
-			details = append(details, buildDetail{label: "MyGo", value: cmp.Or(dep.Version, "Local")})
+	for _, setting := range info.Settings {
+		if setting.Key == "vcs.revision" && setting.Value != "" {
+			revision := setting.Value
+			details = append(details, buildDetail{label: "Commit", value: revision[:min(12, len(revision))]})
 			break
 		}
-	}
-	var revision, committed string
-	for _, setting := range info.Settings {
-		switch setting.Key {
-		case "vcs.revision":
-			revision = setting.Value
-		case "vcs.time":
-			committed = setting.Value
-		}
-	}
-	if revision != "" {
-		details = append(details, buildDetail{label: "Commit", value: revision[:min(12, len(revision))]})
-	}
-	if date, err := time.Parse(time.RFC3339, committed); err == nil {
-		details = append(details, buildDetail{label: "Commit date", value: date.UTC().Format("2006-01-02 15:04 UTC")})
 	}
 	return details
 }
