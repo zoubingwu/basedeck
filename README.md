@@ -5,6 +5,7 @@ A free native desktop browser for database structure and bounded data previews, 
 - MyGo native UI written in Go; no WebView or bundled JavaScript runtime.
 - Preserves the existing workspace, connection cards and Preferences layout, with restrained light/dark palettes and automatic system appearance.
 - [22 built-in SQL connection types](https://basedeck.app/guides/sql-connections/), including PostgreSQL, MySQL, SQL Server, ClickHouse, BigQuery, Snowflake and Amazon Athena. Local clients add DuckDB and Oracle for a total of 24 SQL types. Compatible servers share drivers and have their own connection settings.
+- Read-only MongoDB and Firestore collections with nested JSON previews.
 - Read-only Redis and Valkey browsing for standalone servers.
 - Lazy catalog navigation, column inspection and keys where available, paginated previews, cell copying and CSV export.
 - Run SQL queries and approve each write in your MCP client.
@@ -118,6 +119,13 @@ Only use the SQL tools when `capabilities.sqlQuery` or `capabilities.sqlWrite`, 
 | --- | --- | --- |
 | `query_sql(connectionId, sql, namespace?, limit?)` | One analytical SELECT | Columns, rows and truncation status |
 | `execute_sql(connectionId, sql)` | One INSERT, UPDATE or DELETE with human approval | `rowsAffected` reported by the database |
+
+### Document databases
+
+- **MongoDB** takes a `mongodb://` or `mongodb+srv://` URI and an explicit database name. The URI is stored as an encrypted secret. Use a read-only identity with collection listing, index listing and find permissions. Results use relaxed Extended JSON and page by offset in `_id` order.
+- **Firestore** takes a project ID, database ID (defaults to `(default)`) and service account JSON. Grant read and list access. Only top-level collections are listed. Document reads can incur charges. Firestore preserves tagged field values and pages by cursor.
+
+Expand the database and select a collection. Double-click a document for formatted JSON. In MCP, `inspect_entity` returns collection properties under `document`. The `read_entity` result contains a `document` array with `id` and `fields` for each record. Both providers are read-only.
 
 ### Redis and Valkey
 

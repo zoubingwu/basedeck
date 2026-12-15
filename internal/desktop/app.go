@@ -517,6 +517,9 @@ func (a *App) dataView(c *ui.Context) {
 }
 
 func (a *App) columnWidth(index int, name string) float32 {
+	if a.entity != nil && a.entity.Kind == "collection" && index == 1 {
+		return 800
+	}
 	base := 220
 	if a.info.Schema != nil && index < len(a.info.Fields) {
 		kind := strings.ToLower(a.info.Fields[index].Type)

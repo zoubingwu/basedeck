@@ -18,6 +18,8 @@ import (
 	"golang.org/x/oauth2/google"
 )
 
+var errCloudSize = errors.New("cloud response exceeded 8 MiB")
+
 type cloudAPIError struct {
 	status int
 	cause  error
@@ -40,11 +42,16 @@ func (s *Service) request(ctx context.Context, p model.Connection, method, path 
 	}
 	base := "https://api.cloudflare.com/client/v4"
 	token := p.String("apiToken")
-	if p.Kind == "bigquery" {
+	if p.Kind == "bigquery" || p.Kind == "firestore" {
 		base = "https://bigquery.googleapis.com/bigquery/v2"
-		t, err := s.bigQueryToken(ctx, p.String("serviceAccountJson"))
+		scope := "bigquery.readonly"
+		if p.Kind == "firestore" {
+			base = "https://firestore.googleapis.com/v1"
+			scope = "datastore"
+		}
+		t, err := s.googleToken(ctx, p.String("serviceAccountJson"), scope)
 		if err != nil {
-			return fmt.Errorf("BigQuery authentication failed: %w", err)
+			return errors.New("Google authentication failed. Check the service account JSON.")
 		}
 		token = t.AccessToken
 	}
@@ -70,7 +77,7 @@ func (s *Service) request(ctx context.Context, p model.Connection, method, path 
 		return err
 	}
 	if len(b) > 8<<20 {
-		return errors.New("cloud response exceeded 8 MiB")
+		return errCloudSize
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		var detail struct {
@@ -89,17 +96,17 @@ func (s *Service) request(ctx context.Context, p model.Connection, method, path 
 	decoder.UseNumber()
 	return decoder.Decode(out)
 }
-func (s *Service) bigQueryToken(ctx context.Context, credentials string) (*oauth2.Token, error) {
-	key := sha256.Sum256([]byte(credentials))
+func (s *Service) googleToken(ctx context.Context, credentials, scope string) (*oauth2.Token, error) {
+	key := sha256.Sum256([]byte(scope + "\x00" + credentials))
 	s.mu.Lock()
 	cached := s.tokens[key]
 	s.mu.Unlock()
 	if cached.Valid() {
 		return cached, nil
 	}
-	cfg, err := google.JWTConfigFromJSON([]byte(credentials), "https://www.googleapis.com/auth/bigquery.readonly")
+	cfg, err := google.JWTConfigFromJSON([]byte(credentials), "https://www.googleapis.com/auth/"+scope)
 	if err != nil {
-		return nil, errors.New("invalid BigQuery service account JSON")
+		return nil, errors.New("invalid Google service account JSON")
 	}
 	cfg.TokenURL = "https://oauth2.googleapis.com/token"
 	token, err := cfg.TokenSource(context.WithValue(ctx, oauth2.HTTPClient, s.client)).Token()
