@@ -27,7 +27,7 @@ type entityInput struct {
 }
 type catalogInput struct {
 	Refresh      bool   `json:"refresh,omitempty" jsonschema:"Refresh cached metadata for this connection. Set only on the first page."`
-	Search       string `json:"search,omitempty" jsonschema:"Literal table or view name substring within parent. Keep unchanged across pages."`
+	Search       string `json:"search,omitempty" jsonschema:"Literal table, view or key name substring within parent. Keep unchanged across pages."`
 	ConnectionID string `json:"connectionId"`
 	Parent       string `json:"parent,omitempty"`
 	model.Position
@@ -93,7 +93,7 @@ func (s *server) protocol(version string) *mcp.Server {
 		p, err := s.connection(in.ConnectionID)
 		return nil, s.describeConnection(p, supportsApproval(req)), err
 	})
-	mcp.AddTool(server, tool("browse_catalog", "List namespaces with no parent; pass a namespace node ID to list tables and views. While hasMore is true, pass nextCursor as cursor if present, otherwise nextOffset as offset."), func(ctx context.Context, req *mcp.CallToolRequest, in catalogInput) (*mcp.CallToolResult, connectors.CatalogPage, error) {
+	mcp.AddTool(server, tool("browse_catalog", "List namespaces with no parent; pass a namespace node ID to list tables, views or Redis/Valkey keys. Redis scans can return empty pages or duplicates. While hasMore is true, pass nextCursor as cursor if present, otherwise nextOffset as offset."), func(ctx context.Context, req *mcp.CallToolRequest, in catalogInput) (*mcp.CallToolResult, connectors.CatalogPage, error) {
 		p, err := s.connection(in.ConnectionID)
 		if err != nil {
 			return nil, connectors.CatalogPage{}, err
@@ -106,7 +106,7 @@ func (s *server) protocol(version string) *mcp.Server {
 		page, err := s.data.Browse(ctx, p, connectors.CatalogRequest{Parent: in.Parent, Position: in.Position, Search: in.Search})
 		return nil, page, err
 	})
-	mcp.AddTool(server, tool("get_entity_schema", "Inspect fields, types, defaults and available keys of one table or view."), func(ctx context.Context, req *mcp.CallToolRequest, in entityInput) (*mcp.CallToolResult, model.EntityInfo, error) {
+	mcp.AddTool(server, tool("get_entity_schema", "Inspect table fields and relationships or Redis/Valkey key properties including type, length and TTL. Pass the catalog entity unchanged."), func(ctx context.Context, req *mcp.CallToolRequest, in entityInput) (*mcp.CallToolResult, model.EntityInfo, error) {
 		p, err := s.connection(in.ConnectionID)
 		if err != nil {
 			return nil, model.EntityInfo{}, err
@@ -119,7 +119,7 @@ func (s *server) protocol(version string) *mcp.Server {
 		out, err := s.data.Inspect(ctx, p, in.Entity)
 		return nil, out, err
 	})
-	mcp.AddTool(server, tool("read_entity", "Read a bounded page of table data. Default 100, maximum 500 rows and 2 MiB. While hasMore is true, pass nextCursor as cursor if present, otherwise nextOffset as offset. A single oversized row is skipped with truncated=true. No exact count. Pagination of changing tables is best effort."), func(ctx context.Context, req *mcp.CallToolRequest, in readInput) (*mcp.CallToolResult, model.Page, error) {
+	mcp.AddTool(server, tool("read_entity", "Read a bounded page of table or key data. Pass the catalog entity unchanged. Redis strings use byte offsets. Default 100, maximum 500 rows and 2 MiB. While hasMore is true, pass nextCursor as cursor if present, otherwise nextOffset as offset. A single oversized row is skipped with truncated=true. No exact count. Pagination of changing tables is best effort."), func(ctx context.Context, req *mcp.CallToolRequest, in readInput) (*mcp.CallToolResult, model.Page, error) {
 		p, err := s.connection(in.ConnectionID)
 		if err != nil {
 			return nil, model.Page{}, err

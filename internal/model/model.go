@@ -107,7 +107,7 @@ func (i EntityInfo) HasMetadata() bool {
 }
 
 type Schema struct {
-	Fields      []Field      `json:"fields"`
+	Fields      []Field      `json:"fields,omitzero"`
 	Indexes     []Index      `json:"indexes,omitempty"`
 	ForeignKeys []ForeignKey `json:"foreignKeys,omitempty"`
 }

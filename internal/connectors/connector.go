@@ -61,6 +61,8 @@ var errUnsupported = errors.New("unsupported database type")
 
 func (s *Service) connector(p model.Connection) Connector {
 	switch p.Driver() {
+	case "redis":
+		return newRedisBackend(p)
 	case "athena", "bigquery", "clickhouse", "d1", "duckdb", "influxdb", "libsql", "mysql",
 		"oracle", "postgres", "snowflake", "sqlite", "sqlserver", "trino", "vertica":
 		c := sqlBackend{s, p}
