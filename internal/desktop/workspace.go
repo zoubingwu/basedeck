@@ -437,7 +437,14 @@ func tabCloseButton(c *ui.Context, tab ui.Element, key, name string) bool {
 func (a *App) statusBar(c *ui.Context) {
 	background := mix(ui.Hex(a.palette(c)["sidebar"]), c.Theme().Background, .14)
 	ui.Row(c).Height(28).FillWidth().Padding(0, 8).Gap(6).AlignItems(ui.Center).Background(background).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.7)).Children(func() {
-		if a.busy || a.pending > 0 || a.updates.busy {
+		if a.updates.installed {
+			const message = "Click to restart and update"
+			label := ui.Text(c.Key("relaunch-update"), message).FontSize(11).SingleLine()
+			if label.Focusable().Role(ui.RoleButton).Label(message).Cursor(ui.CursorPointer).Clicked() {
+				mygo.App.Relaunch()
+			}
+		}
+		if a.busy || a.pending > 0 {
 			ui.Spinner(c).Label("Working").Size(14, 14)
 		}
 		if props := a.info.Properties; a.profile.Driver() == "redis" && len(props) > 0 && a.entity != nil {

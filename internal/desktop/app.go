@@ -73,6 +73,7 @@ type App struct {
 	promptCopiedUntil  time.Time
 	mcpClients         []mcpclient.Client
 	updates            updateState
+	updateContext      context.Context
 	messageDialogs     map[*mygo.Window]*messageDialog
 	detail             string
 	tabs               []*workspaceTab
@@ -120,6 +121,7 @@ func Run(store *storage.Store, version string) error {
 		a.win = mygo.NewWindow(options)
 		a.buildDetails = readBuildDetails(version)
 		a.installMenu(version)
+		a.startUpdateChecks()
 		if a.settings.MCPToken != nil && mygo.App.IsPackaged() {
 			a.work("Couldn’t update MCP client configurations", a.migrateMCPClients, nil)
 		}
