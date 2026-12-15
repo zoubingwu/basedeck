@@ -36,6 +36,7 @@ type App struct {
 	connectionName       string
 	sidebar              float32
 	history              []model.Position
+	keys                 keyPage
 	more                 map[string]connectors.CatalogRequest
 	roots                []string
 	nodes                map[string]model.Node
@@ -246,6 +247,7 @@ func (a *App) connect(p model.Connection) {
 	a.page = model.Page{}
 	a.info = model.EntityInfo{}
 	a.history = nil
+	a.keys = keyPage{}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	a.cancel = cancel
 	go func() {
@@ -312,10 +314,18 @@ func (a *App) appendCatalog(r connectors.CatalogRequest, page connectors.Catalog
 }
 
 func (a *App) loadChildren(id string) {
+	if a.profile.Driver() == "redis" {
+		a.loadKeys(keyPage{parent: id, number: 1})
+		return
+	}
 	r, more := a.more[id]
 	if !more {
 		r.Parent = id
 	}
+	a.loadCatalog(id, r, func(page connectors.CatalogPage) { a.appendCatalog(r, page) })
+}
+
+func (a *App) loadCatalog(id string, r connectors.CatalogRequest, apply func(connectors.CatalogPage)) {
 	if a.loading[id] {
 		return
 	}
@@ -332,12 +342,14 @@ func (a *App) loadChildren(id string) {
 			}
 			delete(a.loading, id)
 			if err != nil {
-				a.outline.Open.Remove(id)
+				if _, loaded := a.children[id]; !loaded {
+					a.outline.Open.Remove(id)
+				}
 				a.outline.Generation++
 				a.showError(a.win, "Couldn’t browse "+a.nodes[id].Label, err)
 				return
 			}
-			a.appendCatalog(r, nodes)
+			apply(nodes)
 			a.outline.Generation++
 		})
 	}()

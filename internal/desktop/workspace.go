@@ -56,6 +56,7 @@ func (a *App) activateEntity(entity model.Entity) {
 		a.tabs = append(a.tabs, chosen)
 	}
 	a.activeTab, a.entity = id, &chosen.Entity
+	a.outline.List.Choose(-1)
 	for index := 0; index < a.outline.Rows(); index++ {
 		node := a.nodes[a.outline.Item(index)]
 		if node.Entity != nil && node.Entity.Namespace == entity.Namespace && node.Entity.Name == entity.Name {
@@ -351,6 +352,7 @@ func (a *App) tabStrip(c *ui.Context) {
 func (a *App) statusBar(c *ui.Context) {
 	background := mix(ui.Hex(a.palette(c)["sidebar"]), c.Theme().Background, .14)
 	ui.Row(c).Height(28).FillWidth().Padding(0, 8).Gap(6).AlignItems(ui.Center).Background(background).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.7)).Children(func() {
+		a.keyPager(c)
 		if a.busy || a.pending > 0 || a.updateActivity.pending > 0 {
 			ui.Spinner(c).Label("Working").Size(14, 14)
 		}
