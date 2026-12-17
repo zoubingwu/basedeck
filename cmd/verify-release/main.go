@@ -151,10 +151,9 @@ func verify(target string) error {
 		return err
 	}
 	if nativeOS == "windows" {
-		if _, ok := other["launcher.exe"]; !ok {
-			return errors.New("legacy Windows launcher missing")
+		if _, ok := files["launcher.exe"]; !ok {
+			return errors.New("signed Windows launcher missing")
 		}
-		delete(other, "launcher.exe")
 		if _, ok := other["BaseDeck.exe"]; !ok {
 			return errors.New("native Windows executable missing")
 		}

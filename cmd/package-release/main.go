@@ -110,6 +110,13 @@ func run(target string, skipInstaller, skipBuild, stapled bool) error {
 			return err
 		}
 	} else if !skipBuild {
+		if osName == "windows" {
+			launcher, err := stageLauncher(arch)
+			if err != nil {
+				return err
+			}
+			defer os.Remove(launcher)
+		}
 		args := []string{"tool", "mygo", "build", "-platform", target, "-skip-dmg"}
 		if skipInstaller {
 			args = append(args, "-skip-installer")
@@ -188,16 +195,7 @@ func run(target string, skipInstaller, skipBuild, stapled bool) error {
 			return err
 		}
 	}
-	var launcher string
 	if osName == "windows" {
-		launcher = filepath.Join(stage, "legacy-launcher.exe")
-		command := exec.Command("go", "build", "-trimpath", "-ldflags=-s -w -H=windowsgui", "-o", launcher, "./cmd/legacy-launcher")
-		command.Env = append(os.Environ(), "GOOS=windows", "GOARCH="+arch, "CGO_ENABLED=0")
-		command.Stdout = os.Stdout
-		command.Stderr = os.Stderr
-		if err := command.Run(); err != nil {
-			return err
-		}
 		installer := filepath.Join(stage, fmt.Sprintf("basedeck-setup-%s-%s.exe", config.Version, arch))
 		if !skipInstaller {
 			if err := copyFile(installer, filepath.Join("artifacts", fmt.Sprintf("BaseDeck-%s-windows-%s.exe", config.Version, legacyArch))); err != nil {
@@ -205,7 +203,7 @@ func run(target string, skipInstaller, skipBuild, stapled bool) error {
 			}
 		}
 	}
-	if err := legacyArchive(archive, filepath.Join("artifacts", legacyName), launcher); err != nil {
+	if err := legacyArchive(archive, filepath.Join("artifacts", legacyName), osName == "windows"); err != nil {
 		return err
 	}
 	legacyManifest := map[string]any{"version": config.Version, "hash": hex.EncodeToString(digest[:]), "runtime": "mygo", "migration": "native-v1"}
@@ -275,7 +273,31 @@ func copyFile(src, dst string) error {
 	}
 	return closeErr
 }
-func legacyArchive(src, dst, launcher string) error {
+
+// Include the shim before signing so native updates also replace the launcher
+// left beside BaseDeck.exe by earlier Electrobun migrations.
+func stageLauncher(arch string) (string, error) {
+	out, err := filepath.Abs("build/launcher")
+	if err != nil {
+		return "", err
+	}
+	command := exec.Command("go", "tool", "mygo", "build",
+		"-platform", "windows/"+arch, "-skip-installer", "-o", out, "./cmd/legacy-launcher")
+	command.Stdout = os.Stdout
+	command.Stderr = os.Stderr
+	if err := command.Run(); err != nil {
+		return "", err
+	}
+	platform := "windows-" + arch
+	dir := filepath.Join("resources", platform)
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return "", err
+	}
+	dst := filepath.Join(dir, "launcher.exe")
+	return dst, os.Link(filepath.Join(out, platform, "launcher.exe"), dst)
+}
+
+func legacyArchive(src, dst string, windows bool) error {
 	in, err := os.Open(src)
 	if err != nil {
 		return err
@@ -305,25 +327,13 @@ func legacyArchive(src, dst, launcher string) error {
 		if err != nil {
 			return err
 		}
-		if launcher != "" {
+		if windows {
 			header.Name = "BaseDeck/bin/" + strings.TrimPrefix(header.Name, "./")
 		}
 		if err := tw.WriteHeader(header); err != nil {
 			return err
 		}
 		if _, err := io.Copy(tw, tr); err != nil {
-			return err
-		}
-	}
-	if launcher != "" {
-		b, err := os.ReadFile(launcher)
-		if err != nil {
-			return err
-		}
-		if err := tw.WriteHeader(&tar.Header{Name: "BaseDeck/bin/launcher.exe", Mode: 0755, Size: int64(len(b)), ModTime: time.Now().UTC()}); err != nil {
-			return err
-		}
-		if _, err := tw.Write(b); err != nil {
 			return err
 		}
 	}
