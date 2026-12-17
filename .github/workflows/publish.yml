@@ -157,6 +157,17 @@ jobs:
           if-no-files-found: error
       - run: go run ./cmd/verify-release -platform ${{ matrix.target }}
         if: runner.os != 'macOS'
+      - name: Verify Windows shortcut icon
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Add-Type -Namespace BaseDeck -Name Shell -MemberDefinition @'
+          [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+          public static extern uint ExtractIconEx(string file, int index, IntPtr large, IntPtr small, uint count);
+          '@
+          $launcher = (Resolve-Path build/native/windows-amd64/launcher.exe).Path
+          $count = [BaseDeck.Shell]::ExtractIconEx($launcher, -1, [IntPtr]::Zero, [IntPtr]::Zero, 0)
+          if ($count -ne 1) { throw "Expected one launcher icon group, got $count" }
       - name: Verify per-user Linux installation
         if: runner.os == 'Linux'
         env:
