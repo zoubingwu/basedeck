@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.39.1
+
+- Fixed blank desktop and Start menu icons on Windows after upgrading from an older BaseDeck installation. The in-app update restores the icon without requiring you to recreate your shortcuts.
+
 ## 0.39.0
 
 - Open **Preferences → About** to see and copy the BaseDeck version, platform and Git revision. On Windows and Linux, you can also choose **Help → About BaseDeck**.
